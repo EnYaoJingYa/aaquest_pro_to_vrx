@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "evidence_type": "offline_slot_and_payload_role_coverage_matrix",
+  "geometry_receipt_sha256": "3de0fa1490b3ceae4e113734edfad18fb419ddeae7a8139e8c64b6084134be14",
+  "slot_dimension": {
+    "independently_reported_active_slot": "_b",
+    "a_shaped_metadata_index": 2,
+    "a_shaped_metadata_tables_sha256": "3450b06290a32eca56f3fc8c4a4bbf780521afe1a93caf9ee7d11bec8868dd9f",
+    "b_geometry_matching_indices": [
+      0,
+      1
+    ],
+    "b_metadata_tables_sha256": "b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb",
+    "a_regular_partitions": {
+      "odm_a": {
+        "logical_bytes_in_index_2": 1167360,
+        "linear_bytes": 1167360,
+        "zero_extent_bytes": 0,
+        "physical_bytes_aliased_across_tables": 1167360,
+        "physical_bytes_not_aliased_in_b_table": 0,
+        "overlap_with_b_table_bytes_by_mapping": {
+          "odm_b": 1167360
+        },
+        "payload_status": "not_read_aliased_metadata",
+        "independent_a_payload_verified": false
+      },
+      "product_a": {
+        "logical_bytes_in_index_2": 264400896,
+        "linear_bytes": 264400896,
+        "zero_extent_bytes": 0,
+        "physical_bytes_aliased_across_tables": 264400896,
+        "physical_bytes_not_aliased_in_b_table": 0,
+        "overlap_with_b_table_bytes_by_mapping": {
+          "product_b": 264400896
+        },
+        "payload_status": "not_read_aliased_metadata",
+        "independent_a_payload_verified": false
+      },
+      "system_a": {
+        "logical_bytes_in_index_2": 1577553920,
+        "linear_bytes": 1577553920,
+        "zero_extent_bytes": 0,
+        "physical_bytes_aliased_across_tables": 1447555072,
+        "physical_bytes_not_aliased_in_b_table": 129998848,
+        "overlap_with_b_table_bytes_by_mapping": {
+          "system_b": 1291124736,
+          "product_b": 73711616,
+          "odm_b": 82718720
+        },
+        "payload_status": "not_read_aliased_metadata",
+        "independent_a_payload_verified": false
+      },
+      "system_ext_a": {
+        "logical_bytes_in_index_2": 1672257536,
+        "linear_bytes": 1672257536,
+        "zero_extent_bytes": 0,
+        "physical_bytes_aliased_across_tables": 1357778944,
+        "physical_bytes_not_aliased_in_b_table": 314478592,
+        "overlap_with_b_table_bytes_by_mapping": {
+          "system_ext_b": 1357778944
+        },
+        "payload_status": "not_read_aliased_metadata",
+        "independent_a_payload_verified": false
+      },
+      "vendor_a": {
+        "logical_bytes_in_index_2": 889028608,
+        "linear_bytes": 889028608,
+        "zero_extent_bytes": 0,
+        "physical_bytes_aliased_across_tables": 874868736,
+        "physical_bytes_not_aliased_in_b_table": 14159872,
+        "overlap_with_b_table_bytes_by_mapping": {
+          "vendor_b": 874868736
+        },
+        "payload_status": "not_read_aliased_metadata",
+        "independent_a_payload_verified": false
+      }
+    },
+    "b_regular_partitions": {
+      "odm_b": {
+        "logical_bytes": 83886080,
+        "base_sha256": "eeebc0c84703662648f1e67e7ac2425f333fd6e42d08563193d597f798422fb5",
+        "payload_status": "independent_manual_readback_regular_base_hashed",
+        "same_name_cow_present_not_read": true,
+        "candidate_status": "no_generated_full_partition_image",
+        "candidate_matches_base_bytes": null,
+        "merged_runtime_verified": false
+      },
+      "product_b": {
+        "logical_bytes": 339931136,
+        "base_sha256": "6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d",
+        "payload_status": "independent_manual_readback_regular_base_hashed",
+        "same_name_cow_present_not_read": true,
+        "candidate_status": "bounded_product_candidate_not_full_release",
+        "candidate_matches_base_bytes": false,
+        "merged_runtime_verified": false
+      },
+      "system_b": {
+        "logical_bytes": 1291124736,
+        "base_sha256": "375c8a9351ea6107a2d8fbbb6a0ebafd88853fd99ea6cdd191d994acc5b94884",
+        "payload_status": "independent_manual_readback_regular_base_hashed",
+        "same_name_cow_present_not_read": true,
+        "candidate_status": "no_generated_full_partition_image",
+        "candidate_matches_base_bytes": null,
+        "merged_runtime_verified": false
+      },
+      "system_ext_b": {
+        "logical_bytes": 1357778944,
+        "base_sha256": "ab1fcbb19d96de4d52d656e2183a2771a9d9e29e47c61896bf0d7c41d96241f4",
+        "payload_status": "independent_manual_readback_regular_base_hashed",
+        "same_name_cow_present_not_read": false,
+        "candidate_status": "no_generated_full_partition_image",
+        "candidate_matches_base_bytes": null,
+        "merged_runtime_verified": false
+      },
+      "vendor_b": {
+        "logical_bytes": 874868736,
+        "base_sha256": "03a0a759e7373c14ba8507f06a355cf2a0f3a9f52b9ad93021cac39cb5ed15eb",
+        "payload_status": "independent_manual_readback_regular_base_hashed",
+        "same_name_cow_present_not_read": false,
+        "candidate_status": "no_generated_full_partition_image",
+        "candidate_matches_base_bytes": null,
+        "merged_runtime_verified": false
+      }
+    }
+  },
+  "payload_role_dimension": {
+    "physical_super_container": {
+      "captured_file_bytes": 6442450944,
+      "structure_only_reused_here": true,
+      "complete_physical_container_compared": false,
+      "whole_super_payload_hashed": false
+    },
+    "regular_a_base": {
+      "alias_analysis": "metadata_only",
+      "payload_read": false,
+      "integrity_verified": false
+    },
+    "regular_b_base": {
+      "readback_five_payload_digests_in_prior_receipt": true,
+      "all_system_partitions": false
+    },
+    "runtime_cow_overlay": {
+      "recorded_allocation_metadata_only": [
+        "odm_b-cow",
+        "product_b-cow",
+        "system_b-cow"
+      ],
+      "payload_read": false,
+      "merge_state_verified": false
+    },
+    "reconstructed_product_image_candidate": {
+      "role": "bounded_image_candidate",
+      "bytes": 339931136,
+      "sha256": "a78810cde5ec4a32808c2fb3ffb13f4f62b6be247ecd08fd7eb5a6b4ed0c9217",
+      "matches_clean_build_and_prior_candidate_receipts": true,
+      "matches_readback_b_base_size": true,
+      "matches_readback_b_base_sha256": false,
+      "full_partition_release_verified": false,
+      "current_runtime_payload_verified": false
+    },
+    "direct_system_partitions": {
+      "allowlisted_gpt_structure_only": true,
+      "physical_payloads_verified_by_this_matrix": false
+    },
+    "private_or_device_specific": {
+      "excluded": [
+        "identity",
+        "keys",
+        "calibration",
+        "user_data"
+      ],
+      "payload_read": false
+    }
+  },
+  "full_release_verified": false,
+  "receipt_generated_utc": "2026-12-17T19:42:48.2169065Z"
+}

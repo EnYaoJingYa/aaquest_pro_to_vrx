@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "evidence_type": "manual_readback_regular_b_base_logical_hashes_not_merged_runtime",
+  "independent_fastbootd_slot": "_b",
+  "metadata_index": 1,
+  "approved_metadata_tables_sha256": "b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb",
+  "source_bytes": 6442450944,
+  "covers_full_system_scope": false,
+  "snapshot_merge_verified": false,
+  "current_running_payload_verified": false,
+  "partitions": {
+    "system_b": {
+      "base_sha256": "375c8a9351ea6107a2d8fbbb6a0ebafd88853fd99ea6cdd191d994acc5b94884",
+      "logical_bytes": 1291124736,
+      "physical_bytes_read": 1291124736,
+      "same_name_cow_present_but_not_read": true,
+      "candidate_status": "no_generated_full_partition_image",
+      "candidate_matches_base_bytes": null
+    },
+    "system_ext_b": {
+      "base_sha256": "ab1fcbb19d96de4d52d656e2183a2771a9d9e29e47c61896bf0d7c41d96241f4",
+      "logical_bytes": 1357778944,
+      "physical_bytes_read": 1357778944,
+      "same_name_cow_present_but_not_read": false,
+      "candidate_status": "no_generated_full_partition_image",
+      "candidate_matches_base_bytes": null
+    },
+    "product_b": {
+      "base_sha256": "6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d",
+      "logical_bytes": 339931136,
+      "physical_bytes_read": 339931136,
+      "same_name_cow_present_but_not_read": true,
+      "candidate_status": "bounded_product_candidate_not_full_release",
+      "candidate_matches_base_bytes": false,
+      "candidate_sha256": "a78810cde5ec4a32808c2fb3ffb13f4f62b6be247ecd08fd7eb5a6b4ed0c9217",
+      "candidate_bytes": 339931136
+    },
+    "vendor_b": {
+      "base_sha256": "03a0a759e7373c14ba8507f06a355cf2a0f3a9f52b9ad93021cac39cb5ed15eb",
+      "logical_bytes": 874868736,
+      "physical_bytes_read": 874868736,
+      "same_name_cow_present_but_not_read": false,
+      "candidate_status": "no_generated_full_partition_image",
+      "candidate_matches_base_bytes": null
+    },
+    "odm_b": {
+      "base_sha256": "eeebc0c84703662648f1e67e7ac2425f333fd6e42d08563193d597f798422fb5",
+      "logical_bytes": 83886080,
+      "physical_bytes_read": 83886080,
+      "same_name_cow_present_but_not_read": true,
+      "candidate_status": "no_generated_full_partition_image",
+      "candidate_matches_base_bytes": null
+    }
+  },
+  "metadata_bytes_read": 6984,
+  "allocated_cow_names_excluded": [
+    "odm_b-cow",
+    "product_b-cow",
+    "system_b-cow"
+  ],
+  "readback_mtime_ns": 1797536049455930700,
+  "base_hashes_complete_for_five_only": true,
+  "receipt_measured_at_utc": "2026-12-17T19:40:15.0015377Z"
+}
