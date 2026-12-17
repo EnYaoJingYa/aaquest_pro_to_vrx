@@ -1,0 +1,668 @@
+{
+  "schema": 1,
+  "evidence_type": "user_supplied_manual_readback_metadata_geometry_receipt",
+  "source": {
+    "authorized_role": "user_supplied_current_readback_as_offline_reference",
+    "capture_directory_basename": "GeekFlashTool_Readback_20261218033102366",
+    "directory_age_is_not_a_new_live_read": true,
+    "metadata_rechecked_at_utc": "2026-12-17T19:39:58.3225797+00:00",
+    "source_file_stamps_unchanged_during_recheck": true,
+    "metadata_source_files": [
+      {
+        "name": "gpt_backup0.bin",
+        "bytes": 20480,
+        "modified_utc": "2026-12-17T19:31:02.4029195Z"
+      },
+      {
+        "name": "gpt_backup1.bin",
+        "bytes": 20480,
+        "modified_utc": "2026-12-17T19:34:27.3414700Z"
+      },
+      {
+        "name": "gpt_backup2.bin",
+        "bytes": 20480,
+        "modified_utc": "2026-12-17T19:34:27.7950818Z"
+      },
+      {
+        "name": "gpt_backup3.bin",
+        "bytes": 20480,
+        "modified_utc": "2026-12-17T19:34:28.3483340Z"
+      },
+      {
+        "name": "gpt_backup4.bin",
+        "bytes": 20480,
+        "modified_utc": "2026-12-17T19:34:29.1507764Z"
+      },
+      {
+        "name": "gpt_backup5.bin",
+        "bytes": 20480,
+        "modified_utc": "2026-12-17T19:37:18.4140130Z"
+      },
+      {
+        "name": "gpt_main0.bin",
+        "bytes": 24576,
+        "modified_utc": "2026-12-17T19:31:02.3849677Z"
+      },
+      {
+        "name": "gpt_main1.bin",
+        "bytes": 24576,
+        "modified_utc": "2026-12-17T19:34:27.2792336Z"
+      },
+      {
+        "name": "gpt_main2.bin",
+        "bytes": 24576,
+        "modified_utc": "2026-12-17T19:34:27.6972198Z"
+      },
+      {
+        "name": "gpt_main3.bin",
+        "bytes": 24576,
+        "modified_utc": "2026-12-17T19:34:28.2632783Z"
+      },
+      {
+        "name": "gpt_main4.bin",
+        "bytes": 24576,
+        "modified_utc": "2026-12-17T19:34:29.0446967Z"
+      },
+      {
+        "name": "gpt_main5.bin",
+        "bytes": 24576,
+        "modified_utc": "2026-12-17T19:37:18.1276597Z"
+      },
+      {
+        "name": "super.img",
+        "bytes": 6442450944,
+        "modified_utc": "2026-12-17T19:34:09.4559307Z"
+      }
+    ],
+    "whole_super_payload_hashed": false,
+    "physical_files_outside_gpt_and_super_metadata_read": false
+  },
+  "slot_association": {
+    "independently_reported_active_slot": "_b",
+    "independent_observation_method": "earlier_fastbootd_active_slot_and_logical_partition_sizes",
+    "independently_reported_partition_sizes_bytes": {
+      "odm_b": 83886080,
+      "product_b": 339931136,
+      "system_b": 1291124736,
+      "system_ext_b": 1357778944,
+      "vendor_b": 874868736
+    },
+    "matching_metadata_indices": [
+      0,
+      1
+    ],
+    "index_selected_for_b_layout_comparison": 1,
+    "slot_inferred_from_metadata_index": false,
+    "current_runtime_snapshot_status": "not_observed"
+  },
+  "gpt": {
+    "scope": "allowlisted_system_and_firmware_partition_geometry_only",
+    "reference": "ThinkReality VRX 1154 original offline backup",
+    "allowlisted_label_count": 21,
+    "compared_geometry_changed": false,
+    "user_identity_calibration_data_and_key_rows_omitted": true,
+    "luns": [
+      {
+        "lun_index": 0,
+        "sector_bytes": 4096,
+        "capacity_lbas": 30693376,
+        "first_usable_lba": 6,
+        "last_usable_lba": 30693370,
+        "primary_backup_headers_and_entry_array_crc32_checked": true,
+        "allowlisted_partition_geometry": {
+          "super": {
+            "start_lba": 8712,
+            "sectors": 1572864,
+            "bytes": 6442450944
+          },
+          "recovery_a": {
+            "start_lba": 1581576,
+            "sectors": 25600,
+            "bytes": 104857600
+          },
+          "recovery_b": {
+            "start_lba": 1607176,
+            "sectors": 25600,
+            "bytes": 104857600
+          },
+          "vbmeta_system_a": {
+            "start_lba": 1632776,
+            "sectors": 16,
+            "bytes": 65536
+          },
+          "vbmeta_system_b": {
+            "start_lba": 1632792,
+            "sectors": 16,
+            "bytes": 65536
+          },
+          "vm-system_a": {
+            "start_lba": 1636904,
+            "sectors": 32768,
+            "bytes": 134217728
+          },
+          "vm-system_b": {
+            "start_lba": 1669672,
+            "sectors": 32768,
+            "bytes": 134217728
+          }
+        }
+      },
+      {
+        "lun_index": 1,
+        "sector_bytes": 4096,
+        "capacity_lbas": 2048,
+        "first_usable_lba": 6,
+        "last_usable_lba": 2042,
+        "primary_backup_headers_and_entry_array_crc32_checked": true,
+        "allowlisted_partition_geometry": {}
+      },
+      {
+        "lun_index": 2,
+        "sector_bytes": 4096,
+        "capacity_lbas": 2048,
+        "first_usable_lba": 6,
+        "last_usable_lba": 2042,
+        "primary_backup_headers_and_entry_array_crc32_checked": true,
+        "allowlisted_partition_geometry": {}
+      },
+      {
+        "lun_index": 3,
+        "sector_bytes": 4096,
+        "capacity_lbas": 8192,
+        "first_usable_lba": 6,
+        "last_usable_lba": 8186,
+        "primary_backup_headers_and_entry_array_crc32_checked": true,
+        "allowlisted_partition_geometry": {}
+      },
+      {
+        "lun_index": 4,
+        "sector_bytes": 4096,
+        "capacity_lbas": 524288,
+        "first_usable_lba": 6,
+        "last_usable_lba": 524282,
+        "primary_backup_headers_and_entry_array_crc32_checked": true,
+        "allowlisted_partition_geometry": {
+          "modem_a": {
+            "start_lba": 3206,
+            "sectors": 101120,
+            "bytes": 414187520
+          },
+          "bluetooth_a": {
+            "start_lba": 104326,
+            "sectors": 256,
+            "bytes": 1048576
+          },
+          "dsp_a": {
+            "start_lba": 114054,
+            "sectors": 16384,
+            "bytes": 67108864
+          },
+          "boot_a": {
+            "start_lba": 130566,
+            "sectors": 24576,
+            "bytes": 100663296
+          },
+          "vbmeta_a": {
+            "start_lba": 155450,
+            "sectors": 16,
+            "bytes": 65536
+          },
+          "dtbo_a": {
+            "start_lba": 155466,
+            "sectors": 6144,
+            "bytes": 25165824
+          },
+          "vm-linux_a": {
+            "start_lba": 162138,
+            "sectors": 8192,
+            "bytes": 33554432
+          },
+          "modem_b": {
+            "start_lba": 174074,
+            "sectors": 101120,
+            "bytes": 414187520
+          },
+          "bluetooth_b": {
+            "start_lba": 275194,
+            "sectors": 256,
+            "bytes": 1048576
+          },
+          "dsp_b": {
+            "start_lba": 284922,
+            "sectors": 16384,
+            "bytes": 67108864
+          },
+          "boot_b": {
+            "start_lba": 301434,
+            "sectors": 24576,
+            "bytes": 100663296
+          },
+          "vbmeta_b": {
+            "start_lba": 326318,
+            "sectors": 16,
+            "bytes": 65536
+          },
+          "dtbo_b": {
+            "start_lba": 326334,
+            "sectors": 6144,
+            "bytes": 25165824
+          },
+          "vm-linux_b": {
+            "start_lba": 333006,
+            "sectors": 8192,
+            "bytes": 33554432
+          }
+        }
+      },
+      {
+        "lun_index": 5,
+        "sector_bytes": 4096,
+        "capacity_lbas": 8192,
+        "first_usable_lba": 6,
+        "last_usable_lba": 8186,
+        "primary_backup_headers_and_entry_array_crc32_checked": true,
+        "allowlisted_partition_geometry": {}
+      }
+    ]
+  },
+  "super": {
+    "format": "validated_raw_liblp_geometry_and_tables",
+    "scope": "captured_metadata_not_generated_configuration",
+    "physical_gpt_label": "super",
+    "gpt_lun_index": 0,
+    "image_bytes": 6442450944,
+    "metadata_reserved_prefix_bytes": 405504,
+    "metadata_bytes_actually_read": 6984,
+    "metadata_slots": 3,
+    "logical_block_bytes": 4096,
+    "aosp_extent_sector_bytes": 512,
+    "metadata_copy_max_bytes": 65536,
+    "header_and_table_sha256_verified": true,
+    "captured_index_entries": [
+      {
+        "metadata_index": 0,
+        "version": "10.2",
+        "primary_backup_identical": true,
+        "header_sha256_full_bytes": "9e82351bf07f720b687bad5bfce2ff2b615df46c6aacd1904984c8d9d7b480a9",
+        "tables_sha256": "b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb"
+      },
+      {
+        "metadata_index": 1,
+        "version": "10.2",
+        "primary_backup_identical": true,
+        "header_sha256_full_bytes": "9e82351bf07f720b687bad5bfce2ff2b615df46c6aacd1904984c8d9d7b480a9",
+        "tables_sha256": "b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb"
+      },
+      {
+        "metadata_index": 2,
+        "version": "10.2",
+        "primary_backup_identical": true,
+        "header_sha256_full_bytes": "9002146e64e009f4b6ef4b6ab1f6b4ff45204e1540549ee302f87a6b3d6ac4af",
+        "tables_sha256": "3450b06290a32eca56f3fc8c4a4bbf780521afe1a93caf9ee7d11bec8868dd9f"
+      }
+    ],
+    "layout_tables_by_sha256": {
+      "b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb": {
+        "backing_devices": [
+          {
+            "name": "super",
+            "bytes": 6442450944,
+            "first_logical_sector": 2048,
+            "alignment_bytes": 4096,
+            "alignment_offset_bytes": 0,
+            "flags_raw": 0
+          }
+        ],
+        "groups": [
+          {
+            "name": "default",
+            "maximum_bytes": 0,
+            "used_bytes": 0,
+            "flags_raw": 0
+          },
+          {
+            "name": "qti_dynamic_partitions_b",
+            "maximum_bytes": 6438256640,
+            "used_bytes": 3947589632,
+            "flags_raw": 0
+          },
+          {
+            "name": "cow",
+            "maximum_bytes": 0,
+            "used_bytes": 1652543488,
+            "flags_raw": 0
+          }
+        ],
+        "logical_partitions": [
+          {
+            "name": "odm_b",
+            "group": "qti_dynamic_partitions_b",
+            "bytes": 83886080,
+            "attributes_raw": 1,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 1167360,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 1048576
+              },
+              {
+                "logical_offset_bytes": 1167360,
+                "bytes": 82718720,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 1633271808
+              }
+            ],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "product_b",
+            "group": "qti_dynamic_partitions_b",
+            "bytes": 339931136,
+            "attributes_raw": 1,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 261746688,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 3145728
+              },
+              {
+                "logical_offset_bytes": 261746688,
+                "bytes": 929792,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 2215936
+              },
+              {
+                "logical_offset_bytes": 262676480,
+                "bytes": 3543040,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 264892416
+              },
+              {
+                "logical_offset_bytes": 266219520,
+                "bytes": 73711616,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 1559560192
+              }
+            ],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "system_b",
+            "group": "qti_dynamic_partitions_b",
+            "bytes": 1291124736,
+            "attributes_raw": 1,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 1291124736,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 268435456
+              }
+            ],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "system_ext_b",
+            "group": "qti_dynamic_partitions_b",
+            "bytes": 1357778944,
+            "attributes_raw": 1,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 1357778944,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 1846542336
+              }
+            ],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "vendor_b",
+            "group": "qti_dynamic_partitions_b",
+            "bytes": 874868736,
+            "attributes_raw": 1,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 874868736,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 3519021056
+              }
+            ],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "odm_b-cow",
+            "group": "cow",
+            "bytes": 1179648,
+            "attributes_raw": 0,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 1179648,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 4789907456
+              }
+            ],
+            "entry_role": "snapshot_geometry_evidence_only"
+          },
+          {
+            "name": "product_b-cow",
+            "group": "cow",
+            "bytes": 262774784,
+            "attributes_raw": 0,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 262774784,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 4791087104
+              }
+            ],
+            "entry_role": "snapshot_geometry_evidence_only"
+          },
+          {
+            "name": "system_b-cow",
+            "group": "cow",
+            "bytes": 1388589056,
+            "attributes_raw": 0,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 1388589056,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 5053861888
+              }
+            ],
+            "entry_role": "snapshot_geometry_evidence_only"
+          }
+        ]
+      },
+      "3450b06290a32eca56f3fc8c4a4bbf780521afe1a93caf9ee7d11bec8868dd9f": {
+        "backing_devices": [
+          {
+            "name": "super",
+            "bytes": 6442450944,
+            "first_logical_sector": 2048,
+            "alignment_bytes": 1048576,
+            "alignment_offset_bytes": 0,
+            "flags_raw": 0
+          }
+        ],
+        "groups": [
+          {
+            "name": "default",
+            "maximum_bytes": 0,
+            "used_bytes": 0,
+            "flags_raw": 0
+          },
+          {
+            "name": "qti_dynamic_partitions_a",
+            "maximum_bytes": 6438256640,
+            "used_bytes": 4404408320,
+            "flags_raw": 0
+          },
+          {
+            "name": "qti_dynamic_partitions_b",
+            "maximum_bytes": 6438256640,
+            "used_bytes": 0,
+            "flags_raw": 0
+          }
+        ],
+        "logical_partitions": [
+          {
+            "name": "odm_a",
+            "group": "qti_dynamic_partitions_a",
+            "bytes": 1167360,
+            "attributes_raw": 1,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 1167360,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 1048576
+              }
+            ],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "odm_b",
+            "group": "qti_dynamic_partitions_b",
+            "bytes": 0,
+            "attributes_raw": 1,
+            "extents": [],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "product_a",
+            "group": "qti_dynamic_partitions_a",
+            "bytes": 264400896,
+            "attributes_raw": 1,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 264400896,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 3145728
+              }
+            ],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "product_b",
+            "group": "qti_dynamic_partitions_b",
+            "bytes": 0,
+            "attributes_raw": 1,
+            "extents": [],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "system_a",
+            "group": "qti_dynamic_partitions_a",
+            "bytes": 1577553920,
+            "attributes_raw": 1,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 1577553920,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 268435456
+              }
+            ],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "system_b",
+            "group": "qti_dynamic_partitions_b",
+            "bytes": 0,
+            "attributes_raw": 1,
+            "extents": [],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "system_ext_a",
+            "group": "qti_dynamic_partitions_a",
+            "bytes": 1672257536,
+            "attributes_raw": 1,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 1672257536,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 1846542336
+              }
+            ],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "system_ext_b",
+            "group": "qti_dynamic_partitions_b",
+            "bytes": 0,
+            "attributes_raw": 1,
+            "extents": [],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "vendor_a",
+            "group": "qti_dynamic_partitions_a",
+            "bytes": 889028608,
+            "attributes_raw": 1,
+            "extents": [
+              {
+                "logical_offset_bytes": 0,
+                "bytes": 889028608,
+                "type": "linear",
+                "backing_device": "super",
+                "physical_offset_bytes": 3519021056
+              }
+            ],
+            "entry_role": "regular_logical_partition"
+          },
+          {
+            "name": "vendor_b",
+            "group": "qti_dynamic_partitions_b",
+            "bytes": 0,
+            "attributes_raw": 1,
+            "extents": [],
+            "entry_role": "regular_logical_partition"
+          }
+        ]
+      }
+    },
+    "b_layout_summary": {
+      "regular_allocated_bytes": 3947589632,
+      "recorded_cow_allocated_bytes": 1652543488,
+      "observed_unallocated_extent_bytes": 841269248,
+      "observed_unallocated_extent_count": 3,
+      "largest_observed_unallocated_extent_bytes": 396017664
+    }
+  },
+  "interpretation": {
+    "intended_generated_configuration": "not_declared",
+    "inputs_for_replication": "Use exact captured regular geometry as reference. Do not treat recorded COW or metadata index as desired persistent configuration.",
+    "limitations": [
+      "This is an offline readback, not a new live observation or evidence of flashability.",
+      "Recorded COW rows do not prove runtime merge state or a filesystem/payload byte match.",
+      "The omitted physical GPT rows are outside scope. The receipt cannot certify the whole disk or preserve their contents.",
+      "Payload integrity, builds, installation and on-device acceptance are different checks."
+    ]
+  }
+}
