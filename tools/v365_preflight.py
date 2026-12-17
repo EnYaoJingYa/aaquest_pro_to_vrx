@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests" / "v365"))
 
 from active_slot_coverage import REQUIRED_SYSTEM_FLOOR, validate_inventory
+from preflight_readback_evidence import summarize as summarize_offline_readback
 from verify_active_slot import EVIDENCE_TYPE, _read_json, load_reference
 from verify_build_metadata import ORIGINAL_ROOTS, SOURCE_EXTENSIONS, SOURCE_ROOTS, _identity, _path_map, _regular_path, _relative
 from verify_images import _hash_file
@@ -34,6 +35,8 @@ BOUNDED = (
      "out/odm/ndk-r27d-01/verification.json"),
     ("odm", "clock_provider_component_elf", "out/odm/clocks/vrx-clocks-hal",
      "out/odm/clocks/verification.json"),
+    ("odm", "controller_session_component_elf", "out/odm/controller-session-local/vrx-controller-session",
+     "out/odm/controller-session-local/verification.json"),
 )
 
 
@@ -82,6 +85,8 @@ def _bounded_inventory(root: Path) -> list[dict[str, Any]]:
                 row["receipt_recorded_sha256"] = recorded_hash
                 row["receipt_status"] = receipt.get("status")
                 row["receipt_size_matches"] = recorded_size == row["bytes"]
+                if "device_run" in receipt:
+                    row["receipt_reports_device_run"] = receipt["device_run"] is True
         except (OSError, ValueError, TypeError) as exc:
             row["note"] = str(exc)
         result.append(row)
@@ -245,6 +250,13 @@ def inspect(
         "active_device_accessed": False,
         "stock_input_hashes_recomputed": False,
         "current_measurement_contract_valid": False,
+        "offline_manual_readback": summarize_offline_readback(root),
+        "full_active_reference_required": {
+            "inventory": INVENTORY,
+            "current_measurements": MEASUREMENTS,
+            "measured_active_runtime_scope": "complete_independently_declared_system_scope",
+            "reviewed_offline_receipts_substitute_for_full_active_reference": False,
+        },
         "issues": issues,
     }
     if mode == "components":
@@ -262,14 +274,16 @@ def inspect(
     report["scope_is_independently_declared"] = inventory is not None
     report["checked_reconstruct_partitions"] = sorted(required)
 
-    reference = _optional_document(root, MEASUREMENTS, issues, "missing_or_invalid_current_measurements")
+    reference = _optional_document(root, MEASUREMENTS, issues, "missing_or_invalid_full_active_measurements")
     if not device_label or not slot:
         _issue(issues, "expected_current_redacted_device_label_and_slot_required")
     if not isinstance(reference, dict) or reference.get("evidence_type") != EVIDENCE_TYPE:
-        _issue(issues, "current_active_slot_measurement_unavailable", path=MEASUREMENTS)
+        _issue(issues, "full_active_slot_measurement_unavailable", path=MEASUREMENTS,
+               offline_b_base_status=report["offline_manual_readback"]["b_base"]["status"])
         reference = {}
     if not isinstance(reference.get("super_layout"), dict):
-        _issue(issues, "missing_current_super_geometry", path=MEASUREMENTS)
+        _issue(issues, "missing_full_active_reference_super_descriptor", path=MEASUREMENTS,
+               offline_super_geometry_status=report["offline_manual_readback"]["geometry"]["status"])
     measured = reference.get("partitions")
     for name in sorted(covered):
         row = measured.get(name) if isinstance(measured, dict) else None
@@ -280,7 +294,9 @@ def inspect(
             if type(row.get("logical_size_bytes")) is not int or length != row["logical_size_bytes"]:
                 raise ValueError("Missing full logical byte length or not fully measured")
         except (ValueError, TypeError) as exc:
-            _issue(issues, "missing_or_invalid_current_full_partition_hash", partition=name, reason=str(exc))
+            offline_rows = report["offline_manual_readback"]["b_base"].get("partitions", {})
+            _issue(issues, "missing_or_invalid_full_active_partition_hash", partition=name, reason=str(exc),
+                   offline_base_hash_available=f"{name}_b" in offline_rows)
     if reference and inventory is not None and device_label and slot:
         try:
             load_reference(_regular_path(root, MEASUREMENTS), device_label, slot, "raw_logical", inventory)

@@ -122,7 +122,7 @@ class TestV365Preflight(unittest.TestCase):
         report = self.run_full()
         self.assert_blocked(report, "missing_or_invalid_full_recipe_registry")
         self.assert_blocked(report, "missing_or_invalid_current_scope")
-        self.assert_blocked(report, "missing_current_super_geometry")
+        self.assert_blocked(report, "missing_full_active_reference_super_descriptor")
         self.assert_blocked(report, "missing_or_invalid_production_dependencies")
         names = {issue["partition"] for issue in report["issues"]
                  if issue["code"] == "missing_full_partition_recipe"}
@@ -138,7 +138,7 @@ class TestV365Preflight(unittest.TestCase):
         data = self.read(MEASUREMENTS)
         data["evidence_type"] = "stock_reference_super_metadata_only"
         self.json(MEASUREMENTS, data)
-        self.assert_blocked(self.run_full(), "current_active_slot_measurement_unavailable")
+        self.assert_blocked(self.run_full(), "full_active_slot_measurement_unavailable")
 
     def test_no_expected_slot_rejects_otherwise_well_formed_evidence(self) -> None:
         self.complete_fixture()
@@ -150,7 +150,7 @@ class TestV365Preflight(unittest.TestCase):
         del data["partitions"]["boot"]
         self.json(MEASUREMENTS, data)
         result = self.run_full()
-        self.assert_blocked(result, "missing_or_invalid_current_full_partition_hash")
+        self.assert_blocked(result, "missing_or_invalid_full_active_partition_hash")
         self.assert_blocked(result, "invalid_current_measurement_contract")
 
     def test_prefix_is_not_a_whole_partition_hash(self) -> None:
@@ -159,14 +159,14 @@ class TestV365Preflight(unittest.TestCase):
         row = data["partitions"]["product"]
         row["raw_payload_prefix"] = row.pop("raw_logical")
         self.json(MEASUREMENTS, data)
-        self.assert_blocked(self.run_full(), "missing_or_invalid_current_full_partition_hash")
+        self.assert_blocked(self.run_full(), "missing_or_invalid_full_active_partition_hash")
 
     def test_missing_layout_fails_even_with_complete_raw_hashes(self) -> None:
         self.complete_fixture()
         data = self.read(MEASUREMENTS)
         del data["super_layout"]
         self.json(MEASUREMENTS, data)
-        self.assert_blocked(self.run_full(), "missing_current_super_geometry")
+        self.assert_blocked(self.run_full(), "missing_full_active_reference_super_descriptor")
 
     def test_bounded_product_recipe_is_not_accepted_as_full_recipe(self) -> None:
         self.complete_fixture()
