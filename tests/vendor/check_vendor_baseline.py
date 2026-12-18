@@ -15,6 +15,14 @@ HARDWARE_FILE_COUNT = 59
 HARDWARE_DIRECTORIES = ("/etc/vintf/", "/lib64/hw/", "/lib/hw/", "/bin/hw/")
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 FIXTURE_NAME = "vrx_1154_vendor_baseline.json"
+# Separate original-only check: the immutable 59-file list and prefixes above
+# are unchanged. These are the only two additional paths; no /lib scan.
+_ORIGINAL_QVR_CLIENTS = (
+    ("/lib/libqvrservice_client.qti.so", 195820,
+     "10d231fe514f901811befea7c22f96e2fba294b378ae189f2fa64d42fb870b51"),
+    ("/lib64/libqvrservice_client.qti.so", 338496,
+     "d7a7590b0be2d11b60b662e25a95c6d75cbbd53329e8394fdab79fcd1d53808e"),
+)
 
 
 def _stream_hash(stream: BinaryIO) -> tuple[int, str]:
@@ -92,8 +100,18 @@ def _read_ext4_files(stream: BinaryIO, fixture: dict[str, Any]) -> dict[str, Any
     }
 
 
-def _check_image(image: Path, fixture: dict[str, Any], *, original: bool) -> dict[str, Any]:
+def _read_original_qvr_clients(stream: BinaryIO) -> dict[str, Any]:
+    """Reuse the regular-file reader for exactly two immutable stock pins."""
+    exact = [{"path": path, "bytes": size, "sha256": digest}
+             for path, size, digest in _ORIGINAL_QVR_CLIENTS]
+    return _read_ext4_files(stream, {"hardware_files": exact})
+
+
+def _check_image(image: Path, fixture: dict[str, Any], *, original: bool,
+                 check_original_qvr_clients: bool = False) -> dict[str, Any]:
     """Verify the factory image, or compare only the candidate hardware subset."""
+    if check_original_qvr_clients and not original:
+        raise ValueError("The exact QVR client check requires the original stock image.")
     if not image.is_file():
         raise ValueError("Input must be a regular local image file.")
     with image.open("rb") as stream:
@@ -103,12 +121,19 @@ def _check_image(image: Path, fixture: dict[str, Any], *, original: bool) -> dic
             if not hash_match:
                 return {"status": "factory_image_mismatch", "bytes": size, "sha256": sha256}
             hardware = _read_ext4_files(stream, fixture)
-            return {
+            result = {
                 "status": "verified_factory_baseline" if not hardware["mismatches"] else "factory_hardware_mismatch",
                 "bytes": size,
                 "sha256": sha256,
                 "hardware": hardware,
             }
+            if check_original_qvr_clients and not hardware["mismatches"]:
+                qvr = _read_original_qvr_clients(stream)
+                result["original_qvr_clients_exact_paths_only"] = qvr
+                result["adapted_vendor_rebuilt"] = False
+                if qvr["mismatches"]:
+                    result["status"] = "factory_qvr_clients_mismatch"
+            return result
         hardware = _read_ext4_files(stream, fixture)
         return {
             "status": "sampled_hardware_matches" if not hardware["mismatches"] else "candidate_hardware_mismatch",
@@ -122,7 +147,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("stock", type=Path, help="Original VRX 1154 raw ext4 vendor_b.img")
     parser.add_argument("--candidate", type=Path, help="Optional raw ext4 vendor image for subset comparison only")
     parser.add_argument("--ext4-root", type=Path, help="Local trusted Python ext4 1.3.1 package directory")
+    parser.add_argument("--check-original-qvr-clients", action="store_true",
+                        help="Also verify the two fixed QVR client files on the exact original stock image")
     args = parser.parse_args(argv)
+    if args.check_original_qvr_clients and args.candidate is not None:
+        parser.error("--check-original-qvr-clients is a separate original-only check; omit --candidate.")
     sys.dont_write_bytecode = True
     try:
         reference = Path(__file__).with_name(FIXTURE_NAME)
@@ -132,7 +161,8 @@ def main(argv: list[str] | None = None) -> int:
             if not (package_root / "ext4" / "__init__.py").is_file():
                 raise ValueError("--ext4-root must contain the trusted ext4 package.")
             sys.path.insert(0, str(package_root))
-        result = {"stock": _check_image(args.stock, fixture, original=True)}
+        result = {"stock": _check_image(args.stock, fixture, original=True,
+                                       check_original_qvr_clients=args.check_original_qvr_clients)}
         if result["stock"]["status"] != "verified_factory_baseline":
             print(json.dumps(result, indent=2))
             return 1
