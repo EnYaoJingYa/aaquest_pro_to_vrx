@@ -18,6 +18,10 @@ ROOT = Path(__file__).absolute().parents[1]
 SYSTEM_EXT4_PREFLIGHT = "recipes/images/system_ext4_preflight/preflight_system_ext4.py"
 PREFLIGHT_BLOCK = "capability_verification_required"
 MAX_PREFLIGHT_RECEIPT = 128 * 1024
+VENDOR_VOLUME_LANE = "vendor-volume-tables"
+VENDOR_VOLUME_STATUS = "stock_only_vendor_audio_xml_built"
+VENDOR_VOLUME_BYTES = 5_133
+VENDOR_VOLUME_SHA = "74351f4549f191db2c51e3e05e74240d28817068147cfc3f0ef69bd933a6f951"
 
 
 def system_ext4_preflight(output: Path) -> dict:
@@ -182,6 +186,32 @@ def recipes(tag: str) -> dict:
     }
 
 
+def optional_recipes(tag: str) -> dict:
+    """List component lanes available only by explicit selection."""
+    return {
+        VENDOR_VOLUME_LANE: (
+            "recipes/images/vendor_volume_tables/volume_tables.py",
+            ["build", "--run-dir", str(ROOT / "out" / f"vendor-volume-tables-{tag}")],
+            None, VENDOR_VOLUME_STATUS,
+        ),
+    }
+
+
+def vendor_volume_receipt(output: Path, result: dict) -> dict:
+    """Bind the nonrelease receipt to the exact fresh XML and its digest."""
+    flags = ("flashable", "full_vendor_matches", "manual_readback_used", "device_touched")
+    if (result.get("status") != VENDOR_VOLUME_STATUS or
+            any(result.get(flag) is not False for flag in flags)):
+        raise ValueError("Volume-table receipt does not report an original-only XML build")
+    relative = f"out/vendor-volume-tables-{output.name}/default_volume_tables.xml"
+    artifact = driver.file_at(ROOT, relative)
+    if (result.get("artifact") != str(artifact) or result.get("bytes") != VENDOR_VOLUME_BYTES or
+            result.get("sha256") != VENDOR_VOLUME_SHA or artifact.stat().st_size != VENDOR_VOLUME_BYTES
+            or driver.digest(artifact) != VENDOR_VOLUME_SHA):
+        raise ValueError("Volume-table receipt or fresh XML identity differs from the reviewed resource")
+    return {"artifact": relative, "artifact_sha256": VENDOR_VOLUME_SHA}
+
+
 def run_lane(output: Path, name: str, step: tuple) -> dict:
     """Run one audited command and classify failure separately from completion."""
     script, args, receipt, expected = step
@@ -214,12 +244,16 @@ def run_lane(output: Path, name: str, step: tuple) -> dict:
         if receipt_file.stat().st_size > 4 * 1024 * 1024:
             raise ValueError("Component receipt unexpectedly large")
         result = json.loads(receipt_file.read_text(encoding="utf-8"))
+        if not isinstance(result, dict):
+            raise ValueError("Component receipt did not return an object")
         if name == "layout-metadata":
             if (result.get("kind") != exit_status or result.get("reference_input_read") is not False
                     or result.get("partition_payload_read") is not False
                     or result.get("whole_super_image_generated") is not False
                     or result.get("release_ready") is not False):
                 raise ValueError("Layout builder did not return metadata-only output")
+        elif name == VENDOR_VOLUME_LANE:
+            record.update(vendor_volume_receipt(output, result))
         elif result.get("status") != exit_status:
             raise ValueError("Component did not return the expected partial-build status")
         record.update(status=exit_status, receipt=receipt, receipt_sha256=driver.digest(receipt_file))
@@ -232,7 +266,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-name", default="recovery-" + uuid.uuid4().hex[:10])
     parser.add_argument("--mode", choices=("full", "components"), default="full")
-    parser.add_argument("--lanes", nargs="+", choices=tuple(recipes("example")))
+    all_choices = recipes("example") | optional_recipes("example")
+    parser.add_argument("--lanes", nargs="+", choices=tuple(all_choices))
     args = parser.parse_args(argv)
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", args.run_name):
         parser.error("Run name must contain only lowercase letters, digits and hyphens")
@@ -242,7 +277,8 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("Duplicate lanes are not allowed")
         if args.mode == "full" and set(args.lanes) != set(selection):
             parser.error("Use components mode for a subset")
-        selection = {key: selection[key] for key in args.lanes}
+        available = selection | optional_recipes(args.run_name)
+        selection = {key: available[key] for key in args.lanes}
     followup = selection.pop("camera-qvr-pure", None)
     if followup:
         selection.setdefault("camera-link", recipes(args.run_name)["camera-link"])

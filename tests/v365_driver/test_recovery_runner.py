@@ -1,6 +1,7 @@
 """Check that the recovery runner never equates components with a release."""
 from __future__ import annotations
 
+from hashlib import sha256
 import importlib.util
 import json
 from pathlib import Path
@@ -77,6 +78,57 @@ class RecoveryRunnerTests(unittest.TestCase):
             self.assertFalse(report["assembly_allowed"])
             self.assertFalse(report["deployable"])
             self.assertNotIn("system-ext4", [lane["lane"] for lane in receipt["lanes"]])
+
+    def test_vendor_volume_is_explicit_component_and_only_runs_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with (
+                patch.object(runner, "ROOT", root),
+                patch.object(runner, "run_lane", return_value={"status": "tested"}) as call,
+            ):
+                self.assertNotIn(runner.VENDOR_VOLUME_LANE, runner.recipes("test-volume"))
+                result = runner.main(["--mode", "components", "--lanes", runner.VENDOR_VOLUME_LANE,
+                                      "--run-name", "test-volume"])
+            self.assertEqual(result, 0)
+            call.assert_called_once()
+            _output, lane, (script, args, receipt, expected) = call.call_args.args
+            self.assertEqual(lane, runner.VENDOR_VOLUME_LANE)
+            self.assertEqual(script, "recipes/images/vendor_volume_tables/volume_tables.py")
+            self.assertEqual(args, ["build", "--run-dir", str(root / "out/vendor-volume-tables-test-volume")])
+            self.assertIsNone(receipt)
+            self.assertEqual(expected, runner.VENDOR_VOLUME_STATUS)
+            result_path = root / "out/recovery_runs/test-volume/result.json"
+            record = json.loads(result_path.read_text(encoding="utf-8"))
+            self.assertFalse(record["package_created"])
+            self.assertFalse(record["readback_as_build_input"])
+
+    def test_vendor_volume_receipt_requires_reviewed_fresh_xml_and_all_safety_flags(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            artifact = root / "out/vendor-volume-tables-mock/default_volume_tables.xml"
+            artifact.parent.mkdir(parents=True)
+            fixture = b"<volumes/>"
+            artifact.write_bytes(fixture)
+            digest = sha256(fixture).hexdigest()
+            receipt = {
+                "status": runner.VENDOR_VOLUME_STATUS, "artifact": str(artifact),
+                "bytes": len(fixture), "sha256": digest, "flashable": False,
+                "full_vendor_matches": False, "manual_readback_used": False, "device_touched": False,
+            }
+            with (
+                patch.object(runner, "ROOT", root),
+                patch.object(runner, "VENDOR_VOLUME_BYTES", len(fixture)),
+                patch.object(runner, "VENDOR_VOLUME_SHA", digest),
+            ):
+                output = root / "out/recovery_runs/mock"
+                self.assertEqual(runner.vendor_volume_receipt(output, receipt)["artifact_sha256"], digest)
+                for changed in ({"manual_readback_used": True}, {"flashable": None},
+                                {"artifact": str(root / "out/wrong.xml")}, {"sha256": "0" * 64}):
+                    with self.subTest(changed=changed), self.assertRaises(ValueError):
+                        runner.vendor_volume_receipt(output, {**receipt, **changed})
+                artifact.write_bytes(b"<invalid/>")
+                with self.assertRaises(ValueError):
+                    runner.vendor_volume_receipt(output, receipt)
 
     def test_partial_component_failure_is_distinct(self):
         with tempfile.TemporaryDirectory() as folder:
