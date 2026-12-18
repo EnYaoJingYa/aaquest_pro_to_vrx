@@ -38,6 +38,30 @@
       "bytes": 414187520,
       "sha256": "82b9c34e0b602f7ccd92126f64fc76e1a3e12c7196ebe6019758c0b928186536",
       "readback_sha256": "82b9c34e0b602f7ccd92126f64fc76e1a3e12c7196ebe6019758c0b928186536"
+    },
+    {
+      "partition": "vm-linux_a",
+      "bytes": 33554432,
+      "sha256": "83ee47245398adee79bd9c0a8bc57b821e92aba10f5f9ade8a5d1fae4d8c4302",
+      "readback_sha256": "83ee47245398adee79bd9c0a8bc57b821e92aba10f5f9ade8a5d1fae4d8c4302"
+    },
+    {
+      "partition": "vm-linux_b",
+      "bytes": 33554432,
+      "sha256": "83ee47245398adee79bd9c0a8bc57b821e92aba10f5f9ade8a5d1fae4d8c4302",
+      "readback_sha256": "83ee47245398adee79bd9c0a8bc57b821e92aba10f5f9ade8a5d1fae4d8c4302"
+    },
+    {
+      "partition": "vm-system_a",
+      "bytes": 134217728,
+      "sha256": "254bcc3fc4f27172636df4bf32de9f107f620d559b20d760197e452b97453917",
+      "readback_sha256": "254bcc3fc4f27172636df4bf32de9f107f620d559b20d760197e452b97453917"
+    },
+    {
+      "partition": "vm-system_b",
+      "bytes": 134217728,
+      "sha256": "254bcc3fc4f27172636df4bf32de9f107f620d559b20d760197e452b97453917",
+      "readback_sha256": "254bcc3fc4f27172636df4bf32de9f107f620d559b20d760197e452b97453917"
     }
   ]
 }

@@ -17,15 +17,15 @@ sys.path.insert(0, str(ROOT / "tests/v365_ab_reference"))
 import verify_preservation_inputs as stock
 
 CHUNK = 4 * 1024 * 1024
-ADDITIONAL_RECEIPT_PIN = '9d9c2e5916a97b2760fcfa5abea29af71ded24b3f153bbca8bafbf85b663cfd8'
+ADDITIONAL_RECEIPT_PIN = '7c428e8597b14aaa83ef0907928f44623fbda169918134a809c9c068fdca0ca7'
 
 EXTRA_ALLOWLIST = tuple(
-    f"{part}_{slot}" for part in ("aop", "qupfw", "modem") for slot in ("a", "b")
+    f"{part}_{slot}" for part in ("aop", "qupfw", "modem", "vm-linux", "vm-system") for slot in ("a", "b")
 )
 
 
 def manifest_inventory() -> tuple[stock.StockInput, ...]:
-    """Load the ten existing pins plus six independently verified stock pins."""
+    """Load the ten existing pins plus ten independently verified stock pins."""
     base = stock._stock_inventory(stock._approved_receipt())
     extra_path = ROOT / "tests/v365_ab_reference/additional_stock_firmware_receipt.json"
     stock._folder_chain(extra_path.parent)
@@ -99,7 +99,7 @@ def copy_verified(src: Path, dst: Path, item: stock.StockInput) -> None:
 
 
 def stage(run_name: str) -> dict:
-    """Publish an output receipt only after all sixteen copies pass verification."""
+    """Publish an output receipt only after all twenty copies pass verification."""
     if not re.fullmatch(r"stock-[a-z0-9][a-z0-9-]{0,55}", run_name):
         raise ValueError("Use a fresh run name of the form stock-example")
     inventory = manifest_inventory()
