@@ -1,7 +1,8 @@
-"""Generate only a nonrelease vendor baseline from the original Lenovo super."""
+"""Generate only a nonrelease baseline from the pinned original Lenovo vendor partition."""
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -10,16 +11,17 @@ import re
 import stat
 import subprocess
 import sys
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Iterator
 
 sys.dont_write_bytecode = True
 PROJECT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(PROJECT / "tests/vendor"), str(PROJECT / "recipes/images/product")]
-from partition_scope import inspect_stock_metadata
 from check_vendor_baseline import _read_ext4_files, _validate_fixture
 from build_product import CRC_EXTENSION_SHA, EXT4_PY_SHA, TOOLS, ext4_fingerprint, sha256
 
-STOCK_SOURCE = "vrx_device_firmware_backup/GeekFlashTool_Readback_20261116195558772/super.img"
+# The former build extracted the B extent from a workspace-external whole super.
+# This same original partition is now fixed under the project and verified in full.
+STOCK_SOURCE = "inputs/blobs/vrx_1154/vrx_vendor_b.img"
 STOCK_SUPER_BYTES = 6442450944
 STOCK_B_TABLE_SHA = "f5558562229acfba9f7a0e11763612cf63261af3684bffb3b65f7b5f1dcccb9d"
 STOCK_VENDOR_BYTES = 874868736
@@ -54,7 +56,7 @@ def fingerprint(stats: os.stat_result) -> tuple[int, int, int, int]:
 
 
 def select_stock_extent(metadata: dict[str, Any]) -> dict[str, Any]:
-    """Choose only the corroborated physical range from original B metadata."""
+    """Validate the historical extraction descriptor; the build does not open super."""
     require(metadata["image_bytes"] == STOCK_SUPER_BYTES and metadata["block_bytes"] == 4096,
             "Unexpected stock super geometry")
     rows = [item for item in metadata["layouts_by_metadata_index"] if item["metadata_index"] == 1]
@@ -92,10 +94,23 @@ def copy_and_hash(source: BinaryIO, output: BinaryIO | None, start: int, count: 
     return digest.hexdigest()
 
 
+@contextmanager
+def verified_stock_input(project: Path, size: int, expected_sha256: str) -> Iterator[BinaryIO]:
+    """Open only the exact project-local original; no absolute or backup fallback."""
+    path = checked_path(project / STOCK_SOURCE)
+    before = fingerprint(path.lstat())
+    require(before[2] == size, "Original project-local vendor length is wrong")
+    with path.open("rb") as source:
+        require(before == fingerprint(os.fstat(source.fileno())), "Original vendor replaced before opening")
+        require(copy_and_hash(source, None, 0, size) == expected_sha256, "Stock vendor SHA-256 mismatch")
+        yield source
+        require(before == fingerprint(os.fstat(source.fileno())) == fingerprint(path.lstat()),
+                "Original vendor identity or timestamps changed")
+
+
 def build(run_name: str) -> dict[str, Any]:
     """Generate a fresh host-side artifact and validate it before writing receipt."""
     require(re.fullmatch(r"[a-z][a-z0-9-]{0,63}", run_name) is not None, "Invalid run name")
-    stock_path = checked_path(PROJECT.parents[2] / STOCK_SOURCE)
     tools = checked_path(PROJECT / "toolchain/local/ext4", is_file=False)
     ext4_root = checked_path(PROJECT / "toolchain/local/python-ext4", is_file=False)
     require(ext4_fingerprint(ext4_root) == EXT4_PY_SHA, "Unrecognized ext4 reader")
@@ -108,14 +123,7 @@ def build(run_name: str) -> dict[str, Any]:
     require((fixture["image_bytes"], fixture["image_sha256"]) == (STOCK_VENDOR_BYTES, STOCK_VENDOR_SHA),
             "Factory baseline fixture misaligned")
     sys.path.insert(0, str(ext4_root))
-    before = fingerprint(stock_path.stat())
-    require(before[2] == STOCK_SUPER_BYTES, "Original super length is wrong")
-    with stock_path.open("rb") as source:
-        require(before == fingerprint(os.fstat(source.fileno())), "Original super replaced before opening")
-        geometry = inspect_stock_metadata(source, before[2])
-        extent = select_stock_extent(geometry)
-        start, length = extent["physical_offset_bytes"], extent["bytes"]
-        require(copy_and_hash(source, None, start, length) == STOCK_VENDOR_SHA, "Stock vendor SHA-256 mismatch")
+    with verified_stock_input(PROJECT, STOCK_VENDOR_BYTES, STOCK_VENDOR_SHA) as source:
         out_base = checked_path(PROJECT / "out", is_file=False) / "vendor-stock"
         out_base.mkdir(exist_ok=True)
         checked_path(out_base, is_file=False)
@@ -123,9 +131,8 @@ def build(run_name: str) -> dict[str, Any]:
         out.mkdir()  # Concurrent runs and retries must not overwrite an output.
         path = out / "vendor.stock-baseline.img"
         with path.open("xb") as target:
-            require(copy_and_hash(source, target, start, length) == STOCK_VENDOR_SHA, "Original changed during copy")
-        require(before == fingerprint(os.fstat(source.fileno())) == fingerprint(stock_path.stat()),
-                "Original super identity or timestamps changed")
+            require(copy_and_hash(source, target, 0, STOCK_VENDOR_BYTES) == STOCK_VENDOR_SHA,
+                    "Original changed during copy")
     require(path.stat().st_size == STOCK_VENDOR_BYTES and sha256(path) == STOCK_VENDOR_SHA, "Reopen identity failed")
     checked = subprocess.run([str(tools / "e2fsck.exe"), "-fn", str(path)], cwd=tools, capture_output=True,
                              timeout=120, check=False)
@@ -136,11 +143,12 @@ def build(run_name: str) -> dict[str, Any]:
     require(not hardware["mismatches"], "One or more verified factory hardware files differ")
     receipt: dict[str, Any] = {
         "schema": 1, "status": "verified_stock_baseline_not_current_vendor",
-        "inputs": ["Lenovo VRX 1154 original super, metadata index 1, only vendor_b"], "physical_range": extent,
+        "inputs": [STOCK_SOURCE], "physical_range": None,
+        "input_kind": "pinned_preextracted_original_lenovo_vrx_1154_vendor_b",
         "image": path.name, "bytes": STOCK_VENDOR_BYTES, "sha256": STOCK_VENDOR_SHA,
         "read_only_e2fsck_exit": checked.returncode, "hardware_files_matched": hardware["matches"],
         "reference_receipt_sha256_value": CURRENT_REF_SHA, "matches_current_vendor": STOCK_VENDOR_SHA == CURRENT_REF_SHA,
-        "current_readback_opened": False, "preextracted_vendor_input": False, "protected_changes_applied": False,
+        "current_readback_opened": False, "preextracted_vendor_input": True, "protected_changes_applied": False,
         "device_accessed": False, "release": False, "flash_package": False,
     }
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")

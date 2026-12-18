@@ -1,16 +1,20 @@
-"""Test original metadata pins without device or firmware files."""
+"""Test historical metadata evidence and portable input selection with synthetic files."""
 from copy import deepcopy
 import hashlib
 import io
+from pathlib import Path
+import tempfile
 import unittest
 
 from build_vendor_stock import (
     STOCK_B_TABLE_SHA,
     STOCK_SUPER_BYTES,
+    STOCK_SOURCE,
     STOCK_VENDOR_BYTES,
     STOCK_VENDOR_START,
     copy_and_hash,
     select_stock_extent,
+    verified_stock_input,
 )
 
 
@@ -74,6 +78,56 @@ class StockBuildTests(unittest.TestCase):
         for start, count in ((-1, 2), (1, 0), (3, 2)):
             with self.subTest(start=start, count=count), self.assertRaises(ValueError):
                 copy_and_hash(io.BytesIO(b"XYZ"), io.BytesIO(), start, count)
+
+
+class PortableOriginalTests(unittest.TestCase):
+    """Use no original image, preexisting outputs, readback or device."""
+
+    SAMPLE = b"ordinary synthetic vendor fixture\n" * 128
+    PIN = hashlib.sha256(SAMPLE).hexdigest()
+
+    @classmethod
+    def make_stock(cls, project: Path, data: bytes) -> Path:
+        source = project / STOCK_SOURCE
+        source.parent.mkdir(parents=True)
+        source.write_bytes(data)
+        return source
+
+    def test_same_pinned_content_after_relocation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="portable-vendor-") as root:
+            base = Path(root).resolve(strict=True)
+            for location in ("machine-one/a", "moved/machine-two/b/c"):
+                with self.subTest(location=location):
+                    project = base / location
+                    self.make_stock(project, self.SAMPLE)
+                    with verified_stock_input(project, len(self.SAMPLE), self.PIN) as source:
+                        target = io.BytesIO()
+                        self.assertEqual(copy_and_hash(source, target, 0, len(self.SAMPLE)), self.PIN)
+                        self.assertEqual(target.getvalue(), self.SAMPLE)
+
+    def test_rejected_hash_and_short_length_never_yield_input(self) -> None:
+        cases = ((self.SAMPLE[:-1], "length"), (self.SAMPLE[:-1] + b"X", "SHA-256"))
+        with tempfile.TemporaryDirectory(prefix="portable-vendor-") as root:
+            base = Path(root).resolve(strict=True)
+            for index, (content, label) in enumerate(cases):
+                with self.subTest(invalid=label):
+                    project = base / str(index)
+                    self.make_stock(project, content)
+                    with self.assertRaisesRegex(ValueError, label):
+                        with verified_stock_input(project, len(self.SAMPLE), self.PIN):
+                            self.fail("Unverified input became available")
+
+    def test_legacy_external_super_is_not_fallback(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="portable-vendor-") as root:
+            base = Path(root).resolve(strict=True)
+            project = base / "a" / "b" / "project"
+            project.mkdir(parents=True)
+            obsolete = base / "vrx_device_firmware_backup/GeekFlashTool_Readback_20261116195558772/super.img"
+            obsolete.parent.mkdir(parents=True)
+            obsolete.write_bytes(self.SAMPLE)
+            with self.assertRaises(FileNotFoundError):
+                with verified_stock_input(project, len(self.SAMPLE), self.PIN):
+                    self.fail("Legacy whole super was accepted")
 
 
 if __name__ == "__main__":
