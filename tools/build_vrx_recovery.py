@@ -39,6 +39,10 @@ def recipes(tag: str) -> dict:
             f"out/system_recovery/camera_catalog/{tag}/receipt.json",
             "stock_catalog_rebuilt_exact_historical_component",
         ),
+        "system-composer": (
+            "recipes/images/system_composer/build_system_composer.py", ["build", "--run-name", tag],
+            f"out/system_composer/{tag}/build.json", "system_b_stock_composer_config_built",
+        ),
         "system-vndk": (
             "recipes/images/system_vndk/build_system_vndk.py", ["build", "--run-name", tag],
             f"out/system_vndk/{tag}/build.json", "system_b_stock_vndk_staged",
