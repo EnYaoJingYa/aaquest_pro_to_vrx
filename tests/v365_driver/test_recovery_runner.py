@@ -54,6 +54,39 @@ class RecoveryRunnerTests(unittest.TestCase):
             self.assertEqual(result["status"], "failed")
             process.assert_not_called()
 
+    def test_link_lane_status_is_bound_to_its_exact_exit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "fake.py").write_text("")
+            receipt = root / "result.json"
+            step = ("fake.py", [], "result.json", {0: "full_core", 2: "bounded"})
+            output = root / "logs"
+            output.mkdir()
+
+            def respond(*args, **kwargs):
+                receipt.write_text(json.dumps({"status": "bounded"}))
+                return runner.subprocess.CompletedProcess([], 2)
+
+            with patch.object(runner, "ROOT", root), patch.object(runner.subprocess, "run", side_effect=respond):
+                result = runner.run_lane(output, "camera", step)
+            self.assertEqual(result["status"], "bounded")
+            self.assertEqual(result["exit_code"], 2)
+
+    def test_unsuccessful_nonzero_exit_is_not_accepted_by_link_receipt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "fake.py").write_text("")
+            receipt = root / "result.json"
+            output = root / "logs"
+            output.mkdir()
+
+            def respond(*args, **kwargs):
+                receipt.write_text(json.dumps({"status": "bounded"}))
+                return runner.subprocess.CompletedProcess([], 1)
+
+            with patch.object(runner, "ROOT", root), patch.object(runner.subprocess, "run", side_effect=respond):
+                result = runner.run_lane(output, "camera", ("fake.py", [], "result.json", {2: "bounded"}))
+            self.assertEqual(result["status"], "failed")
 
 if __name__ == "__main__":
     unittest.main()

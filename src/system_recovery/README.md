@@ -23,3 +23,16 @@ pwsh -NoProfile -File src/system_recovery/build-host-space-contract.ps1 -SdkRoot
 ```
 
 This compiles the actual `vrx_space_bridge.cpp` and `vrx_qvr_head.cpp` with assertions enabled, then runs synthetic OpenXR callbacks and an in-memory packet fixture. A valid pose does not assert active bounds; an unavailable query ignores even plausible returned dimensions. Invalid dimensions, missing tracking, and failed callbacks cannot report an active boundary. A synthetic stage-origin rotation checks the inversion/composition. The reference publisher invalidates across a changed generation or odometry ID, rebuilds its sample window, and does not report false motion for stationary samples. This tests the exposed epoch transition only, not whether the headset runtime signals recenter correctly; it does not execute a recenter or Guardian operation.
+
+## Quest SYSTEM_EXT stock UI subset
+
+```powershell
+python -B -s src/system_recovery/build_stock_ui_subset.py build --run-name system-ext-stock-ui-new
+python -B -s src/system_recovery/build_stock_ui_subset.py verify --run-name system-ext-stock-ui-new
+```
+
+`build` uses only the pinned original Quest Pro v74 `quest_system_ext.img` and the pinned host ext4 reader. It extracts three allowlisted APKs only and generates a deterministic local USTAR payload and `build.json`. This archive is a build fragment, not an installable or flashable image. It does not include unverified siblings, APK profile/oat dependencies, xattrs, security policies, userdata, or any signing changes. It doesn't replace or reinstall privileged apps.
+
+`verify`, which is separate from building, opens only the validated `system_ext_b` base extents from the owner's manual readback. It reads the three allowlisted APKs, hashes them, and independently checks size, mode and UID/GID. It neither writes image bytes nor treats an old build as input. It does not inspect COW extents or claim to have the merged runtime. Both operations refuse unexpected run directories.
+
+`system-ext-stock-ui-first` and `system-ext-stock-ui-second` produced the same 71,567,360-byte archive with SHA-256 `23d64df3c850a39be69ab9921cdacd5f587677ad580a06ec5b3cdea96a7710a2`. All three files matched the manual B base. This does not complete SYSTEM_EXT or SYSTEM.

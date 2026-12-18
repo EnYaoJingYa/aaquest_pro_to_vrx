@@ -1,0 +1,62 @@
+{
+  "measured_at_utc": "2026-12-18T07:39:08.297757+00:00",
+  "code_sha256": "513b889b6b75e0777a9bdc569aeaabdf4354a0d28a7c708958ae6a8a1a21f32f",
+  "test_sha256": "5371f9f73624aae3a1556cf899cbd4675fd2f92f455131b3087a5a29fa102059",
+  "synthetic_exit": 0,
+  "synthetic_stderr": "............\n----------------------------------------------------------------------\nRan 12 tests in 0.024s\n\nOK\n",
+  "independent_verify_exit": 0,
+  "stock_fit_exit": 1,
+  "refused_fixture_overwrite_exit": 2,
+  "verification": {
+    "status": "nonflashable_product_fixture_passed",
+    "fixture": "out/independent_build/run-20261218-product-scatter-v1/product.host-test.vrxstage",
+    "geometry": {
+      "stock_b_table_sha256": "f5558562229acfba9f7a0e11763612cf63261af3684bffb3b65f7b5f1dcccb9d",
+      "metadata_bytes_read": 6952,
+      "stock_super_bytes": 6442450944,
+      "stock_product_b_bytes": 261746688,
+      "candidate_product_bytes": 339931136,
+      "growth_bytes": 78184448,
+      "physical_unallocated_bytes": 0,
+      "adjacent_free_bytes": 0,
+      "group_free_bytes": 1649397760,
+      "in_place_possible": false,
+      "device_payload_bytes_read": 0,
+      "cow_preserved": true,
+      "stock_bytes_written": 0
+    },
+    "fixture_verification": {
+      "fixture_bytes": 340029440,
+      "features": {
+        "withdrawn_paths_absent": [
+          "oculus.hardware.vr.eyetracking",
+          "oculus.hardware.vr.facetracking"
+        ],
+        "preserved_selected_declarations": 8
+      },
+      "assets": {
+        "/app/SystemWebView/SystemWebView.apk": {
+          "entries": 613,
+          "manifest_bytes": 27348
+        },
+        "/overlay/PlatformRRO.apk": {
+          "entries": 6,
+          "manifest_bytes": 1452
+        },
+        "/overlay/SettingsRRO.apk": {
+          "entries": 7,
+          "manifest_bytes": 1576
+        }
+      },
+      "scatter_read_matches_generated_product": true,
+      "fixture_sha256": "0b7a1b8f7fb3b81a7b3868fcc2e840ec436f045ec2820161dea004ccef0dcd9d"
+    },
+    "generated_product_sha256": "a78810cde5ec4a32808c2fb3ffb13f4f62b6be247ecd08fd7eb5a6b4ed0c9217",
+    "driver_receipt_sha256": "72c029f1b76f6d1a9c9dcf273bcd5634f41d82cd6364ea59233fdd18b0bc146c",
+    "flashable": false,
+    "complete_rom": false,
+    "manual_readback_read": false,
+    "device_access": false,
+    "security_changes": false
+  }
+}

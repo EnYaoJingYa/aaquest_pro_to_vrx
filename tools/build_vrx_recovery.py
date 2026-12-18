@@ -31,9 +31,32 @@ def recipes(tag: str) -> dict:
             "src/system-ext/camera_core_recovery/build_core.py", ["--run-id", tag],
             f"out/camera_core_recovery/{tag}/result.json", "camera_core_objects_compiled_only",
         ),
+        "camera-link": (
+            "tests/camera_core_link/run.py", ["--run-id", tag],
+            f"out/camera_core_link/{tag}/verification.json",
+            {
+                0: "core_strict_link_passed_not_full_backend",
+                2: "leaf_strict_link_passed_full_core_blocked",
+            },
+        ),
         "controller": (
             "src/controller-pose-core/build_pose_codec.py", ["--android-only", "--run-name", tag],
             f"out/controller-pose-core/{tag}/verification.json", "android_object_built_host_not_run",
+        ),
+        "vendor-stock": (
+            "recipes/images/vendor_stock/build_vendor_stock.py", ["--run-name", tag],
+            f"out/vendor-stock/{tag}/receipt.json", "verified_stock_baseline_not_current_vendor",
+        ),
+        "system-ext-ui": (
+            "src/system_recovery/build_stock_ui_subset.py",
+            ["build", "--run-name", f"system-ext-stock-ui-{tag}"],
+            f"out/system_recovery/system-ext-stock-ui-{tag}/build.json",
+            "stock_system_ext_ui_subset_built",
+        ),
+        "controller-gateway": (
+            "src/controller-gateway-core/build_gateway_core.py", ["--run-name", tag],
+            f"out/controller-gateway-core/{tag}/verification.json",
+            "android_link_and_elf_audit_passed",
         ),
         "space": (
             "src/system_recovery/build_space_bridge_local.py", ["--run-name", f"space-bridge-{tag}"],
@@ -65,15 +88,17 @@ def run_lane(output: Path, name: str, step: tuple) -> dict:
                 timeout=1500,
             )
         record["exit_code"] = process.returncode
-        if process.returncode != 0:
+        accepted = expected if isinstance(expected, dict) else {0: expected}
+        exit_status = accepted.get(process.returncode)
+        if exit_status is None:
             raise ValueError(f"Component exited {process.returncode}: {logs.name}")
         receipt_file = driver.file_at(ROOT, receipt)
         if receipt_file.stat().st_size > 4 * 1024 * 1024:
             raise ValueError("Component receipt unexpectedly large")
         result = json.loads(receipt_file.read_text(encoding="utf-8"))
-        if result.get("status") != expected:
+        if result.get("status") != exit_status:
             raise ValueError("Component did not return the expected partial-build status")
-        record.update(status=expected, receipt=receipt, receipt_sha256=driver.digest(receipt_file))
+        record.update(status=exit_status, receipt=receipt, receipt_sha256=driver.digest(receipt_file))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         record["error"] = str(error)
     return record
