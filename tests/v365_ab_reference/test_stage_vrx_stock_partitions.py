@@ -17,6 +17,11 @@ SPEC.loader.exec_module(stage_tool)
 
 
 class StockStageTests(unittest.TestCase):
+    def test_inventory_covers_sixteen_unique_stock_slots(self):
+        rows = stage_tool.manifest_inventory()
+        self.assertEqual(len({row.label for row in rows}), 16)
+        self.assertIn('modem_b', {row.label for row in rows})
+
     def test_round_trip(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "original.img"
@@ -55,8 +60,7 @@ class StockStageTests(unittest.TestCase):
             with (
                 patch.object(stage_tool, "ROOT", root),
                 patch.object(stage_tool.stock, "STOCK_DIR", data_dir),
-                patch.object(stage_tool.stock, "_approved_receipt", return_value=b"{}"),
-                patch.object(stage_tool.stock, "_stock_inventory", return_value=(bad_hash_item,)),
+                patch.object(stage_tool, "manifest_inventory", return_value=(bad_hash_item,)),
             ):
                 with self.assertRaisesRegex(ValueError, "integrity check"):
                     stage_tool.stage("stock-fixture")

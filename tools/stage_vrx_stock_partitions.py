@@ -17,6 +17,52 @@ sys.path.insert(0, str(ROOT / "tests/v365_ab_reference"))
 import verify_preservation_inputs as stock
 
 CHUNK = 4 * 1024 * 1024
+ADDITIONAL_RECEIPT_PIN = '9d9c2e5916a97b2760fcfa5abea29af71ded24b3f153bbca8bafbf85b663cfd8'
+
+EXTRA_ALLOWLIST = tuple(
+    f"{part}_{slot}" for part in ("aop", "qupfw", "modem") for slot in ("a", "b")
+)
+
+
+def manifest_inventory() -> tuple[stock.StockInput, ...]:
+    """Load the ten existing pins plus six independently verified stock pins."""
+    base = stock._stock_inventory(stock._approved_receipt())
+    extra_path = ROOT / "tests/v365_ab_reference/additional_stock_firmware_receipt.json"
+    stock._folder_chain(extra_path.parent)
+    info = extra_path.lstat()
+    if not 0 < info.st_size < 8192:
+        raise ValueError("Additional stock receipt size is invalid")
+    stock._check_file(info, "additional stock receipt", info.st_size)
+    with extra_path.open("rb") as stream:
+        if stock._fingerprint(os.fstat(stream.fileno())) != stock._fingerprint(info):
+            raise ValueError("Additional stock receipt changed before open")
+        data = stream.read(info.st_size + 1)
+    if stock._fingerprint(extra_path.lstat()) != stock._fingerprint(info):
+        raise ValueError("Additional stock receipt changed during read")
+    data = data.replace(b"\r\n", b"\n")
+    if hashlib.sha256(data).hexdigest() != ADDITIONAL_RECEIPT_PIN:
+        raise ValueError("Additional stock receipt is not the reviewed version")
+    doc = json.loads(data)
+    rows = doc["partitions"]
+    if (
+        doc["schema"] != 1
+        or doc["source"] != "VRX 1154 stock"
+        or tuple(row["partition"] for row in rows) != EXTRA_ALLOWLIST
+    ):
+        raise ValueError("Additional stock receipt has incomplete coverage")
+    inventory = []
+    for row in rows:
+        length = row["bytes"]
+        digest = row["sha256"]
+        if (
+            type(length) is not int
+            or length <= 0
+            or re.fullmatch("[0-9a-f]{64}", digest) is None
+            or digest != row["readback_sha256"]
+        ):
+            raise ValueError("Additional receipt record does not match readback")
+        inventory.append(stock.StockInput(row["partition"], length, digest))
+    return base + tuple(inventory)
 
 
 def copy_verified(src: Path, dst: Path, item: stock.StockInput) -> None:
@@ -53,10 +99,10 @@ def copy_verified(src: Path, dst: Path, item: stock.StockInput) -> None:
 
 
 def stage(run_name: str) -> dict:
-    """Publish an output receipt only after all ten copies pass verification."""
+    """Publish an output receipt only after all sixteen copies pass verification."""
     if not re.fullmatch(r"stock-[a-z0-9][a-z0-9-]{0,55}", run_name):
         raise ValueError("Use a fresh run name of the form stock-example")
-    inventory = stock._stock_inventory(stock._approved_receipt())
+    inventory = manifest_inventory()
     source = stock.STOCK_DIR
     original_chain = stock._folder_chain(source)
     # Validate the complete input set before creating any output.
@@ -80,7 +126,7 @@ def stage(run_name: str) -> dict:
     ):
         raise ValueError("Input or output directory changed during build")
     report = {
-        "status": "ten_stock_partitions_staged",
+        "status": "stock_partitions_staged",
         "source": stock.STOCK_ID,
         "source_role": "original_vrx_1154_only",
         "readback_as_input": False,
