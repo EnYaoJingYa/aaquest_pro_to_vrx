@@ -39,6 +39,15 @@ def recipes(tag: str) -> dict:
             f"out/system_recovery/camera_catalog/{tag}/receipt.json",
             "stock_catalog_rebuilt_exact_historical_component",
         ),
+        "system-vndk": (
+            "recipes/images/system_vndk/build_system_vndk.py", ["build", "--run-name", tag],
+            f"out/system_vndk/{tag}/build.json", "system_b_stock_vndk_staged",
+        ),
+        "odm-clocks-manifest": (
+            "recipes/images/odm_clocks_manifest/manifest.py",
+            ["build", "--run-dir", str(ROOT / "out" / f"odm-clocks-{tag}")],
+            None, "ordinary_xml_built",
+        ),
         "stock": (
             "tools/stage_vrx_stock_partitions.py", ["--run-name", f"stock-{tag}"],
             f"out/stock-{tag}/result.json", "stock_partitions_staged",
