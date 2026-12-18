@@ -99,8 +99,7 @@ def recipes(tag: str) -> dict:
     return {
         "layout-metadata": (
             "tests/super_layout_recovery/replay_stock_super_metadata.py",
-            ["--stock-super", str(ROOT.parents[2] / "vrx_device_firmware_backup"
-                                  / "GeekFlashTool_Readback_20261116195558772" / "super.img")],
+            [],
             None, "stock_only_liblp_metadata_record_not_a_flash_image",
         ),
         "imu-packet": (
@@ -247,7 +246,12 @@ def run_lane(output: Path, name: str, step: tuple) -> dict:
         if not isinstance(result, dict):
             raise ValueError("Component receipt did not return an object")
         if name == "layout-metadata":
-            if (result.get("kind") != exit_status or result.get("reference_input_read") is not False
+            if (result.get("kind") != exit_status
+                    or result.get("stock_input") != "project_pinned_ordinary_liblp_v1"
+                    or result.get("whole_stock_image_opened") is not False
+                    or result.get("metadata_only_provenance") is not True
+                    or result.get("independent_device_a_payload_proven") is not False
+                    or result.get("reference_input_read") is not False
                     or result.get("partition_payload_read") is not False
                     or result.get("whole_super_image_generated") is not False
                     or result.get("release_ready") is not False):

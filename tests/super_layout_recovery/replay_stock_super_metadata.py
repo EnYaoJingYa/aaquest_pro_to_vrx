@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "vendor"))
 from partition_scope import METADATA_START, SECTOR_BYTES, TABLES, inspect_stock_metadata
+from stock_super_input import FORMAT, PROJECT_ORDINARY_BYTES, load_project_stock
 
 REGULAR = frozenset(("odm_b", "product_b", "system_b", "system_ext_b", "vendor_b"))
 COW = frozenset(("odm_b-cow", "product_b-cow", "system_b-cow"))
@@ -200,12 +201,36 @@ def build(stock_super: Path) -> dict[str, Any]:
         need(digest(template) == STOCK_HEADER_B, "Original stock header did not match the input lock")
         need(_signature(os.fstat(stream.fileno())) == _signature(before)
              and _signature(stock_super.lstat()) == _signature(before), "Stock input changed during read")
+    return _replayed(info, template, "external_stock_comparison", info["file_bytes_read"] + len(template))
+
+
+def build_project_layout() -> dict[str, Any]:
+    """Default path: consume only the pinned, project-local ordinary layout records."""
+    info, template = load_project_stock()
+    result = _replayed(info, template, FORMAT, 0)
+    result["stock_source_ordinary_bytes_verified"] = PROJECT_ORDINARY_BYTES
+    result["stock_source_windows_verified"] = 14
+    result["whole_stock_image_opened"] = False
+    result["metadata_only_provenance"] = True
+    return result
+
+
+def _replayed(info: dict[str, Any], template: bytes, stock_input: str, raw_source_bytes: int) -> dict[str, Any]:
+    slots = info["layouts_by_metadata_index"]
+    need(info["block_bytes"] == 4096 and info["metadata_copy_max_bytes"] == 65536
+         and info["metadata_reserved_prefix_bytes"] == 405504 and len(slots) == 3
+         and [row["metadata_tables_sha256"] for row in slots] == [STOCK_TABLE_A, STOCK_TABLE_B, STOCK_TABLE_A]
+         and slots[1]["metadata_header_sha256"] == STOCK_HEADER_B
+         and digest(template) == STOCK_HEADER_B, "Original Lenovo 1154 input does not match the stock pins")
     layout = replay_layout(slots[1], info["block_bytes"])
     record = encode_record(layout, template, info["metadata_copy_max_bytes"])
     return {
         "schema": 1,
         "kind": "stock_only_liblp_metadata_record_not_a_flash_image",
-        "stock_metadata_bytes_read": info["file_bytes_read"] + len(template),
+        "stock_input": stock_input,
+        "stock_metadata_bytes_read": raw_source_bytes,
+        "whole_stock_image_opened": stock_input == "external_stock_comparison",
+        "independent_device_a_payload_proven": False,
         "metadata": {
             "active_record_indices": [0, 1],
             "record_hex": record.hex(),
@@ -227,12 +252,12 @@ def build(stock_super: Path) -> dict[str, Any]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stock-super", type=Path, required=True,
-                        help="Pinned original Lenovo 1154 regular super.img; no devices or links")
+    parser.add_argument("--stock-super", type=Path,
+                        help="Explicit original Lenovo 1154 whole-image comparison; not the default input")
     args = parser.parse_args()
     try:
-        result = build(args.stock_super)
-    except (OSError, ValueError, KeyError, UnicodeError, struct.error) as error:
+        result = build(args.stock_super) if args.stock_super is not None else build_project_layout()
+    except (OSError, ValueError, KeyError, TypeError, UnicodeError, struct.error) as error:
         print(json.dumps({"status": "stock_metadata_build_failed", "error": str(error),
                           "whole_super_image_generated": False, "release_ready": False}, indent=2))
         return 2
