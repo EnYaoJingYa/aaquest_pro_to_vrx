@@ -19,6 +19,17 @@ ROOT = Path(__file__).absolute().parents[1]
 def recipes(tag: str) -> dict:
     """Return only the reviewed, fixed component commands for this invocation."""
     return {
+        "layout-metadata": (
+            "tests/super_layout_recovery/replay_stock_super_metadata.py",
+            ["--stock-super", str(ROOT.parents[2] / "vrx_device_firmware_backup"
+                                  / "GeekFlashTool_Readback_20261116195558772" / "super.img")],
+            None, "stock_only_liblp_metadata_record_not_a_flash_image",
+        ),
+        "camera-catalog": (
+            "src/system_recovery/camera_catalog/build_catalog.py", ["--run-id", tag],
+            f"out/system_recovery/camera_catalog/{tag}/receipt.json",
+            "stock_catalog_rebuilt_exact_historical_component",
+        ),
         "stock": (
             "tools/stage_vrx_stock_partitions.py", ["--run-name", f"stock-{tag}"],
             f"out/stock-{tag}/result.json", "stock_partitions_staged",
@@ -77,12 +88,13 @@ def run_lane(output: Path, name: str, step: tuple) -> dict:
     record = {"lane": name, "status": "failed"}
     try:
         # An existing receipt must never be mistaken for this fresh run.
+        logs = output / f"{name}.log"
+        receipt = receipt if receipt is not None else logs.relative_to(ROOT).as_posix()
         receipt_file = ROOT / receipt
         driver.no_links(receipt_file)
         if receipt_file.exists():
             raise ValueError("Found a previous receipt for this run name")
         script_file = driver.file_at(ROOT, script)
-        logs = output / f"{name}.log"
         with logs.open("xb") as stream:
             process = subprocess.run(
                 [sys.executable, "-B", "-s", str(script_file), *args],
@@ -102,7 +114,13 @@ def run_lane(output: Path, name: str, step: tuple) -> dict:
         if receipt_file.stat().st_size > 4 * 1024 * 1024:
             raise ValueError("Component receipt unexpectedly large")
         result = json.loads(receipt_file.read_text(encoding="utf-8"))
-        if result.get("status") != exit_status:
+        if name == "layout-metadata":
+            if (result.get("kind") != exit_status or result.get("reference_input_read") is not False
+                    or result.get("partition_payload_read") is not False
+                    or result.get("whole_super_image_generated") is not False
+                    or result.get("release_ready") is not False):
+                raise ValueError("Layout builder did not return metadata-only output")
+        elif result.get("status") != exit_status:
             raise ValueError("Component did not return the expected partial-build status")
         record.update(status=exit_status, receipt=receipt, receipt_sha256=driver.digest(receipt_file))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
