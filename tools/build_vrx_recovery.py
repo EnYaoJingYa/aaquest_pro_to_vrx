@@ -39,6 +39,12 @@ def recipes(tag: str) -> dict:
                 2: "leaf_strict_link_passed_full_core_blocked",
             },
         ),
+        "camera-qvr-pure": (
+            "src/system-ext/camera_qvr_pure/build_and_relink.py",
+            ["--base-run", tag, "--run-id", tag],
+            f"out/camera_qvr_pure/{tag}/verification.json",
+            {2: "three_pure_helpers_linked_nine_qvr_control_symbols_still_missing"},
+        ),
         "controller": (
             "src/controller-pose-core/build_pose_codec.py", ["--android-only", "--run-name", tag],
             f"out/controller-pose-core/{tag}/verification.json", "android_object_built_host_not_run",
@@ -119,6 +125,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.mode == "full" and set(args.lanes) != set(selection):
             parser.error("Use components mode for a subset")
         selection = {key: selection[key] for key in args.lanes}
+    followup = selection.pop("camera-qvr-pure", None)
+    if followup:
+        selection.setdefault("camera-link", recipes(args.run_name)["camera-link"])
     output = ROOT / "out/recovery_runs" / args.run_name
     try:
         driver.no_links(output)
@@ -126,6 +135,13 @@ def main(argv: list[str] | None = None) -> int:
         with ThreadPoolExecutor(max_workers=3) as executor:
             jobs = [executor.submit(run_lane, output, key, step) for key, step in selection.items()]
             records = [job.result() for job in jobs]
+        if followup:
+            if any(row.get("lane") == "camera-link" and
+                   row.get("status") == "leaf_strict_link_passed_full_core_blocked" for row in records):
+                records.append(run_lane(output, "camera-qvr-pure", followup))
+            else:
+                records.append({"lane": "camera-qvr-pure", "status": "failed",
+                                "error": "Fresh base linker receipt did not show the expected partial result"})
         failed = any(record["status"] == "failed" for record in records)
         mode = args.mode
         exit_code = 1 if failed else (2 if mode == "full" else 0)

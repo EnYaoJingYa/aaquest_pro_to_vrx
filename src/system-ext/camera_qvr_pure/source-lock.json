@@ -1,0 +1,25 @@
+{
+  "historical_source": "offline_vrx_camera_backend_v365_20261218_build2/sources/vrx_qvr_camera.cpp",
+  "historical_sha256": "0393aabecf8a71e1d8228bf1c1946f88e934336ddb384f3ad01c702ad8fddd73",
+  "compiled_source_sha256": "eae539686d847b1175e3a6811baf31460764408bb623f48a149aa15bdac54ca6",
+  "units": [
+    {
+      "function": "DecodeQvrCameraTiming",
+      "first_line": 301,
+      "last_line": 309,
+      "historical_body_sha256": "d3ecbfd416b9ccb3c80e1cc9230486afa8526b682092ea857fff3057a5d3a0a7"
+    },
+    {
+      "function": "QvrCaptureMonotonic",
+      "first_line": 501,
+      "last_line": 524,
+      "historical_body_sha256": "540111bc7d97b7295c4dfc0d5a1cfbf05ace47f0f34392c4d9d8c5b6d746f20b"
+    },
+    {
+      "function": "SplitQvrCameraY8",
+      "first_line": 1051,
+      "last_line": 1073,
+      "historical_body_sha256": "3e52526d4fe4191abe15f7946694baedcfad9f93bac7fb310d38a04f61ad3f4d"
+    }
+  ]
+}

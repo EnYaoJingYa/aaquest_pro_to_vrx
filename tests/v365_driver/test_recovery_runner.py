@@ -24,7 +24,13 @@ class RecoveryRunnerTests(unittest.TestCase):
             root = Path(folder)
             with (
                 patch.object(runner, "ROOT", root),
-                patch.object(runner, "run_lane", return_value={"status": "tested_component"}),
+                patch.object(
+                    runner, "run_lane", side_effect=lambda _out, lane, _step: {
+                        "lane": lane,
+                        "status": "leaf_strict_link_passed_full_core_blocked"
+                        if lane == "camera-link" else "tested_component",
+                    },
+                ),
             ):
                 result = runner.main(["--run-name", "complete-components"])
             receipt = json.loads((root / "out/recovery_runs/complete-components/result.json").read_text())
@@ -87,6 +93,24 @@ class RecoveryRunnerTests(unittest.TestCase):
             with patch.object(runner, "ROOT", root), patch.object(runner.subprocess, "run", side_effect=respond):
                 result = runner.run_lane(output, "camera", ("fake.py", [], "result.json", {2: "bounded"}))
             self.assertEqual(result["status"], "failed")
+
+    def test_qvr_followup_builds_fresh_prerequisite_first(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            calls = []
+
+            def run_step(_output, lane, _step):
+                calls.append(lane)
+                state = "leaf_strict_link_passed_full_core_blocked" if lane == "camera-link" else "tested"
+                return {"lane": lane, "status": state}
+
+            with (
+                patch.object(runner, "ROOT", root),
+                patch.object(runner, "run_lane", side_effect=run_step),
+            ):
+                result = runner.main(["--mode", "components", "--lanes", "camera-qvr-pure", "--run-name", "followup"])
+            self.assertEqual(result, 0)
+            self.assertEqual(calls, ["camera-link", "camera-qvr-pure"])
 
 if __name__ == "__main__":
     unittest.main()
