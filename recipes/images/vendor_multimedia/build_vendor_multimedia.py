@@ -1,10 +1,12 @@
 """Build a non-flashable archive of nine stock VRX multimedia assets."""
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import sys
 import tarfile
@@ -34,7 +36,7 @@ PATHS = tuple(sorted((
 )))
 
 
-def checked_local_file(path: Path) -> Path:
+def checked_local_file(path: Path, *, directory: bool = False) -> Path:
     """Reject symlinks and junctions while validating local read-only inputs."""
     normalized = Path(os.path.abspath(path))
     for item in (*reversed(normalized.parents), normalized):
@@ -43,7 +45,7 @@ def checked_local_file(path: Path) -> Path:
             not getattr(info, "st_file_attributes", 0) & 0x400 and not stat.S_ISLNK(info.st_mode),
             f"Reference path cannot use links: {item}",
         )
-        kind = stat.S_ISREG if item == normalized else stat.S_ISDIR
+        kind = stat.S_ISREG if item == normalized and not directory else stat.S_ISDIR
         require(kind(info.st_mode), f"Unexpected file type: {item}")
     return normalized
 
@@ -84,12 +86,25 @@ def pack(stream: BinaryIO, archive_path: Path) -> None:
             archive.addfile(item, inode.open())
 
 
-def main() -> int:
-    """Build once into a new temporary directory and record the resulting hash."""
+def output_directory(run_name: str | None) -> Path:
+    """Preserve standalone scratch; a unified run uses an exclusive project path."""
+    if run_name is None:
+        return Path(tempfile.mkdtemp(prefix="vrx-vendor-multimedia-build-"))
+    require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", run_name) is not None, "Invalid multimedia run name")
+    out = checked_local_file(ROOT / "out", directory=True) / f"vendor-multimedia-{run_name}"
+    out.mkdir(exist_ok=False)
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Build once from the pinned original and emit a nonrelease receipt."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-name", help="Save a fresh unified component output within the project")
+    args = parser.parse_args(argv)
     stock_path = checked_local_file(STOCK)
     before = fingerprint(stock_path)
     require(before[2] == LENGTH, "Unexpected original VRX VENDOR size")
-    out = Path(tempfile.mkdtemp(prefix="vrx-vendor-multimedia-build-"))
+    out = output_directory(args.run_name)
     archive_path = out / ARCHIVE_NAME
     with stock_path.open("rb") as stock:
         require(digest_stream(stock) == STOCK_SHA, "Incorrect original VRX 1154 VENDOR")
@@ -106,9 +121,13 @@ def main() -> int:
         "original_vendor_sha256": STOCK_SHA,
         "flashable": False,
         "full_vendor": False,
+        "manual_readback_used": False,
+        "device_touched": False,
+        "release": False,
     }
     receipt = json.dumps(result, indent=2) + "\n"
-    (out / "result.json").write_text(receipt, encoding="utf-8")
+    with (out / "result.json").open("x", encoding="utf-8") as stream:
+        stream.write(receipt)
     print(receipt, end="")
     return 0
 

@@ -22,6 +22,12 @@ VENDOR_VOLUME_LANE = "vendor-volume-tables"
 VENDOR_VOLUME_STATUS = "stock_only_vendor_audio_xml_built"
 VENDOR_VOLUME_BYTES = 5_133
 VENDOR_VOLUME_SHA = "74351f4549f191db2c51e3e05e74240d28817068147cfc3f0ef69bd933a6f951"
+VENDOR_MULTIMEDIA_LANE = "vendor-multimedia"
+VENDOR_MULTIMEDIA_STATUS = "stock_only_vendor_multimedia_built"
+VENDOR_MULTIMEDIA_ARCHIVE = "vendor_multimedia_original_only.tar"
+VENDOR_MULTIMEDIA_SHA = "0f572ad8d5e67e01cc1b990ab534f825636b6718a3e65ca6533334d9917ded94"
+VENDOR_MULTIMEDIA_ORIGINAL_SHA = "684cd97770f27bc12431c3b150b19b6ba1f42f5ef12502cdd8e875c7593b902b"
+VENDOR_MULTIMEDIA_MAX_BYTES = 9 * 5_000_000 + 16 * 1024
 
 
 def system_ext4_preflight(output: Path) -> dict:
@@ -193,6 +199,10 @@ def optional_recipes(tag: str) -> dict:
             ["build", "--run-dir", str(ROOT / "out" / f"vendor-volume-tables-{tag}")],
             None, VENDOR_VOLUME_STATUS,
         ),
+        VENDOR_MULTIMEDIA_LANE: (
+            "recipes/images/vendor_multimedia/build_vendor_multimedia.py", ["--run-name", tag],
+            f"out/vendor-multimedia-{tag}/result.json", VENDOR_MULTIMEDIA_STATUS,
+        ),
     }
 
 
@@ -209,6 +219,22 @@ def vendor_volume_receipt(output: Path, result: dict) -> dict:
             or driver.digest(artifact) != VENDOR_VOLUME_SHA):
         raise ValueError("Volume-table receipt or fresh XML identity differs from the reviewed resource")
     return {"artifact": relative, "artifact_sha256": VENDOR_VOLUME_SHA}
+
+
+def vendor_multimedia_receipt(output: Path, result: dict) -> dict:
+    """Bind the optional lane to the exact nine-file original TAR, never a readback."""
+    flags = ("flashable", "full_vendor", "manual_readback_used", "device_touched", "release")
+    if (result.get("status") != VENDOR_MULTIMEDIA_STATUS or type(result.get("file_count")) is not int
+            or result["file_count"] != 9 or result.get("original_vendor_sha256") != VENDOR_MULTIMEDIA_ORIGINAL_SHA
+            or any(result.get(flag) is not False for flag in flags)):
+        raise ValueError("Multimedia receipt does not report the nine original-only assets")
+    relative = f"out/vendor-multimedia-{output.name}/{VENDOR_MULTIMEDIA_ARCHIVE}"
+    artifact = driver.file_at(ROOT, relative)
+    if (result.get("archive") != str(artifact) or result.get("archive_sha256") != VENDOR_MULTIMEDIA_SHA
+            or not 0 < artifact.stat().st_size <= VENDOR_MULTIMEDIA_MAX_BYTES
+            or driver.digest(artifact) != VENDOR_MULTIMEDIA_SHA):
+        raise ValueError("Multimedia receipt or fresh archive identity differs from the reviewed resource")
+    return {"artifact": relative, "artifact_sha256": VENDOR_MULTIMEDIA_SHA}
 
 
 def run_lane(output: Path, name: str, step: tuple) -> dict:
@@ -258,6 +284,8 @@ def run_lane(output: Path, name: str, step: tuple) -> dict:
                 raise ValueError("Layout builder did not return metadata-only output")
         elif name == VENDOR_VOLUME_LANE:
             record.update(vendor_volume_receipt(output, result))
+        elif name == VENDOR_MULTIMEDIA_LANE:
+            record.update(vendor_multimedia_receipt(output, result))
         elif result.get("status") != exit_status:
             raise ValueError("Component did not return the expected partial-build status")
         record.update(status=exit_status, receipt=receipt, receipt_sha256=driver.digest(receipt_file))
