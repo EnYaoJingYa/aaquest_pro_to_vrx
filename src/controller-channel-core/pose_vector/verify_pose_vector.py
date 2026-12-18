@@ -12,7 +12,10 @@ import subprocess
 import sys
 import tempfile
 
-SOURCE = Path(__file__).resolve().parents[4] / "LenovoControllerPrediction.java"
+HERE = Path(__file__).resolve().parent
+EXCERPT = HERE / "LenovoControllerPrediction.pure.java.inc"
+EXCERPT_SHA = "21832029275565028b5bc04febacd4e2eb518109ff7c3f12859ac65df0e9f2d4"
+EXCERPT_START_LINE_ONE_BASED = 89
 SOURCE_SHA = "ecc4e34ac9de8b37646b86db823400670218a329ae9663b11abfed6f8bba912a"
 SHELL = """package local.vrx.bridge;
 public final class LenovoControllerPrediction {
@@ -79,25 +82,22 @@ def digest(data: bytes) -> str:
 
 
 def load_excerpt() -> str:
-    """Use the verified pure block, never the surrounding Android/JNI adapter."""
-    for path in (*reversed(SOURCE.parents), SOURCE):
+    """Load only the bundled reviewed value-types excerpt at its original lines."""
+    for path in (*reversed(EXCERPT.parents), EXCERPT):
         attrs = path.lstat()
         require(not stat.S_ISLNK(attrs.st_mode) and not getattr(attrs, "st_file_attributes", 0) & 0x400,
                 "Linked source path is not allowed")
-    require(SOURCE.is_file(), "Original source is not a regular local file")
-    raw = SOURCE.read_bytes()
-    require(digest(raw) == SOURCE_SHA, "Unexpected historical source digest")
-    lines = raw.decode("utf-8").splitlines()
-    starts = [i for i, line in enumerate(lines) if line == "    public static final class CalibratedPose {"]
-    stops = [i for i, line in enumerate(lines) if line.startswith("    private static native int nativeBind(")]
-    require(len(starts) == len(stops) == 1 and stops[0] > starts[0], "Unexpected excerpt boundary")
-    block = "\n".join(lines[starts[0]:stops[0]])
-    require("    public static final class PoseSample {" in block and
+    require(EXCERPT.is_file(), "Bundled excerpt is not a regular local file")
+    raw = EXCERPT.read_bytes()
+    require(digest(raw) == EXCERPT_SHA, "Unexpected bundled source excerpt digest")
+    block = "\n".join(raw.decode("utf-8").splitlines())
+    require(block.startswith("    public static final class CalibratedPose {") and
+            "    public static final class PoseSample {" in block and
             "    static final class LocalPoseOffset {" in block and
             not re.search(r"\b(?:android|System|LenovoControllerHost|native|SharedMemory|LocalSocket)\b", block),
             "Invalid or non-local pose excerpt")
     # Preserve original line numbers for historical class LineNumberTable equality.
-    padding = starts[0] - SHELL.count("\n")
+    padding = EXCERPT_START_LINE_ONE_BASED - 1 - SHELL.count("\n")
     require(padding >= 0, "Invalid original source line placement")
     return SHELL + "\n" * padding + block + "\n}\n"
 
@@ -157,7 +157,10 @@ def main() -> int:
         result = {
             "status": "offline_pose_vector_verified",
             "compiler": version,
-            "source_sha256": SOURCE_SHA,
+            "historical_full_source_sha256": SOURCE_SHA,
+            "bundled_excerpt_sha256": EXCERPT_SHA,
+            "bundled_excerpt_source_lines_one_based": [89, 173],
+            "requires_project_external_source": False,
             "test_only": True,
             "checks_per_round": 14,
             "builds_equal": True,
