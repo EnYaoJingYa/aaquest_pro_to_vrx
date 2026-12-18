@@ -1,0 +1,30 @@
+{
+  "historical_platform_source": "offline_vrx_camera_backend_v365_20261218_build2/sources/vrx_meta_camera_platform.cpp",
+  "historical_platform_source_sha256": "7d013f79c6924018667107a23e201964c5cb8893b3c630665b6861c02205b06c",
+  "historical_conversion_lines": [
+    154,
+    179
+  ],
+  "conversion_sha256": "740867c152a00fb172fc1fb53f5f0571b2f9944dd45be79f083436e449b46d79",
+  "scaling_constant_sha256": "dc224030eeeb938fe0a587262ea8eaa7dcf9da95fca9f8e1a22c99ba633d1f6c",
+  "source_request_declaration_file": "src/system-ext/camera_core_recovery/vrx_meta_camera_endpoint.h",
+  "source_request_declaration_sha256": "9ade5d65c6e38d4bf513789b9c949ca6fbb558b8c41ba3dacc3338134be9ef51",
+  "target_request_declaration_file": "src/system-ext/camera_core_recovery/vrx_meta_camera_fmq_source.h",
+  "target_request_declaration_sha256": "756d7db2b16adf2e983e4efddc35add80cdfbbd52447da27150c4e703d0f4b0f",
+  "wrapper_sha256": "00924a419aa78b8ccacf8acf2edb025360ec76f40f19abfb8e2ed9b76616bdb8",
+  "fixtures": {
+    "test_exposure.cpp": "d4229b154bd76a883c8aaee51ab6ccc653254c71a96721af31e153c1d401488a",
+    "probe_aarch64.cpp": "f7c5ff473208118aa14f1139d602d42760be895b597a55a8be82b8b078e353e1"
+  },
+  "aarch64_clang_sha256": "b6845879b76d45704bb805178b358f41c1d8562f1f8603256700e752869bceab",
+  "host_clang_sha256": "20a8e84f2bd6a9b771f05caf764a67054e917177d132d119986e7c7936e148b8",
+  "host_linker_sha256": "a364af801a8539e4324d9489313dbf001d959128451fc99a27b24676bbac058f",
+  "current_backend_symbol_observation": {
+    "scope": "manual_readback_system_ext_b_base_not_merged",
+    "path": "/lib64/libvrx_meta_camera_backend.so",
+    "elf_sha256": "a86b3c89b19dd921c1e8321cece0a8fcd5c3bffad54038f84d472d272029161e",
+    "elf_bytes": 601824,
+    "symtab_name": "_ZN3vrx12_GLOBAL__N_124EncodeVrx1154IotExposureERKNS_23MetaExposureGainRequestENSt3__14spanINS_21QvrNativeExposureGainELln1EEE",
+    "body_identity_verified": false
+  }
+}
