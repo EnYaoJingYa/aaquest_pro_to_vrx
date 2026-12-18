@@ -25,6 +25,15 @@ def recipes(tag: str) -> dict:
                                   / "GeekFlashTool_Readback_20261116195558772" / "super.img")],
             None, "stock_only_liblp_metadata_record_not_a_flash_image",
         ),
+        "imu-packet": (
+            "src/system_recovery/imu_packet/build.py", ["--run-name", f"imu-packet-{tag}"],
+            f"out/system_recovery/imu-packet-{tag}/result.json",
+            "serializer_rebuilt_and_synthetic_contract_passed",
+        ),
+        "color-timing": (
+            "src/system_recovery/color_timing/build_color_clock.py", ["--run-id", tag],
+            f"out/system_recovery/color_timing/{tag}/receipt.json", "isolated_color_timing_leaf_compiled",
+        ),
         "camera-catalog": (
             "src/system_recovery/camera_catalog/build_catalog.py", ["--run-id", tag],
             f"out/system_recovery/camera_catalog/{tag}/receipt.json",
