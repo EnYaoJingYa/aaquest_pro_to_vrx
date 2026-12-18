@@ -15,6 +15,80 @@ import build_v365_offline as driver
 
 ROOT = Path(__file__).absolute().parents[1]
 
+SYSTEM_EXT4_PREFLIGHT = "recipes/images/system_ext4_preflight/preflight_system_ext4.py"
+PREFLIGHT_BLOCK = "capability_verification_required"
+MAX_PREFLIGHT_RECEIPT = 128 * 1024
+
+
+def system_ext4_preflight(output: Path) -> dict:
+    '''Run the fixed read-only preflight in full mode; it never authorizes assembly.'''
+    record = {"status": "system_ext4_preflight_failed", "assembly_allowed": False, "deployable": False}
+    log = output / "system-ext4-preflight.log"
+    try:
+        driver.no_links(log)
+        relative = log.relative_to(ROOT).as_posix()
+        script = driver.file_at(ROOT, SYSTEM_EXT4_PREFLIGHT)
+        with log.open("xb") as stream:
+            process = subprocess.run(
+                [sys.executable, "-B", "-s", str(script)],
+                cwd=ROOT,
+                stdin=subprocess.DEVNULL,
+                stdout=stream,
+                stderr=subprocess.STDOUT,
+                check=False,
+                timeout=300,
+            )
+        record["exit_code"] = process.returncode
+        receipt = driver.file_at(ROOT, relative)
+        if receipt.stat().st_size > MAX_PREFLIGHT_RECEIPT:
+            raise ValueError("SYSTEM ext4 preflight receipt unexpectedly large")
+        record.update(receipt=relative, receipt_sha256=driver.digest(receipt))
+        result = json.loads(receipt.read_text(encoding="utf-8"))
+        if not isinstance(result, dict):
+            raise ValueError("SYSTEM ext4 preflight did not return an object")
+        donor = result.get("donor")
+        tools = result.get("potential_tools")
+        for key, item, field in (
+            ("donor_status", donor, "status"), ("source_layout_status", donor, "source_layout_status"),
+            ("android_builder_identity", tools, "android_builder_identity"),
+        ):
+            if isinstance(item, dict) and isinstance(item.get(field), str):
+                record[key] = item[field]
+        if process.returncode != 1:
+            raise ValueError(f"Unexpected SYSTEM ext4 preflight exit {process.returncode}; expected intentional hold 1")
+        flags = ("assembly_allowed", "deployable", "image_written", "tool_executed", "target_or_xattr_payloads_read")
+        if (type(result.get("schema")) is not int or result["schema"] != 1 or
+                result.get("status") != PREFLIGHT_BLOCK or result.get("metadata_preservation") != PREFLIGHT_BLOCK or
+                any(result.get(key) is not False for key in flags)):
+            raise ValueError("Invalid or unsafe SYSTEM ext4 preflight hold receipt")
+        if (record.get("donor_status") not in ("pinned_original_verified", "original_not_present") or
+                record.get("android_builder_identity") not in ("not_installed", "installed_unpinned")):
+            raise ValueError("SYSTEM ext4 preflight receipt lacks the expected original or tool state")
+        if record["donor_status"] == "pinned_original_verified":
+            shared = donor.get("shared_blocks")
+            expected_layout = "shared_blocks_present_read_only_source" if shared else "shared_blocks_not_declared"
+            if (type(shared) is not bool or donor.get("direct_mutation_approved") is not False or
+                    record.get("source_layout_status") != expected_layout or
+                    not isinstance(donor.get("ro_compat"), str) or
+                    not re.fullmatch(r"0x[0-9a-f]{8}", donor["ro_compat"]) or
+                    bool(int(donor["ro_compat"], 16) & 0x4000) != shared):
+                raise ValueError("Inconsistent SYSTEM ext4 original layout receipt")
+        elif "source_layout_status" in record:
+            raise ValueError("SYSTEM ext4 receipt claims layout for a missing original")
+        blockers = [PREFLIGHT_BLOCK]
+        if record["donor_status"] == "original_not_present":
+            blockers.append("original_not_present")
+        elif record.get("source_layout_status") == "shared_blocks_present_read_only_source":
+            blockers.append("shared_blocks_present_read_only_source")
+        if record["android_builder_identity"] == "not_installed":
+            blockers.append("e2fsdroid_not_installed")
+        else:
+            blockers.append("e2fsdroid_installed_unpinned")
+        record.update(status=PREFLIGHT_BLOCK, blockers=blockers)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        record["error"] = str(error)
+    return record
+
 
 def recipes(tag: str) -> dict:
     """Return only the reviewed, fixed component commands for this invocation."""
@@ -176,6 +250,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         driver.no_links(output)
         output.mkdir(parents=True, exist_ok=False)
+        preflight = system_ext4_preflight(output) if args.mode == "full" else None
         with ThreadPoolExecutor(max_workers=3) as executor:
             jobs = [executor.submit(run_lane, output, key, step) for key, step in selection.items()]
             records = [job.result() for job in jobs]
@@ -188,9 +263,11 @@ def main(argv: list[str] | None = None) -> int:
                                 "error": "Fresh base linker receipt did not show the expected partial result"})
         failed = any(record["status"] == "failed" for record in records)
         mode = args.mode
-        exit_code = 1 if failed else (2 if mode == "full" else 0)
+        preflight_failed = preflight is not None and preflight["status"] != PREFLIGHT_BLOCK
+        exit_code = 1 if failed or preflight_failed else (2 if mode == "full" else 0)
         status = (
             "component_build_failed" if failed else
+            "system_ext4_preflight_failed" if preflight_failed else
             "components_built_full_rom_blocked" if mode == "full" else
             "recovery_components_built_not_release"
         )
@@ -204,6 +281,8 @@ def main(argv: list[str] | None = None) -> int:
             "device_operations": False,
             "lanes": records,
         }
+        if preflight is not None:
+            result["system_ext4_preflight"] = preflight
         driver.write_json(output / "result.json", result)
         print(json.dumps(result))
         return exit_code

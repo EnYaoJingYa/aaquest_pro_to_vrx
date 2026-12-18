@@ -19,11 +19,41 @@ spec.loader.exec_module(runner)
 
 
 class RecoveryRunnerTests(unittest.TestCase):
+    @staticmethod
+    def hold_receipt():
+        return {
+            "schema": 1, "status": runner.PREFLIGHT_BLOCK, "metadata_preservation": runner.PREFLIGHT_BLOCK,
+            "assembly_allowed": False, "deployable": False, "image_written": False,
+            "tool_executed": False, "target_or_xattr_payloads_read": False,
+            "donor": {
+                "status": "pinned_original_verified", "source_layout_status": "shared_blocks_present_read_only_source",
+                "shared_blocks": True, "ro_compat": "0x0000407b", "direct_mutation_approved": False,
+            },
+            "potential_tools": {"android_builder_identity": "not_installed"},
+        }
+
+    @staticmethod
+    def make_preflight_stub(root):
+        path = root / runner.SYSTEM_EXT4_PREFLIGHT
+        path.parent.mkdir(parents=True)
+        path.write_text("# mock placeholder, never executed\n")
+
+    @staticmethod
+    def respond_preflight(contents, exit_code):
+        def respond(*args, **kwargs):
+            kwargs["stdout"].write(contents)
+            return runner.subprocess.CompletedProcess([], exit_code)
+        return respond
+
     def test_full_mode_stays_incomplete_when_all_components_pass(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
+            self.make_preflight_stub(root)
             with (
                 patch.object(runner, "ROOT", root),
+                patch.object(runner.subprocess, "run", side_effect=self.respond_preflight(
+                    json.dumps(self.hold_receipt()).encode(), 1,
+                )) as preflight,
                 patch.object(
                     runner, "run_lane", side_effect=lambda _out, lane, _step: {
                         "lane": lane,
@@ -37,6 +67,16 @@ class RecoveryRunnerTests(unittest.TestCase):
             self.assertEqual(result, 2)
             self.assertFalse(receipt["complete_rom"])
             self.assertFalse(receipt["package_created"])
+            preflight.assert_called_once()
+            report = receipt["system_ext4_preflight"]
+            self.assertEqual(report["exit_code"], 1)
+            self.assertEqual(report["status"], "capability_verification_required")
+            self.assertEqual(report["blockers"], ["capability_verification_required",
+                                                   "shared_blocks_present_read_only_source",
+                                                   "e2fsdroid_not_installed"])
+            self.assertFalse(report["assembly_allowed"])
+            self.assertFalse(report["deployable"])
+            self.assertNotIn("system-ext4", [lane["lane"] for lane in receipt["lanes"]])
 
     def test_partial_component_failure_is_distinct(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -44,9 +84,13 @@ class RecoveryRunnerTests(unittest.TestCase):
             with (
                 patch.object(runner, "ROOT", root),
                 patch.object(runner, "run_lane", return_value={"status": "failed"}),
+                patch.object(runner.subprocess, "run") as process,
             ):
                 result = runner.main(["--mode", "components", "--lanes", "stock", "--run-name", "bad"])
             self.assertEqual(result, 1)
+            process.assert_not_called()
+            receipt = json.loads((root / "out/recovery_runs/bad/result.json").read_text())
+            self.assertNotIn("system_ext4_preflight", receipt)
 
     def test_previous_receipt_is_rejected_without_running_a_command(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -111,6 +155,54 @@ class RecoveryRunnerTests(unittest.TestCase):
                 result = runner.main(["--mode", "components", "--lanes", "camera-qvr-pure", "--run-name", "followup"])
             self.assertEqual(result, 0)
             self.assertEqual(calls, ["camera-link", "camera-qvr-pure"])
+
+    def test_system_ext4_only_accepts_intentional_non_deployable_hold(self):
+        base = self.hold_receipt()
+        examples = (
+            (1, b"{not-json}"),
+            (1, json.dumps({**base, "deployable": True}).encode()),
+            (1, json.dumps({**base, "assembly_allowed": True}).encode()),
+            (1, json.dumps({**base, "tool_executed": True}).encode()),
+            (1, json.dumps({**base, "donor": {
+                **base["donor"], "ro_compat": "0x0000007b",
+            }}).encode()),
+            (0, json.dumps(base).encode()),
+            (2, json.dumps(base).encode()),
+            (1, b"x" * (runner.MAX_PREFLIGHT_RECEIPT + 1)),
+        )
+        for code, output in examples:
+            with self.subTest(exit_code=code, length=len(output)), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                self.make_preflight_stub(root)
+                with patch.object(runner, "ROOT", root), patch.object(
+                    runner.subprocess, "run", side_effect=self.respond_preflight(output, code),
+                ):
+                    outcome = runner.system_ext4_preflight(root)
+                self.assertEqual(outcome["status"], "system_ext4_preflight_failed")
+                self.assertFalse(outcome["assembly_allowed"])
+                self.assertFalse(outcome["deployable"])
+
+    def test_full_mode_failed_preflight_is_separate_from_completed_components(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.make_preflight_stub(root)
+            with (
+                patch.object(runner, "ROOT", root),
+                patch.object(runner, "run_lane", side_effect=lambda _out, lane, _step: {
+                    "lane": lane,
+                    "status": "leaf_strict_link_passed_full_core_blocked"
+                    if lane == "camera-link" else "tested_component",
+                }),
+                patch.object(runner.subprocess, "run", side_effect=self.respond_preflight(b"{invalid}", 1)),
+            ):
+                code = runner.main(["--mode", "full", "--run-name", "invalid-preflight"])
+            result = json.loads((root / "out/recovery_runs/invalid-preflight/result.json").read_text())
+            self.assertEqual(code, 1)
+            self.assertEqual(result["status"], "system_ext4_preflight_failed")
+            self.assertTrue(all(lane["status"] != "failed" for lane in result["lanes"]))
+            self.assertFalse(result["complete_rom"])
+            self.assertFalse(result["package_created"])
+
 
 if __name__ == "__main__":
     unittest.main()
