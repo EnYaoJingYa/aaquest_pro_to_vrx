@@ -236,14 +236,26 @@ def verify_build_metadata(root: Path, build_metadata: Path, output_dir: Path) ->
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Exit 0 only when both the declarations and all five byte checks pass."""
+    """Exit on the requested metadata-only or strict release check."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--metadata", type=Path, required=True)
     parser.add_argument("--images-dir", type=Path, required=True)
+    parser.add_argument(
+        "--require-release-verified",
+        action="store_true",
+        help="Fail unless both independent source-build and complete delivery verifications are true.",
+    )
     args = parser.parse_args(argv)
     report = verify_build_metadata(ROOT, args.metadata, args.images_dir)
+    passed = report["status"] == "metadata_and_bytes_match_only"
+    if args.require_release_verified:
+        requirements = ("fresh_source_build_verified", "complete_delivery_verified")
+        unverified = [name for name in requirements if report.get(name) is not True]
+        report["release_verification_required"] = True
+        report["unverified_release_requirements"] = unverified
+        passed = passed and not unverified
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0 if report["status"] == "metadata_and_bytes_match_only" else 1
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

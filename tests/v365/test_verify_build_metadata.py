@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -83,6 +85,37 @@ class BuildMetadataTests(unittest.TestCase):
         self.assertTrue(result["historical_byte_match"])
         self.assertFalse(result["fresh_source_build_verified"])
         self.assertFalse(result["complete_delivery_verified"])
+
+    def test_cli_strict_release_rejects_matching_bytes_without_build_proof(self) -> None:
+        self.write_documents()
+        script_dir = self.root / "tests" / "v365"
+        script_dir.mkdir(parents=True)
+        for name in ("verify_build_metadata.py", "verify_images.py"):
+            shutil.copyfile(HERE / name, script_dir / name)
+        base_command = [
+            sys.executable, "-E", "-B", "-s", str(script_dir / "verify_build_metadata.py"),
+            "--metadata", str(self.receipt), "--images-dir", str(self.output),
+        ]
+        for strict in (False, True):
+            with self.subTest(strict=strict):
+                command = [*base_command, "--require-release-verified"] if strict else base_command
+                result = subprocess.run(command, cwd=self.root, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 1 if strict else 0, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["status"], "metadata_and_bytes_match_only")
+                self.assertIs(report["historical_byte_match"], True)
+                self.assertIs(report["declared_dependency_metadata_verified"], True)
+                self.assertIs(report["fresh_source_build_verified"], False)
+                self.assertIs(report["complete_delivery_verified"], False)
+                if strict:
+                    self.assertIs(report["release_verification_required"], True)
+                    self.assertEqual(
+                        report["unverified_release_requirements"],
+                        ["fresh_source_build_verified", "complete_delivery_verified"],
+                    )
+                else:
+                    self.assertNotIn("release_verification_required", report)
+                    self.assertNotIn("unverified_release_requirements", report)
 
     def test_missing_per_image_declaration(self) -> None:
         del self.build["images"]["odm"]
