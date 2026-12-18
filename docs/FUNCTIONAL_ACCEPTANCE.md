@@ -14,3 +14,12 @@
 分别给参照版本和新构建版本设置运行标识，绑定对应构建 SHA-256。在同一台目标设备、相同场景和设置下比较。参照机旧日志只算参照材料；当时未实测的项目不补写为通过。功能观察应保留对应证据编号，自测桩或截图不能代替双眼光学、追踪和物理输入证据。
 
 `python -B tools/vrx_functional_status.py --evidence <JSON文件>` 检查功能证据归属和覆盖。候选与参考各用独立的 `session_id`；镜像本身相同不影响独立运行。它只校验声明的证据级别，不证明原始证据真实，不评价镜像哈希，也不授权部署。没有完整候选时返回 2；硬件观察报告回归时返回 1。离线项目单独记录，不能把缺失的功能补成通过。
+
+## 离线回归入口
+
+- [相机队列、YUV 与帧生命周期](../tests/camera_core_behavior/README.md)
+- [左右手输入、迟到数据与重连](../src/controller-input-functional/README.md)
+- [空间坐标和重新定位换代](../src/system_recovery/README.md)
+- [候选 PRODUCT 功能声明和系统资源](../tests/product_contract_20261218/README.md)
+- [候选宽度和合成双眼画面检查](../tests/display_geometry_offline/README.md)
+- 应用及连续运行证据口径：`python -B tests/v365/test_app_lifecycle_fixture.py`。仅合成证据，不等于游戏或头显验收。

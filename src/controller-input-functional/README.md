@@ -5,7 +5,7 @@
 在工程目录运行，第二次换新的 `--run-name`：
 
 ```powershell
-py -3 -I -B src/controller-input-functional/run_input_checks.py --sdk-root 'E:\Gao_Ji\Ni_Xiang\android-sdk' --run-name current-1
+python -I -B src/controller-input-functional/run_input_checks.py --sdk-root 'E:\Gao_Ji\Ni_Xiang\android-sdk' --run-name current-1
 ```
 
 使用本机已登记的 Windows C++ 工具和工程内 NDK r27d；每次写入空的 `out/controller-input-functional/<run-name>` 并输出 `verification.json`。主机运行 46 项断言，Android 仅对同一测试代码交叉编译，不执行。
