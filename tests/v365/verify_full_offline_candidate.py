@@ -174,14 +174,33 @@ def compare_super(
                 "digest": digest,
             }
 
-    logical_matched = all(r["status"] == "equal_digest_and_length" for r in compared.values())
+    measured = [row for row in compared.values() if row["digest"] is not None]
+    measured_match = bool(measured) and all(
+        row["status"] == "equal_digest_and_length" for row in measured
+    )
+    logical_matched = bool(compared) and all(
+        row["status"] == "equal_digest_and_length" for row in compared.values()
+    )
+    # Aliasing describes the captured mapping, not an omitted physical image.
+    a_aliased = sum(row["physical_bytes_aliased_across_tables"] for row in a_overlap.values())
+    a_evidence = (
+        "physical_alias_in_capture" if a_aliased
+        else "independent_payloads_match" if all(
+            compared[label]["status"] == "equal_digest_and_length"
+            for label in logical_by_index[a_index]
+        )
+        else "independent_payloads_not_proven"
+    )
     # Whole physical equality would require data outside the scope of these
     # receipts, so neither slot metadata nor approved extent hashes claim it.
     return {
         "status": "regular_logical_matches_only" if logical_matched else "regular_logical_incomplete_or_different",
         "metadata_pairs_match": True,
         "all_required_regular_logical_match": logical_matched,
-        "a_aliased_bytes": sum(r["physical_bytes_aliased_across_tables"] for r in a_overlap.values()),
+        "a_aliased_bytes": a_aliased,
+        "independent_a_diagnostic": a_evidence,
+        "reviewed_regular_base_payloads_match": measured_match,
+        "reviewed_regular_base_payloads_count": len(measured),
         "allocated_cow_not_read": sorted(cow),
         "payload_bytes_read": physical_read,
         "logical": compared,
@@ -234,6 +253,9 @@ def inspect_candidate(candidate_folder: str | None, *, physical_stage: bool = Fa
     report = {
         "schema": 1,
         "reference_is_comparison_only": True,
+        "primary_acceptance": "captured_physical_backup_equality",
+        # Scoped receipts are not proof of equality of the entire backup.
+        "captured_physical_backup_verified": False,
         "reference_physical_proofs_available": len(ref["physical"]),
         "reference_proves_independent_a": False,
         "metadata_only_partitions_not_byte_verified": METADATA_ONLY,

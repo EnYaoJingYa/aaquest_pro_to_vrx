@@ -127,6 +127,7 @@ class FullCandidateGateTests(unittest.TestCase):
         self.assertEqual(result["logical"]["system_a"]["status"], "equal_digest_and_length")
         self.assertEqual(result["logical"]["system_b"]["status"], "different_digest_or_length")
         self.assertIs(result["all_required_regular_logical_match"], False)
+        self.assertIs(result["reviewed_regular_base_payloads_match"], False)
 
     def test_layout_change_rejected_before_any_payload_read(self) -> None:
         result = compare_super(PayloadGuard(make_raw_super(b_moved=True), ()), SIZE, _reference(),
@@ -147,6 +148,20 @@ class FullCandidateGateTests(unittest.TestCase):
         self.assertIsNone(result["logical"]["system_a"]["digest"])
         self.assertEqual(result["a_aliased_bytes"], BLOCK)
         self.assertEqual(result["payload_bytes_read"], BLOCK)
+        self.assertEqual(result["independent_a_diagnostic"], "physical_alias_in_capture")
+        self.assertIs(result["reviewed_regular_base_payloads_match"], True)
+        self.assertEqual(result["reviewed_regular_base_payloads_count"], 1)
+        self.assertIs(result["whole_super_exact"], False)
+
+    def test_empty_evidence_cannot_count_as_observed_match(self) -> None:
+        reference = _reference(include_a=False)
+        reference["logical"] = {}
+        result = compare_super(PayloadGuard(make_raw_super(), ()), SIZE, reference,
+                               LOGICAL, a_index=0, b_index=1)
+        self.assertIs(result["reviewed_regular_base_payloads_match"], False)
+        self.assertEqual(result["reviewed_regular_base_payloads_count"], 0)
+        self.assertEqual(result["independent_a_diagnostic"], "independent_payloads_not_proven")
+        self.assertEqual(result["payload_bytes_read"], 0)
 
     def test_cow_is_never_read_and_does_not_prove_runtime(self) -> None:
         result = compare_super(PayloadGuard(make_raw_super(cow=True), (DATA_A, DATA_B)), SIZE,
@@ -176,6 +191,8 @@ class FullCandidateGateTests(unittest.TestCase):
         self.assertEqual(output.returncode, 1, output.stderr)
         result = json.loads(output.stdout)
         self.assertEqual(result["candidate"], "not_supplied")
+        self.assertEqual(result["primary_acceptance"], "captured_physical_backup_equality")
+        self.assertIs(result["captured_physical_backup_verified"], False)
         self.assertIs(result["full_scope_match"], False)
         self.assertIs(result["hardware_pass"], False)
 
