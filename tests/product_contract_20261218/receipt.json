@@ -1,0 +1,42 @@
+{
+  "measured_at_utc": "2026-12-18T07:06:49.376834+00:00",
+  "checker_sha256": "75484ef4d005f2a7daaf4a3f8841c23f95975f7a82766a35c46c0a32929689b7",
+  "suite_sha256": "2cb759681fc4aefa6fccbc0a22e2804f554ede0cc0169204f3c592c54672fdf0",
+  "unit_exit_code": 0,
+  "unit_stderr": "..................\n----------------------------------------------------------------------\nRan 18 tests in 0.011s\n\nOK\n",
+  "candidate_exit_code": 0,
+  "candidate_result": {
+    "schema": 1,
+    "result": "selected_product_offline_contract_passed",
+    "candidate": "out/independent_build/run-20261218-product-reset-v2/product/project/out/product/driver/product.candidate.img",
+    "scope": "selected PRODUCT capability declarations and stock APK container structure only",
+    "features": {
+      "withdrawn_paths_absent": [
+        "oculus.hardware.vr.eyetracking",
+        "oculus.hardware.vr.facetracking"
+      ],
+      "preserved_selected_declarations": 8
+    },
+    "assets": {
+      "/app/SystemWebView/SystemWebView.apk": {
+        "entries": 613,
+        "manifest_bytes": 27348
+      },
+      "/overlay/PlatformRRO.apk": {
+        "entries": 6,
+        "manifest_bytes": 1452
+      },
+      "/overlay/SettingsRRO.apk": {
+        "entries": 7,
+        "manifest_bytes": 1576
+      }
+    },
+    "hardware_test": false,
+    "package_accepted": false,
+    "build_prop_read": false,
+    "manual_readback_read": false,
+    "device_access": false
+  },
+  "candidate_separate_byte_comparison_receipt_sha256": "77e6621684022f0fb9e0cd5eade5ecb082745b90a0165a53830b411f3378e711",
+  "candidate_separate_byte_comparison_passed": false
+}

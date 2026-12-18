@@ -1,0 +1,39 @@
+{
+  "scope": "offline_synthetic_stereo_viewport",
+  "device_io": false,
+  "synthetic_balanced_panel": {
+    "synthetic_markers": 8,
+    "orientation_degrees_for_fixture": 0,
+    "physical_panel_verified": false,
+    "live_headset_verified": false
+  },
+  "rejected_synthetic_defects": {
+    "old_3600_viewport": "Viewport does not cover two complete panel eye regions",
+    "eye_swap": "Eye order, viewport edge or orientation does not match",
+    "one_pixel_seam_gap": "Eye order, viewport edge or orientation does not match",
+    "vertical_flip": "Eye order, viewport edge or orientation does not match",
+    "mixed_frames": "Markers do not belong to one valid frame"
+  },
+  "pinned_image_property_comparison": {
+    "donor_property_width": 3600,
+    "pinned_candidate_sha256": "a78810cde5ec4a32808c2fb3ffb13f4f62b6be247ecd08fd7eb5a6b4ed0c9217",
+    "existing_clean_candidate_runs": {
+      "run-20261218-driver1": {
+        "candidate_property_width": 4560,
+        "synthetic_markers": 8,
+        "orientation_degrees_for_fixture": 0,
+        "physical_panel_verified": false,
+        "live_headset_verified": false
+      },
+      "run-20261218-driver2": {
+        "candidate_property_width": 4560,
+        "synthetic_markers": 8,
+        "orientation_degrees_for_fixture": 0,
+        "physical_panel_verified": false,
+        "live_headset_verified": false
+      }
+    }
+  },
+  "synthetic_unittest_count": 14,
+  "physical_measurements": []
+}

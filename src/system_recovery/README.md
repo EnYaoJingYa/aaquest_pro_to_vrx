@@ -15,3 +15,11 @@ Two independent clean output directories, `out/system_recovery/space-bridge-loca
 The initial attempt failed because the already-copied compiler subset lacked `crtbegin_so.o` and `crtend_so.o`. Two unchanged public objects from the installed NDK r27d API 32 were copied into `toolchain/local/system-bridge-crt32` and locked by hash in the recipe. NDK notices are already retained in `toolchain/local/controller-r27d`; this recipe never reads the external SDK.
 
 Do not describe this result as an entire SYSTEM/SYSTEM_EXT rebuild or physical acceptance. The historical V365 SYSTEM_EXT candidate folder was inaccessible to this run, so no claim of complete historical source coverage is made. `ReadStage` distinguishes a valid pose from `active_boundary`; a success result by itself does not establish a physical boundary.
+
+## Host-only space contract
+
+```powershell
+pwsh -NoProfile -File src/system_recovery/build-host-space-contract.ps1 -SdkRoot '<existing local SDK folder>'
+```
+
+This compiles the actual `vrx_space_bridge.cpp` and `vrx_qvr_head.cpp` with assertions enabled, then runs synthetic OpenXR callbacks and an in-memory packet fixture. A valid pose does not assert active bounds; an unavailable query ignores even plausible returned dimensions. Invalid dimensions, missing tracking, and failed callbacks cannot report an active boundary. A synthetic stage-origin rotation checks the inversion/composition. The reference publisher invalidates across a changed generation or odometry ID, rebuilds its sample window, and does not report false motion for stationary samples. This tests the exposed epoch transition only, not whether the headset runtime signals recenter correctly; it does not execute a recenter or Guardian operation.
