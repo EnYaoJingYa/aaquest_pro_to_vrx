@@ -1,0 +1,59 @@
+"""Check that the recovery runner never equates components with a release."""
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).absolute().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+spec = importlib.util.spec_from_file_location(
+    "recovery_runner_under_test", ROOT / "tools/build_vrx_recovery.py"
+)
+runner = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(runner)
+
+
+class RecoveryRunnerTests(unittest.TestCase):
+    def test_full_mode_stays_incomplete_when_all_components_pass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with (
+                patch.object(runner, "ROOT", root),
+                patch.object(runner, "run_lane", return_value={"status": "tested_component"}),
+            ):
+                result = runner.main(["--run-name", "complete-components"])
+            receipt = json.loads((root / "out/recovery_runs/complete-components/result.json").read_text())
+            self.assertEqual(result, 2)
+            self.assertFalse(receipt["complete_rom"])
+            self.assertFalse(receipt["package_created"])
+
+    def test_partial_component_failure_is_distinct(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with (
+                patch.object(runner, "ROOT", root),
+                patch.object(runner, "run_lane", return_value={"status": "failed"}),
+            ):
+                result = runner.main(["--mode", "components", "--lanes", "stock", "--run-name", "bad"])
+            self.assertEqual(result, 1)
+
+    def test_previous_receipt_is_rejected_without_running_a_command(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "result.json").write_text("{}")
+            with (
+                patch.object(runner, "ROOT", root),
+                patch.object(runner.subprocess, "run") as process,
+            ):
+                result = runner.run_lane(root, "fake", ("script", [], "result.json", "status"))
+            self.assertEqual(result["status"], "failed")
+            process.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

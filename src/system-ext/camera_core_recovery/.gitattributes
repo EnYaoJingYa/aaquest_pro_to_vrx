@@ -1,0 +1,7 @@
+*.cpp -text
+*.h -text
+*.S -text
+source-lock.json -text
+*.py text eol=lf
+README.md text eol=lf
+.gitattributes text eol=lf

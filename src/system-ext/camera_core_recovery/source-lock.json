@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "source": "offline_vrx_camera_backend_v365_20261218_build2/sources",
+  "source_kind": "original adaptation source snapshot, not decompiled output",
+  "scope": "compile-only recovered camera core; not full camera backend",
+  "files": [
+    {
+      "path": "vrx_meta_camera_backend.cpp",
+      "bytes": 4349,
+      "sha256": "bd3f1652c5306cb25ebdc2a708d4468c82729b3ec26b2ebfe58a94f772dd45df"
+    },
+    {
+      "path": "vrx_meta_camera_backend.h",
+      "bytes": 2135,
+      "sha256": "ca2a48d8f2a1820eff54f1c947177a925c730ba499c11a25a9e150739b82b32e"
+    },
+    {
+      "path": "vrx_meta_camera_object.cpp",
+      "bytes": 15068,
+      "sha256": "51489a6df285dcaf372820d15c5c89458aacd2e03c4a10844206228e06fc2422"
+    },
+    {
+      "path": "vrx_meta_camera_object.h",
+      "bytes": 1648,
+      "sha256": "75c8e51f81a81ea8282430507ba5590c3c02f02f383049ac4198b725a69a0a7f"
+    },
+    {
+      "path": "vrx_meta_camera_stream.cpp",
+      "bytes": 17123,
+      "sha256": "52160175871cd4c0ff4563416d825a43dc6b888488f06bf98ae6a09760d1ec14"
+    },
+    {
+      "path": "vrx_meta_camera_stream.h",
+      "bytes": 5277,
+      "sha256": "b286566dace7f3da67456d561d1f3e2a574edae9841bab0967107dfe3a33f7eb"
+    },
+    {
+      "path": "vrx_meta_camera_frame.cpp",
+      "bytes": 3799,
+      "sha256": "77b209590498bfc251a54a10ed980eaac0e1ef1b60df04654ba189d1f25aa2ea"
+    },
+    {
+      "path": "vrx_meta_camera_frame.h",
+      "bytes": 4398,
+      "sha256": "97649825e51f140f53a46ce2a0d5bb25c37a5eb8ad8fa42b273aa0834f86b691"
+    },
+    {
+      "path": "vrx_meta_camera_metadata.cpp",
+      "bytes": 3248,
+      "sha256": "93d24b82d1b972cffa0123b481194e2dae827408bffe890a8932036f19420e2e"
+    },
+    {
+      "path": "vrx_meta_camera_metadata.h",
+      "bytes": 2373,
+      "sha256": "f07a91467dc3a0aea3a8df24efa555d187a76f2d8d8dcb655ec37002bb302980"
+    },
+    {
+      "path": "vrx_meta_camera_queue.cpp",
+      "bytes": 8926,
+      "sha256": "239d67b780bbebdab20a791812310c5f44b06146332ca93a94fa4ebaadad80aa"
+    },
+    {
+      "path": "vrx_meta_camera_queue.h",
+      "bytes": 5170,
+      "sha256": "5d7784ef9dcdcfa165db911da78f48baea88b8c7d6bc2aeaaba12c679d604bd5"
+    },
+    {
+      "path": "vrx_meta_camera_fmq_source.cpp",
+      "bytes": 31727,
+      "sha256": "6860f83b6e7456be3c043edbdb1d9bb17ec68ce647db38a226e2e5ea255a20fb"
+    },
+    {
+      "path": "vrx_meta_camera_fmq_source.h",
+      "bytes": 6223,
+      "sha256": "2e8f852a0e6149981fa19231b90f514525095fc18af4e2b4b3964bd675b3bd2f"
+    },
+    {
+      "path": "vrx_meta_camera_provider.cpp",
+      "bytes": 8525,
+      "sha256": "94f26e72914ba074452cec458f99fa0d77e669e6ef8bf4f53cec867566274b6e"
+    },
+    {
+      "path": "vrx_meta_camera_provider.h",
+      "bytes": 6752,
+      "sha256": "3d767f443fc315255169935ca6404427d452c58d92e10a5e2ef82179b2db1f3f"
+    },
+    {
+      "path": "vrx_meta_camera_endpoint.cpp",
+      "bytes": 27871,
+      "sha256": "d0d5b8529246066524d9e12f645451302d9a42108a758e973e0275afe6e5603b"
+    },
+    {
+      "path": "vrx_meta_camera_endpoint.h",
+      "bytes": 9058,
+      "sha256": "a5143c312b0cce3e26db2a5bb480aff8004d2a7d7e44eb40b4ebbbae4df42e4a"
+    },
+    {
+      "path": "vrx_meta_fmq_signal.cpp",
+      "bytes": 1766,
+      "sha256": "bbd1374cc3a9e0206e257d3b7194c502bd2e5a4781ca80da2338f7bfab934d06"
+    },
+    {
+      "path": "vrx_meta_fmq_signal.h",
+      "bytes": 937,
+      "sha256": "468ca925243780a9be822e224b93873201d9d59ecee14436831c04fb3764dbc2"
+    },
+    {
+      "path": "vrx_meta_image_buffer.cpp",
+      "bytes": 9143,
+      "sha256": "43996a403670bb01bd5c05534c1102254301f9d23655e340ce1c0786a8901d93"
+    },
+    {
+      "path": "vrx_meta_image_buffer.h",
+      "bytes": 3094,
+      "sha256": "91ddb2a2cb71038e5cd26c23da37503b4d8a5f0889d54599ee363ff8ca7343c7"
+    },
+    {
+      "path": "vrx_native_camera_limits.cpp",
+      "bytes": 13434,
+      "sha256": "23b3a8c957449c161deb1d2ded68cad01b463730f70d5702c56df3e52e49d68d"
+    },
+    {
+      "path": "vrx_native_camera_limits.h",
+      "bytes": 1129,
+      "sha256": "ff26e70b9fad25b03310619ef93803d0f03a09cda5d78a20ea16ca530899430f"
+    },
+    {
+      "path": "vrx_meta_imu.h",
+      "bytes": 5780,
+      "sha256": "4f8353ff83ae294c7f3d0b379fcbd731ec8774a0b82591752cd8cd49f0be2ca9"
+    },
+    {
+      "path": "vrx_meta_imu_packet.h",
+      "bytes": 1441,
+      "sha256": "be8414315b271209d0cfbe5c78e48d725d56dddf0e698e4189913ffec4bf5975"
+    },
+    {
+      "path": "vrx_android_imu.h",
+      "bytes": 2970,
+      "sha256": "01605b37c20f75d7bcf99fa958f1877b39abd7dc7ebc6203a304c58ec7f09f65"
+    },
+    {
+      "path": "vrx_sensor_time.h",
+      "bytes": 4472,
+      "sha256": "d82fd0cf0c8632aba42b8ef6956568303c3d39a1a663543d12fd30a2554d96ba"
+    },
+    {
+      "path": "vrx_camera_slots.h",
+      "bytes": 2222,
+      "sha256": "2f3d9ba9fc5cc9717a31c0822d57cd18bcff8b3753941ad21b22c625fe9800bd"
+    },
+    {
+      "path": "vrx_meta_image_buffer_factory.S",
+      "bytes": 654,
+      "sha256": "e8d96d09ce23888f8c1c955f32e861af498ab005aa6eeb0ac6e63c3c7556b22f"
+    },
+    {
+      "path": "vrx_qvr_camera.h",
+      "bytes": 10341,
+      "sha256": "743f7ae444176373f32da912498ea1730c0f74ebb3185d98b199f63e36265f9a"
+    },
+    {
+      "path": "vrx_yuv420.h",
+      "bytes": 6598,
+      "sha256": "0a7421d6e67c591947c41aaf8cb70747c6ec392d145401433c1d4b5187e9cf15"
+    }
+  ]
+}

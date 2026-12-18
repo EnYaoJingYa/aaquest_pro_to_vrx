@@ -1,0 +1,131 @@
+"""Run the available offline V365 recovery lanes; never produce a flash package."""
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import uuid
+
+# Reuse the main driver's path/link guard and fresh output writer.
+import build_v365_offline as driver
+
+ROOT = Path(__file__).absolute().parents[1]
+
+
+def recipes(tag: str) -> dict:
+    """Return only the reviewed, fixed component commands for this invocation."""
+    return {
+        "stock": (
+            "tools/stage_vrx_stock_partitions.py", ["--run-name", f"stock-{tag}"],
+            f"out/stock-{tag}/result.json", "stock_partitions_staged",
+        ),
+        "existing": (
+            "tools/build_v365_offline.py", ["--mode", "components", "--run-name", f"run-{tag}"],
+            f"out/independent_build/run-{tag}/result.json", "components_built_not_release",
+        ),
+        "camera": (
+            "src/system-ext/camera_core_recovery/build_core.py", ["--run-id", tag],
+            f"out/camera_core_recovery/{tag}/result.json", "camera_core_objects_compiled_only",
+        ),
+        "controller": (
+            "src/controller-pose-core/build_pose_codec.py", ["--android-only", "--run-name", tag],
+            f"out/controller-pose-core/{tag}/verification.json", "android_object_built_host_not_run",
+        ),
+        "space": (
+            "src/system_recovery/build_space_bridge_local.py", ["--run-name", f"space-bridge-{tag}"],
+            f"out/system_recovery/space-bridge-{tag}/verification.json", "compiled_candidate_not_deployed",
+        ),
+    }
+
+
+def run_lane(output: Path, name: str, step: tuple) -> dict:
+    """Run one audited command and classify failure separately from completion."""
+    script, args, receipt, expected = step
+    record = {"lane": name, "status": "failed"}
+    try:
+        # An existing receipt must never be mistaken for this fresh run.
+        receipt_file = ROOT / receipt
+        driver.no_links(receipt_file)
+        if receipt_file.exists():
+            raise ValueError("Found a previous receipt for this run name")
+        script_file = driver.file_at(ROOT, script)
+        logs = output / f"{name}.log"
+        with logs.open("xb") as stream:
+            process = subprocess.run(
+                [sys.executable, "-B", "-s", str(script_file), *args],
+                cwd=ROOT,
+                stdin=subprocess.DEVNULL,
+                stdout=stream,
+                stderr=subprocess.STDOUT,
+                check=False,
+                timeout=1500,
+            )
+        record["exit_code"] = process.returncode
+        if process.returncode != 0:
+            raise ValueError(f"Component exited {process.returncode}: {logs.name}")
+        receipt_file = driver.file_at(ROOT, receipt)
+        if receipt_file.stat().st_size > 4 * 1024 * 1024:
+            raise ValueError("Component receipt unexpectedly large")
+        result = json.loads(receipt_file.read_text(encoding="utf-8"))
+        if result.get("status") != expected:
+            raise ValueError("Component did not return the expected partial-build status")
+        record.update(status=expected, receipt=receipt, receipt_sha256=driver.digest(receipt_file))
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        record["error"] = str(error)
+    return record
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-name", default="recovery-" + uuid.uuid4().hex[:10])
+    parser.add_argument("--mode", choices=("full", "components"), default="full")
+    parser.add_argument("--lanes", nargs="+", choices=tuple(recipes("example")))
+    args = parser.parse_args(argv)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", args.run_name):
+        parser.error("Run name must contain only lowercase letters, digits and hyphens")
+    selection = recipes(args.run_name)
+    if args.lanes:
+        if len(args.lanes) != len(set(args.lanes)):
+            parser.error("Duplicate lanes are not allowed")
+        if args.mode == "full" and set(args.lanes) != set(selection):
+            parser.error("Use components mode for a subset")
+        selection = {key: selection[key] for key in args.lanes}
+    output = ROOT / "out/recovery_runs" / args.run_name
+    try:
+        driver.no_links(output)
+        output.mkdir(parents=True, exist_ok=False)
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            jobs = [executor.submit(run_lane, output, key, step) for key, step in selection.items()]
+            records = [job.result() for job in jobs]
+        failed = any(record["status"] == "failed" for record in records)
+        mode = args.mode
+        exit_code = 1 if failed else (2 if mode == "full" else 0)
+        status = (
+            "component_build_failed" if failed else
+            "components_built_full_rom_blocked" if mode == "full" else
+            "recovery_components_built_not_release"
+        )
+        result = {
+            "status": status,
+            "mode": mode,
+            "exit_code": exit_code,
+            "complete_rom": False,
+            "package_created": False,
+            "readback_as_build_input": False,
+            "device_operations": False,
+            "lanes": records,
+        }
+        driver.write_json(output / "result.json", result)
+        print(json.dumps(result))
+        return exit_code
+    except (OSError, ValueError) as error:
+        print(json.dumps({"status": "runner_rejected", "error": str(error)}))
+        return 3
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
