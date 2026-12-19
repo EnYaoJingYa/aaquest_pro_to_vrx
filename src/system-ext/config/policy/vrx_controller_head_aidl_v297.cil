@@ -1,0 +1,13 @@
+; libheadtracker.oculus.so uses the Quest AIDL MemoryBroker client.
+(allow vrx_controller_scaffold servicemanager
+    (binder (call transfer)))
+(allow servicemanager vrx_controller_scaffold
+    (binder (transfer)))
+(allow vrx_controller_scaffold memorybroker_service
+    (service_manager (find)))
+(allow vrx_controller_scaffold system_server
+    (binder (call transfer)))
+(allow system_server vrx_controller_scaffold
+    (binder (transfer)))
+(allow vrx_controller_scaffold system_server (fd (use)))
+(allow system_server vrx_controller_scaffold (fd (use)))

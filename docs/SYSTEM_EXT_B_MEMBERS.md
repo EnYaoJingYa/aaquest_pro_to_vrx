@@ -1,0 +1,57 @@
+# SYSTEM_EXT_B 源码与整树核对
+
+截至 2026-12-19，两个新目录分别构建 46 项，均与 12 月 18 日手动回读 B 基础层逐字节相同。此前工程生成的 8 项文件本轮只做复核。现成输入单列 1 个 `PoseGateway.apk`。这 55 个路径只通过文件内容核对。整张 `system_ext_b.img` 仍待装配和验收。
+
+## 当时的制作过程
+
+按命令记录、实际建包脚本和回执定位改动。历史目录只用于追溯，以下构建入口无需访问历史脚本。
+
+- Windows Codex《评估 Quest Pro 空间入口适配》对应 11 月 16 日会话。记录 41735、41792、41919、42011、43763、43770 对应 V051 的电源服务，两项构建开关是 `--mount-tracking` 和 `--dual-proximity`。48221 的 IMU 检测出现在后续版本。电源服务先链接 NDK 日志库，IAD 再使用平台日志库。V245 编译目录出现在诊断字符串内，通过编译器的路径映射复现。
+- 同次历史记录 44280、44583 对应 V053 和 V054 的两段汇编。追踪配方在原厂文件上按阶段校验再应用，保留原来的调用结果。53881 创建 QXR 启动配置，54122 移除 `LD_LIBRARY_PATH`，`build_vrx_native_camera_validation.py` 随后给相机检查加上 `--native-configuration`。
+- 12 月 13 日 Windows 历史中 985 对应 V234 USB 规则，14248 和 14276 对应 V262 的 DSP 模块，14565 对应 V263 的 CPU 分组，16212 对应 V267 的对象追踪分组。V268 佩戴触发来自 `build_vrx_imu_rewear_v268.py`。V288 使用 V287 功能差集和 VRX 1154 的无蜂窝声明，V302 追加 XRSP 处理。
+- V274 的 CVP 策略由 Quest 平台和 VRX 供应商策略的 4 条及 11 条原规则派生。V284 的佩戴属性、V296 与 V299 的网关包名映射、V309 的缓存标签、V327 至 V362 的规则按源码顺序合入。相机 GPU 规则在 V357 加入一次。构建会重新计算 CIL 与原厂 32.0 映射的联合摘要。
+- V365 的最后一步见 `build_vrx_full_package_v365.py`、`offline_vrx_full_candidate_system_ext_v365_20261218/build.json` 和 12 月 15 日开始的 Windows 会话记录 57984、58017。它从 V363 沿用已有 SYSTEM_EXT，只写相机后端、控制器和 `etc/build.prop`。从这个脚本单独起步会缺早期改动。旧 V365 镜像不参与本工程构建和基准验收。
+
+## 新增构建入口
+
+| 入口 | 文件数 | 来源 |
+| --- | ---: | --- |
+| [system-ext-native](../src/system-ext/native_services/build_native.py) | 16 | 5 个 C++ 可执行文件、3 个 RC、从本机锁定的 persist 与 vendor 生成的 IMU profile、原厂充电程序适配、VRX 原厂的 3 个 CVP 库、2 个 QXR 依赖及 XRCB 应用 |
+| [system-ext-tracking](../src/system-ext/tracking/build_tracking.py) | 10 | Quest 原厂成员和汇编源码，覆盖追踪、内存服务、传感器变换、控制器发现、待机及开机显示 |
+| [system-ext-config](../src/system-ext/config/build_config.py) | 19 | 启动脚本、属性、硬件声明、SELinux 上下文与策略、映射摘要。网关声明使用已锁定本地证书的公钥信息 |
+| [system-ext-xrcb](../src/system-ext/xrcb_overlay/build_xrcb_overlay.py) | 1 | 从 Quest 原厂 framework-res 读取可见包清单，增加 XRCB 后用 aapt2 编译并用原本机 Android 调试身份签名，签名后校验完整 APK 哈希 |
+
+使用本地 SDK 的 NDK 27.3.13750724、Build Tools 35.0.0、Android 32 与 JDK 17。XRCB 需要原来的用户目录下 `.android/debug.keystore`，缺少该身份时构建失败。私钥、校准值、生成的成员和镜像不进入 Git。除已授权的 PoseGateway 外，未从历史成品取用改版库或 APK。
+
+在工程根目录使用两个未占用的运行名。下列为本次实跑名称，复跑需换名。
+
+```powershell
+$lanes = @('system-ext-native', 'system-ext-tracking', 'system-ext-config', 'system-ext-xrcb')
+$androidSdk = 'E:/Gao_Ji/Ni_Xiang/android-sdk'
+python -I -B tools/build_sources.py --lanes $lanes --sdk-root $androidSdk --run-name ext-b-a2
+python -I -B tools/build_sources.py --lanes $lanes --sdk-root $androidSdk --run-name ext-b-a3
+python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3
+```
+
+可在最后一条命令附加以下参数复核早期结果及唯一授权的 APK。验证器只读源文件和回读，拒绝同一输出文件冒充两次构建。
+
+```powershell
+python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3 --earlier-run verify-all-a3 --pose-apk ../offline_vrx_controller_pose_gateway_v32_20261217/candidate.v32-ring-window/pose-gateway.apk
+```
+
+早期 8 项含相机 RC、相机 profile、VINTF、MR 库、控制器、IMU 库、服务与 RC。相机后端和服务此前的授权复编独立记账，本轮未读取这两项旧私有输出，正式构建还要绑定本机授权校准。
+
+## 基准与缺口
+
+[差分锁](../tests/v365/system_tree_delta.lock.json)只供验证。程序先核对手动回读的 super 元数据、分区长度和基础范围哈希，再对照文件内容、权限、所有者、扩展属性、四类时间、硬链接和共享块逻辑所有者。不读 COW 数据。
+
+```powershell
+python -I -B tools/audit_system_trees.py system_ext_b --check-baseline
+python -I -B tools/audit_system_trees.py system_b --system-v2 out/system_v2/source-system-v2-exact-a4/system.v2.img --check-baseline
+python -I -B -m unittest discover -s tests -p test_system_ext_members.py
+```
+
+- SYSTEM_EXT 原厂 1,225 个路径，B 有 1,258 个。新增 41 个路径（9 个目录、32 个普通文件），删除 8 个，修改 31 个（27 个普通文件内容变化、1 个文件只有时间变化、3 个目录元数据变化）。新增或内容变化共 59 个文件。除本轮核对的 55 个，还需两项私有相机输出和 `oculus-system-services.art/odex`，同名 VDEX 只有时间差异。V2 至 V6 的网关目录为空，只在 V7 放 APK。
+- SYSTEM_EXT 的共享块组由 1,711 变为 1,708。删除 OSUpdater.odex 的 4 个引用后，3 组只剩单个所有者，剩余所有者关系无差异。空闲块由 986 变为 1,169。最终 writer 仍须保留共享块语义。
+- SYSTEM 对照工程重建的 V2。V149 在头显上编译 ART，V152 跨两张分区安装。分区分配记录见 `build_vrx_wm_size.py` 和 `probe_usb_vrx_display_query_v152/build.json`。SYSTEM 只改变 services.jar 和 5 个编译文件，其中 ethernet-service.vdex 只改变时间。V161 删除 watchdogd.rc。两端 9,878 组共享引用完全相同。
+- 两张镜像仍需离线 Android 12L ART 编译、精确装配、两次独立整图构建及文件系统验收。后续用 `tools/audit_system_trees.py <分区名> --candidate <新镜像>` 验证整图哈希和整树，再做独立逐字节比较与 `e2fsck -fn`。基准差分与组件核对均无法证明实机功能。

@@ -1,0 +1,6 @@
+; V362: restore calibration-store path discovery on the shared VRX persist
+; mount. The live denials on /persist/calibration/online are search/getattr.
+; Android's platform neverallow permits those lookup operations but forbids a
+; broader read/open grant on mnt_vendor_file for this system_ext domain.
+(allow calibrationserver mnt_vendor_file
+    (dir (getattr search)))

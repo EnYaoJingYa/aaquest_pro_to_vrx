@@ -1,0 +1,307 @@
+{
+  "schema": 1,
+  "scope": "2026-12-18 manual B base against rebuilt SYSTEM V2 and factory Quest v74 SYSTEM_EXT. Verification only.",
+  "partitions": {
+    "system_b": {
+      "input_sha256": "ad596d8e1056a292d38934cef95167c3d3f0b514b1261703db9fbe4710924fb4",
+      "reference": {
+        "sha256": "375c8a9351ea6107a2d8fbbb6a0ebafd88853fd99ea6cdd191d994acc5b94884",
+        "bytes": 1291124736,
+        "offset": 268435456,
+        "cow_present": true
+      },
+      "input_tree": {
+        "paths": 2931,
+        "tree_sha256": "a9bc22765ba42beaa4729ff797e6a376f896606b44b0252ed35c5b06c759c666",
+        "blocks": 315216,
+        "block_size": 4096,
+        "free_blocks": 4934,
+        "shared_blocks": true,
+        "shared_groups": 9878,
+        "shared_sha256": "8ae24133ec173909736e8e94c28e701dcb817bf2f2d2fe9e3013b7a8682b649b"
+      },
+      "reference_tree": {
+        "paths": 2930,
+        "tree_sha256": "59544e18149709a4bb116ad532686b4216e81de284e0db86e640a2d677a97a6d",
+        "blocks": 315216,
+        "block_size": 4096,
+        "free_blocks": 5415,
+        "shared_blocks": true,
+        "shared_groups": 9878,
+        "shared_sha256": "8ae24133ec173909736e8e94c28e701dcb817bf2f2d2fe9e3013b7a8682b649b"
+      },
+      "diff": {
+        "sharing": {
+          "removed_references": {},
+          "groups_dissolved_by_removals": 0,
+          "missing_retained_groups": 0,
+          "unexpected_groups": 0
+        },
+        "removed": [
+          "/system/etc/init/watchdogd.rc"
+        ],
+        "added": [],
+        "changed": {
+          "/system/framework/oat/arm64/ethernet-service.odex": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/system/framework/oat/arm64/ethernet-service.vdex": [
+            "times"
+          ],
+          "/system/framework/oat/arm64/services.art": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/system/framework/oat/arm64/services.odex": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/system/framework/oat/arm64/services.vdex": [
+            "sha256",
+            "times"
+          ],
+          "/system/framework/services.jar": [
+            "sha256",
+            "size",
+            "times"
+          ]
+        }
+      }
+    },
+    "system_ext_b": {
+      "input_sha256": "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b",
+      "reference": {
+        "sha256": "ab1fcbb19d96de4d52d656e2183a2771a9d9e29e47c61896bf0d7c41d96241f4",
+        "bytes": 1357778944,
+        "offset": 1846542336,
+        "cow_present": false
+      },
+      "input_tree": {
+        "paths": 1225,
+        "tree_sha256": "15983bafcc368e53b6347830611f30a24f8c54fbefc51cc920677e52d255dd1d",
+        "blocks": 326237,
+        "block_size": 4096,
+        "free_blocks": 986,
+        "shared_blocks": true,
+        "shared_groups": 1711,
+        "shared_sha256": "2317fb4191dfba66d6c54b861f44659700605fe3f8c499c31a29441cfccf50ca"
+      },
+      "reference_tree": {
+        "paths": 1258,
+        "tree_sha256": "03c6e6cc939ce379686378180aaa53118167f9ec7421362c3dbfb2c49df5ed93",
+        "blocks": 326237,
+        "block_size": 4096,
+        "free_blocks": 1169,
+        "shared_blocks": true,
+        "shared_groups": 1708,
+        "shared_sha256": "6ae3a9dead2fa731a73adf85168df9ee28037d8ea44e747db82f989bbb3e403b"
+      },
+      "diff": {
+        "sharing": {
+          "removed_references": {
+            "/priv-app/OSUpdater/oat/arm64/OSUpdater.odex": 4
+          },
+          "groups_dissolved_by_removals": 3,
+          "missing_retained_groups": 0,
+          "unexpected_groups": 0
+        },
+        "removed": [
+          "/etc/permissions/com.oculus.updater.xml",
+          "/etc/sysconfig/android.software.slices_disabled.xml",
+          "/priv-app/OSUpdater",
+          "/priv-app/OSUpdater/OSUpdater.apk",
+          "/priv-app/OSUpdater/oat",
+          "/priv-app/OSUpdater/oat/arm64",
+          "/priv-app/OSUpdater/oat/arm64/OSUpdater.odex",
+          "/priv-app/OSUpdater/oat/arm64/OSUpdater.vdex"
+        ],
+        "added": [
+          "/app/VrxPoseGatewayV2",
+          "/app/VrxPoseGatewayV3",
+          "/app/VrxPoseGatewayV4",
+          "/app/VrxPoseGatewayV5",
+          "/app/VrxPoseGatewayV6",
+          "/app/VrxPoseGatewayV7",
+          "/app/VrxPoseGatewayV7/PoseGateway.apk",
+          "/bin/vrx-charger",
+          "/bin/vrx-controller-scaffold",
+          "/bin/vrx-devicecert-unavailable",
+          "/bin/vrx-meta-camera-service",
+          "/bin/vrx-meta-iad-service",
+          "/bin/vrx-meta-imu-service",
+          "/bin/vrx-powerstate-hal",
+          "/bin/vrx-qxr-bootstrap",
+          "/bin/vrx-qxr-camera-check",
+          "/bin/wm",
+          "/etc/init/vrx-controller-scaffold.rc",
+          "/etc/init/vrx-devicecert-unavailable.rc",
+          "/etc/init/vrx-meta-camera-service.rc",
+          "/etc/init/vrx-meta-iad-service.rc",
+          "/etc/init/vrx-meta-imu-service.rc",
+          "/etc/init/vrx-powerstate-hal.rc",
+          "/etc/init/vrx-qxr-bootstrap.rc",
+          "/etc/init/vrx-usb-diagnostic.rc",
+          "/etc/permissions/vrx_hardware_features.xml",
+          "/etc/vrx-meta-camera.profile",
+          "/etc/vrx-meta-imu.profile",
+          "/lib64/libcvp2.so",
+          "/lib64/libcvp2_hfi.so",
+          "/lib64/libcvp_common.so",
+          "/lib64/libvrx_meta_camera_backend.so",
+          "/lib64/libvrx_meta_imu.so",
+          "/lib64/libvrxpowergate.so",
+          "/lib64/vrx_qxr",
+          "/lib64/vrx_qxr/libc++_shared.so",
+          "/lib64/vrx_qxr/libqxrcamclient.so",
+          "/overlay",
+          "/overlay/VrxXrcbPackageVisibility.apk",
+          "/priv-app/xrcbservice",
+          "/priv-app/xrcbservice/xrcbservice.apk"
+        ],
+        "changed": {
+          "/": [
+            "links"
+          ],
+          "/app": [
+            "links"
+          ],
+          "/bin/mrsystemservice": [
+            "sha256"
+          ],
+          "/bin/trackingservice": [
+            "sha256",
+            "times"
+          ],
+          "/bin/vr_bootanimation": [
+            "sha256",
+            "times"
+          ],
+          "/etc/build.prop": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/init/mrsystemservice.rc": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/init/perfstream.rc": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/init/trackingservice.rc": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/init/vendor.oculus.hardware.composer-service.rc": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/init/vr_bootanim.rc": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/init/wifitelemetry.rc": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/selinux/system_ext_file_contexts": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/selinux/system_ext_hwservice_contexts": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/selinux/system_ext_mac_permissions.xml": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/selinux/system_ext_property_contexts": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/selinux/system_ext_seapp_contexts": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/selinux/system_ext_sepolicy.cil": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/selinux/system_ext_sepolicy_and_mapping.sha256": [
+            "sha256",
+            "times"
+          ],
+          "/etc/selinux/system_ext_service_contexts": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/etc/vintf/manifest.xml": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/framework/oat/arm64/oculus-system-services.art": [
+            "sha256",
+            "times"
+          ],
+          "/framework/oat/arm64/oculus-system-services.odex": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/framework/oat/arm64/oculus-system-services.vdex": [
+            "times"
+          ],
+          "/lib64": [
+            "links",
+            "size"
+          ],
+          "/lib64/libcmsservice-headset.so": [
+            "sha256"
+          ],
+          "/lib64/libheadtracker.oculus.so": [
+            "sha256",
+            "times"
+          ],
+          "/lib64/libmemorybroker.so": [
+            "sha256",
+            "times"
+          ],
+          "/lib64/libmrengine.so": [
+            "sha256",
+            "size",
+            "times"
+          ],
+          "/lib64/libsensordatatransforms.so": [
+            "sha256",
+            "times"
+          ],
+          "/lib64/libtrackingengines.so": [
+            "sha256",
+            "size",
+            "times"
+          ]
+        }
+      }
+    }
+  }
+}

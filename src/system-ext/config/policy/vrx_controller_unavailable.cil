@@ -1,0 +1,38 @@
+(type vrx_controller_scaffold)
+(roletype object_r vrx_controller_scaffold)
+(typeattributeset domain (vrx_controller_scaffold))
+(typeattributeset coredomain (vrx_controller_scaffold))
+
+(type vrx_controller_scaffold_exec)
+(roletype object_r vrx_controller_scaffold_exec)
+(typeattributeset exec_type (vrx_controller_scaffold_exec))
+(typeattributeset file_type (vrx_controller_scaffold_exec))
+(typeattributeset system_file_type (vrx_controller_scaffold_exec))
+
+(allow init vrx_controller_scaffold_exec (file (read getattr map execute open)))
+(allow init vrx_controller_scaffold (process (transition siginh rlimitinh)))
+(allow vrx_controller_scaffold vrx_controller_scaffold_exec
+    (file (read getattr map execute open entrypoint)))
+(allow vrx_controller_scaffold init (process (sigchld)))
+(typetransition init vrx_controller_scaffold_exec process vrx_controller_scaffold)
+
+(allow vrx_controller_scaffold hal_oculus_sensors_hwservice
+    (hwservice_manager (add find)))
+(allow vrx_controller_scaffold hidl_base_hwservice
+    (hwservice_manager (add)))
+(allow vrx_controller_scaffold hwservicemanager (binder (call transfer)))
+(allow hwservicemanager vrx_controller_scaffold (binder (call transfer)))
+(allow hwservicemanager vrx_controller_scaffold (dir (search)))
+(allow hwservicemanager vrx_controller_scaffold (file (read map open)))
+(allow hwservicemanager vrx_controller_scaffold (process (getattr)))
+
+(allow vrx_controller_scaffold system_file (file (read getattr map open)))
+(allow vrx_controller_scaffold system_lib_file
+    (file (read getattr map open execute)))
+
+(allow cms_app vrx_controller_scaffold (binder (call transfer)))
+(allow vrx_controller_scaffold cms_app (binder (transfer)))
+(allow cms_app vrx_controller_scaffold (fd (use)))
+(allow vrx_controller_scaffold cms_app (fd (use)))
+
+(dontaudit init vrx_controller_scaffold (process (noatsecure)))

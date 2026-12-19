@@ -1,0 +1,6 @@
+service vrx-controller-scaffold /system_ext/bin/vrx-controller-scaffold
+    class hal
+    user system
+    group system
+    interface vendor.oculus.hardware.sensors@1.0::IControllerProvider default
+    restart_period 10

@@ -1,0 +1,3 @@
+; The original Nordic HAL sends a single read-only input ring via transaction 3.
+(allow vrx_controller_scaffold vendor_hal_nordic_default (fd (use)))
+(allow vrx_controller_scaffold ashmem_device (chr_file (read getattr map)))

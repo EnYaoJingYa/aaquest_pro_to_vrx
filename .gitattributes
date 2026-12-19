@@ -1,3 +1,5 @@
 * -text
 src/odm/qvr-pose-probe/include/openxr/* -whitespace
 src/odm/ssc-imu-temperature/vrx_ssc_imu_temperature.cpp -whitespace
+# Preserve the final blank line of the original V273 assembler source.
+src/system-ext/tracking/vrx_cms_discovery_v273.S whitespace=-blank-at-eof

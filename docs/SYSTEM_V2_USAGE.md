@@ -58,12 +58,11 @@ V2 配方执行的规则与历史 `build_boot_probe.py` / `debugfs.txt` 对应�
    [独立源码配方](../recipes/images/system_services_jar/build_services_jar.py)
    离线复现并命中历史 SHA-256
    `ac182810ce727511e7cdeb4614ce72e3c9e60ea80121a883e019a6e4a22e31b5`
-   （16,897,337 字节）。仍缺由目标头显内 `/apex/com.android.art/bin/dex2oat64` 生成的
-   `services.art`、`services.odex`、`services.vdex`、`ethernet-service.odex`、
-   `ethernet-service.vdex`、`oculus-system-services.art`、`oculus-system-services.odex`、
-   `oculus-system-services.vdex` 共 8 份产物合入 V2。
-   这 8 份 ART/ODEX/VDEX 产物依赖目标机 Android 12L ART 编译器和 boot image，目前工程内没有
-   可离线运行的等价编译器，也不能把历史二进制当作源码输入提交。
+   （16,897,337 字节）。当年在头显使用 `/apex/com.android.art/bin/dex2oat64` 生成 8 份文件。
+   V152 将 `services.art/odex/vdex` 与 `ethernet-service.odex/vdex` 共 5 份装入 SYSTEM，
+   将 `oculus-system-services.art/odex/vdex` 共 3 份装入 SYSTEM_EXT。
+   [整树核对](SYSTEM_EXT_B_MEMBERS.md)确认其中 6 份内容变化，另 2 份 VDEX 只变动时间字段。
+   仍缺目标 Android 12L ART 编译器和 boot image 的可复跑离线环境。历史 ART 文件不作构建输入。
 2. **V161**：在 V152 上删除 `/system/etc/init/watchdogd.rc`
    （历史文件 SHA-256
    `97e7d440eba1e9b18046b7dfdd22190c65edebd167af6a8a2de2401fe7a41a91`）。

@@ -1,0 +1,14 @@
+; Use the Lenovo FastRPC client role and the same device operations as MRSS.
+(typeattributeset vendor_hal_dspmanager_client (trackingserver))
+(allow trackingserver vendor_qdsp_device (chr_file (ioctl read getattr map open)))
+(allow trackingserver vendor_xdsp_device (chr_file (ioctl read getattr map open)))
+(allow trackingserver bolt_unsigned_pd_prop (file (read getattr open map)))
+
+; Private, init-provisioned DSP user libraries. No access to MRSS user data.
+(type vrx_tracking_dsp_file)
+(roletype object_r vrx_tracking_dsp_file)
+(typeattributeset file_type (vrx_tracking_dsp_file))
+(typeattributeset data_file_type (vrx_tracking_dsp_file))
+(typeattributeset core_data_file_type (vrx_tracking_dsp_file))
+(allow trackingserver vrx_tracking_dsp_file (dir (search read getattr open)))
+(allow trackingserver vrx_tracking_dsp_file (file (read getattr open map)))

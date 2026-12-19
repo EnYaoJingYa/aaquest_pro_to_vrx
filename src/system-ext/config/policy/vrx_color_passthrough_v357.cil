@@ -1,0 +1,4 @@
+; V357: RGB delivery uses native QXR and Meta YUV buffers through
+; GL_EXT_YUV_target. Allow the camera HAL to open the Adreno device.
+(allow vrx_meta_camera_hal gpu_device
+    (chr_file (ioctl read write getattr lock append map open watch watch_reads)))

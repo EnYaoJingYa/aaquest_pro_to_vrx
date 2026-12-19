@@ -1,0 +1,8 @@
+; Meta host client uses the retained Lenovo FastRPC driver/service.
+; Match the original Lenovo RPC clients' read-only device/import operations.
+(typeattributeset vendor_hal_dspmanager_client (mrsystemservice))
+(allow mrsystemservice vendor_qdsp_device (chr_file (ioctl read getattr lock map open watch watch_reads)))
+(allow mrsystemservice vendor_xdsp_device (chr_file (ioctl read getattr lock map open watch watch_reads)))
+
+; Init deploys the donor's Hexagon user-code resources into MRSS's existing
+; private data context before late_start. No core-domain vendor-file exception.

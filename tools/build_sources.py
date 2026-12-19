@@ -61,6 +61,10 @@ def lanes() -> dict[str, Lane]:
         Lane("vendor-volume-tables", "core", "Build original-only vendor volume XML", "recipes/images/vendor_volume_tables/volume_tables.py"),
         Lane("camera-backend-independent", "core", "Compile independent camera backend objects", "src/system-ext/camera_backend_build2/build_backend.py"),
         Lane("mrengine", "sdk", "Rebuild libmrengine patch chain from stock + source", "src/system-ext/mrengine/build_mrengine.py"),
+        Lane("system-ext-native", "sdk", "Build SYSTEM_EXT hardware services and factory members", "src/system-ext/native_services/build_native.py"),
+        Lane("system-ext-tracking", "sdk", "Build SYSTEM_EXT tracking and boot optics adaptations", "src/system-ext/tracking/build_tracking.py"),
+        Lane("system-ext-config", "core", "Build SYSTEM_EXT init, hardware and service declarations", "src/system-ext/config/build_config.py"),
+        Lane("system-ext-xrcb", "sdk", "Build XRCB resource overlay with the local Android debug key", "src/system-ext/xrcb_overlay/build_xrcb_overlay.py"),
         Lane("imu-library", "sdk", "Compile SYSTEM_EXT IMU shared library", "src/system_recovery/imu_v336/build.py"),
         Lane("imu-service", "sdk", "Compile SYSTEM_EXT IMU service executable", "src/system_recovery/imu_v336_service/build.py"),
         Lane("camera-backend", "private", "Full private-calibrated camera backend", "src/system-ext/camera_backend_build2/build_backend.py"),
@@ -200,10 +204,12 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         return [*base, "build", "--run-dir", str(run_root / "vendor-volume-tables")], 300
     if lane_id == "camera-backend-independent":
         return [*base, "--compile-independent", "--run-id", f"independent-{tag}"], 900
-    if lane_id == "mrengine":
+    if lane_id == "system-ext-config":
+        return [*base, "--output-dir", str(run_root / lane_id)], 300
+    if lane_id in ("mrengine", "system-ext-native", "system-ext-tracking", "system-ext-xrcb"):
         if sdk_root is None:
-            raise ValueError("--sdk-root is required for the mrengine lane")
-        return [*base, "--sdk-root", str(sdk_root), "--output-dir", str(run_root / "mrengine")], 1200
+            raise ValueError(f"--sdk-root is required for the {lane_id} lane")
+        return [*base, "--sdk-root", str(sdk_root), "--output-dir", str(run_root / lane_id)], 1200
     if lane_id == "imu-library":
         if sdk_root is None:
             raise ValueError("--sdk-root is required for the imu-library lane")

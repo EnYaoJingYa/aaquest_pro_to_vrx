@@ -1,0 +1,20 @@
+#pragma once
+
+#include <cstdint>
+
+namespace vrx {
+
+struct NativeCameraLimits {
+    uint64_t min_exposure_ns;
+    uint64_t max_exposure_ns;
+    uint32_t min_iso;
+    uint32_t max_iso;
+    // Android HAL rotation in degrees: 0, 90, 180, or 270.
+    uint32_t sensor_orientation;
+};
+
+// Read static metadata from VRX's legacy camera provider. This does not open
+// a capture session or alter the vendor device state.
+int ReadVrxTrackingCameraLimits(NativeCameraLimits (&output)[4]);
+
+} // namespace vrx

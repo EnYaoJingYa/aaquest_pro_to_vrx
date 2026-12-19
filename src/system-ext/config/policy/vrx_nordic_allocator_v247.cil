@@ -1,0 +1,2 @@
+; VRX 1154 Nordic_Get_Memory forwards the ashmem allocator's FD.
+(allow vrx_controller_scaffold hal_allocator_default (fd (use)))

@@ -1,0 +1,4 @@
+; The controller adapter accepts a local socket from an MCS-confined app.
+; Android's standard mlsconstrain therefore requires the server domain to be
+; MLS-trusted. This does not broaden the explicit socket allow rule.
+(typeattributeset mlstrustedsubject (vrx_controller_scaffold))
