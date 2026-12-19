@@ -16,11 +16,11 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src"
-sys.path[:0] = [str(SRC / "system-ext/native_services"), str(ROOT / "toolchain/local/python-ext4")]
+sys.path[:0] = [str(SRC / "system_ext/native_services"), str(ROOT / "toolchain/local/python-ext4")]
 import build_system_ext_native as native
 from ext4 import Volume
 
-SPEC = importlib.util.spec_from_file_location("imu_source_recipe", SRC / "system_recovery/imu_v336/build_imu_library.py")
+SPEC = importlib.util.spec_from_file_location("imu_source_recipe", SRC / "system_recovery/imu_library/build_imu_library.py")
 imu = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(imu)
 
@@ -31,8 +31,8 @@ FMQ = OLD_ROOT + r"\tmptt8bvef5"
 PACING = OLD_ROOT + r"\offline_vrx_imu_pacing_v288\compile_7n6c1gby"
 
 LOCKS = {
-    "V283": ("controller_v283", "ec59e7d0c21b2feb01e20a4038f19dd4c58bfdc7dc18413146e42fb8898344b2"),
-    "V288": ("imu_v288", "6f664634481775f76b67b6517949b97bf0b107e75725301b5b074b0b3ff71b3e"),
+    "V283": ("controller_replay", "cd3c7e6fb866352e16d96913bd5b3f2a0e3798db98b89315c4e609e6c0ae4358"),
+    "V288": ("imu_replay", "bfe2a63046f6eeaaac2f41833db2358d2576daf2a110a4e49f9ceec7ed082b84"),
 }
 TARGETS = {
     "V283": "ee723f314ee8c57de59b31c132f58a23e06b5456be96b980f5bfb587b4dee461",
@@ -42,7 +42,7 @@ TARGETS = {
 
 def sources(version: str) -> tuple[dict[str, bytes], dict[str, str]]:
     folder, pin = LOCKS[version]
-    path = SRC / "system-ext" / folder / "sources.lock.json"
+    path = SRC / "system_ext" / folder / "sources.lock.json"
     native.verify(path, pin)
     lock = json.loads(path.read_text("utf-8"))
     result = {}
@@ -61,9 +61,9 @@ def sources(version: str) -> tuple[dict[str, bytes], dict[str, str]]:
             result[name] = shared[name]
     if version == "V288":
         # The IMU receipt omits this transitive include. Use the V286 QVR declaration.
-        header = SRC / "system-ext/camera_v286/vrx_qvr_camera.h"
+        header = SRC / "system_ext/camera_replay/vrx_qvr_camera.h"
         lock_path = header.with_name("sources.lock.json")
-        native.verify(lock_path, "e1455541828d8e65447b9cc02ad5b05905dbdbbac11654c36c24747d01acbcc6")
+        native.verify(lock_path, "5c45b610564e71a065391dc672cfa5a6d3486764543ca794d3c6a8846ddf9fb8")
         native.verify(header, json.loads(lock_path.read_text("utf-8"))["sources"][header.name]["sha256"])
         result[header.name] = header.read_bytes()
     return result, lock.get("aidl", {})

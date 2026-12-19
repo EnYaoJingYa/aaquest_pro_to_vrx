@@ -62,8 +62,8 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(delta["unexpected_groups"], 1)
 
     def test_stock_and_readback_identity(self):
-        data = json.loads((ROOT / "tests/v365/system_tree_delta.lock.json").read_text("utf-8"))["partitions"]
-        pins = json.loads((ROOT / "tests/v365/readback_b_base_receipt.json").read_text("utf-8"))["partitions"]
+        data = json.loads((ROOT / "tests/package_validation/system_tree_delta.lock.json").read_text("utf-8"))["partitions"]
+        pins = json.loads((ROOT / "tests/package_validation/readback_b_base_receipt.json").read_text("utf-8"))["partitions"]
         for key, source in (("system_b", audit.SYSTEM_BASE_SHA), ("system_ext_b", audit.STOCK_EXT)):
             self.assertEqual(data[key]["input_sha256"], source)
             ref = data[key]["reference"]
@@ -73,7 +73,7 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(data[key]["diff"]["sharing"]["unexpected_groups"], 0)
 
     def test_exact_remaining_content_paths(self):
-        lock = json.loads((ROOT / "tests/v365/system_tree_delta.lock.json").read_text("utf-8"))["partitions"]
+        lock = json.loads((ROOT / "tests/package_validation/system_tree_delta.lock.json").read_text("utf-8"))["partitions"]
         ext = lock["system_ext_b"]["diff"]
         dirs = {"/lib64/vrx_qxr", "/overlay", "/priv-app/xrcbservice"}
         dirs.update(f"/app/VrxPoseGatewayV{i}" for i in range(2, 8))

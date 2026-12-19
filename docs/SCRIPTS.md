@@ -34,14 +34,26 @@ $py = '.\toolchain\local\python310\python.exe'
 
 | 用途 | 命名方式 | 示例 |
 | --- | --- | --- |
-| 编译或装配 | `build_<对象>` | [build_imu_library.py](../src/system_recovery/imu_v336/build_imu_library.py)、[build_imu_service.py](../src/system_recovery/imu_v336_service/build_imu_service.py) |
-| 生成配置 | `generate_<对象>` | [generate_camera_init_rc.py](../src/system-ext/camera_init_rc/generate_camera_init_rc.py) |
+| 编译或装配 | `build_<对象>` | [build_imu_library.py](../src/system_recovery/imu_library/build_imu_library.py)、[build_imu_service.py](../src/system_recovery/imu_service/build_imu_service.py) |
+| 生成配置 | `generate_<对象>` | [generate_camera_init_rc.py](../src/system_ext/camera_init_rc/generate_camera_init_rc.py) |
 | 检查条件或核对结果 | `check_<对象>`、`verify_<对象>` | [check_camera_link.py](../tests/camera_core_link/check_camera_link.py)、[verify_factory_inputs.py](../tools/verify_factory_inputs.py) |
 | 离线实验和回归 | `run_<对象>_test` | [run_camera_behavior_test.py](../tests/camera_core_behavior/run_camera_behavior_test.py)、[run_controller_callback_test.ps1](../tests/xr_controller_callbacks/run_controller_callback_test.ps1) |
-| 单元测试 | `test_<模块或行为>` | [test_build_pose_gateway.py](../src/system-ext/pose_gateway_v32/test_build_pose_gateway.py) |
-| 供其他模块导入 | 直接描述内容 | [art_inputs.py](../recipes/images/system_art/art_inputs.py)、[imu_profile.py](../src/system-ext/native_services/imu_profile.py) |
+| 单元测试 | `test_<模块或行为>` | [test_build_pose_gateway.py](../src/system_ext/pose_gateway/test_build_pose_gateway.py) |
+| 供其他模块导入 | 直接描述内容 | [art_inputs.py](../recipes/images/system_art/art_inputs.py)、[imu_profile.py](../src/system_ext/native_services/imu_profile.py) |
 
-准备、提取、审计和比较工具分别以 `stage_`、`extract_`、`audit_`、`compare_` 等动作开头。脚本名不带开发批次或日期。部分源码所在的目录保留来源标识，使用时按功能选择目标即可。
+准备、提取、审计和比较工具分别以 `stage_`、`extract_`、`audit_`、`compare_` 等动作开头。
+
+## 目录命名
+
+源码、配方和测试目录统一用小写英文和下划线表示功能，不加开发版本、构建批次或日期。需要还原文件系统写入顺序的源码放在 `*_replay`，整图配方自动调用。原厂型号、固件版本、Android 安装路径和回读身份仍按原件登记。
+
+| 要查的内容 | 工程目录 |
+| --- | --- |
+| IMU 库、服务和启动声明 | [imu_library](../src/system_recovery/imu_library/) · [imu_service](../src/system_recovery/imu_service/) · [imu_service_rc](../src/system_recovery/imu_service_rc/) |
+| 位姿网关和手柄 | [pose_gateway](../src/system_ext/pose_gateway/) · [controller](../src/system_ext/controller/) |
+| 相机后端和相机服务 | [camera_backend](../src/system_ext/camera_backend/) · [camera_service](../src/system_ext/camera_service/) |
+| 镜像装配和布局重放 | [分区配方](../recipes/images/) · [相机](../src/system_ext/camera_replay/) · [手柄](../src/system_ext/controller_replay/) · [IMU](../src/system_ext/imu_replay/) |
+| 验证工具和组件测试 | [package_validation](../tests/package_validation/) · [stock_partitions](../tests/stock_partitions/) · [offline_components](../tests/offline_components/) |
 
 ## 日常构建和验收
 
@@ -101,7 +113,7 @@ $py = '.\toolchain\local\python310\python.exe'
 
 | 脚本 | 用途 | 主要参数或调用方 |
 | --- | --- | --- |
-| [verify_product_receipt.py](../recipes/images/product/verify_product_receipt.py) | 核对 PRODUCT 指定文件的树和摘要 | `--candidate-tree --receipt` |
+| [verify_product_receipt.py](../recipes/images/product_b/verify_product_receipt.py) | 核对 PRODUCT 指定文件的树和摘要 | `--candidate-tree --receipt` |
 | [art_guest.py](../recipes/images/system_art/art_guest.py) | 运行离线 ART 的 ARM64 环境 | `由 system-art 导入` |
 | [art_inputs.py](../recipes/images/system_art/art_inputs.py) | 解析原厂 ART 和启动镜像 | `由 system-art 导入` |
 | [check_system_ext4_capacity.py](../recipes/images/system_ext4_preflight/check_system_ext4_capacity.py) | 预检 SYSTEM 的 ext4 工具和空间 | `--self-test 只测预检逻辑` |
@@ -118,12 +130,12 @@ $py = '.\toolchain\local\python310\python.exe'
 
 | 脚本 | 用途 | 主要参数或调用方 |
 | --- | --- | --- |
-| [verify_event_cursor.py](../src/controller-channel-core/event_cursor/verify_event_cursor.py) | 验证手柄事件游标 | `--jdk-bin` |
-| [verify_pose_tally.py](../src/controller-channel-core/pose_tally/verify_pose_tally.py) | 验证手柄位姿统计 | `--jdk-bin` |
-| [verify_pose_vector.py](../src/controller-channel-core/pose_vector/verify_pose_vector.py) | 验证手柄位姿向量 | `--jdk-bin` |
-| [verify_controller_channel.py](../src/controller-channel-core/verify_controller_channel.py) | 验证手柄 Java 通道 | `--jdk-bin` |
-| [verify_pose_gateway_sample.py](../src/controller-channel-core/verify_pose_gateway_sample.py) | 对照手柄网关样本与 B 基础层 | `仅供样本核对，源码 APK 使用 pose-gateway` |
-| [check_controller_input.py](../src/controller-input-functional/check_controller_input.py) | 手柄按键与输入回归 | `--sdk-root --run-name` |
+| [verify_event_cursor.py](../src/controller_channel_core/event_cursor/verify_event_cursor.py) | 验证手柄事件游标 | `--jdk-bin` |
+| [verify_pose_tally.py](../src/controller_channel_core/pose_tally/verify_pose_tally.py) | 验证手柄位姿统计 | `--jdk-bin` |
+| [verify_pose_vector.py](../src/controller_channel_core/pose_vector/verify_pose_vector.py) | 验证手柄位姿向量 | `--jdk-bin` |
+| [verify_controller_channel.py](../src/controller_channel_core/verify_controller_channel.py) | 验证手柄 Java 通道 | `--jdk-bin` |
+| [verify_pose_gateway_sample.py](../src/controller_channel_core/verify_pose_gateway_sample.py) | 对照手柄网关样本与 B 基础层 | `仅供样本核对，源码 APK 使用 pose-gateway` |
+| [check_controller_input.py](../src/controller_input_functional/check_controller_input.py) | 手柄按键与输入回归 | `--sdk-root --run-name` |
 
 </details>
 
@@ -132,8 +144,8 @@ $py = '.\toolchain\local\python310\python.exe'
 
 | 脚本 | 用途 | 主要参数或调用方 |
 | --- | --- | --- |
-| [build_qvr_pose_probe.py](../src/odm/qvr-pose-probe/build_qvr_pose_probe.py) | 从本机校准生成 QVR 追踪和相机探针 | `由 odm-b 调用` |
-| [build_ssc_imu_temperature.py](../src/odm/ssc-imu-temperature/build_ssc_imu_temperature.py) | 编译 SSC 温度服务 | `由 odm-b 调用` |
+| [build_qvr_pose_probe.py](../src/odm/qvr_pose_probe/build_qvr_pose_probe.py) | 从本机校准生成 QVR 追踪和相机探针 | `由 odm-b 调用` |
+| [build_ssc_imu_temperature.py](../src/odm/ssc_imu_temperature/build_ssc_imu_temperature.py) | 编译 SSC 温度服务 | `由 odm-b 调用` |
 | [audit_boot.py](../src/odm/xr_apex/audit_boot.py) | 比较启动候选与 VRX 原厂 | `inputs` |
 | [avbtool_android_12l.py](../src/odm/xr_apex/avbtool_android_12l.py) | Android 启动校验工具 | `由 XR 配方调用` |
 | [build_boot_probe.py](../src/odm/xr_apex/build_boot_probe.py) | 生成显示 HAL 诊断候选 | `inputs output` |
@@ -156,10 +168,10 @@ $py = '.\toolchain\local\python310\python.exe'
 | [build_android_space_bridge.ps1](../src/system/build_android_space_bridge.ps1) | 编译 Android ARM64 空间桥 | `-SdkRoot <工具目录>` |
 | [run_space_bridge_synthetic_test.ps1](../src/system/run_space_bridge_synthetic_test.ps1) | 合成数据验证空间桥 | `-SdkRoot <主机工具目录>` |
 | [run_space_bridge_host_test.ps1](../src/system/run_space_bridge_host_test.ps1) | 运行空间桥主机测试 | `-SdkRoot <主机工具目录>` |
-| [relink_camera_qvr.py](../src/system-ext/camera_qvr_pure/relink_camera_qvr.py) | 重编相机 QVR 纯函数并重新链接 | `--base-run --run-id` |
-| [build_camera_replay_files.py](../src/system-ext/camera_v286/build_camera_replay_files.py) | 生成布局重放需要的相机文件 | `由 system-ext-b 调用` |
-| [vrx_wm.sh](../src/system-ext/config/vrx_wm.sh) | 返回 VRX 面板尺寸 | `Android 系统脚本，不在 Windows 执行` |
-| [imu_profile.py](../src/system-ext/native_services/imu_profile.py) | 生成 IMU 工厂配置 | `由 system-ext-native 导入` |
+| [relink_camera_qvr.py](../src/system_ext/camera_qvr_pure/relink_camera_qvr.py) | 重编相机 QVR 纯函数并重新链接 | `--base-run --run-id` |
+| [build_camera_replay_files.py](../src/system_ext/camera_replay/build_camera_replay_files.py) | 生成布局重放需要的相机文件 | `由 system-ext-b 调用` |
+| [vrx_wm.sh](../src/system_ext/config/vrx_wm.sh) | 返回 VRX 面板尺寸 | `Android 系统脚本，不在 Windows 执行` |
+| [imu_profile.py](../src/system_ext/native_services/imu_profile.py) | 生成 IMU 工厂配置 | `由 system-ext-native 导入` |
 
 </details>
 
@@ -192,11 +204,11 @@ $py = '.\toolchain\local\python310\python.exe'
 | [check_camera_link.py](../tests/camera_core_link/check_camera_link.py) | 检查相机核心对象链接 | `--run-id` |
 | [verify_stock_qvr_inputs.py](../tests/camera_core_link/verify_stock_qvr_inputs.py) | 核对原厂 QVR 相机依赖 | `无参数` |
 | [check_display_viewport.py](../tests/display_geometry_offline/check_display_viewport.py) | 验证显示视口与合成帧 | `默认使用合成数据` |
-| [optics_math.py](../tests/odm_optics_math_v287/optics_math.py) | 计算光学网格和视场角 | `供光学数学测试导入` |
-| [check_product_contract.py](../tests/product_contract_20261218/check_product_contract.py) | 检查 PRODUCT 资源和硬件声明 | `--candidate <镜像>` |
-| [compare_product_layout.py](../tests/product_recovery_20261218/compare_product_layout.py) | 比对 PRODUCT 布局 | `--reviewed-b-table-sha256` |
-| [assess_stock_layout_growth.py](../tests/product_staging_20261218/assess_stock_layout_growth.py) | 测算镜像扩容所需空间 | `--help 查看分区尺寸选项` |
-| [stage_product_fixture.py](../tests/product_staging_20261218/stage_product_fixture.py) | 准备或检查 PRODUCT 主机测试容器 | `stage、verify 或 stock-fit，配合 --run` |
+| [optics_math.py](../tests/odm_optics_math/optics_math.py) | 计算光学网格和视场角 | `供光学数学测试导入` |
+| [check_product_contract.py](../tests/product_contract/check_product_contract.py) | 检查 PRODUCT 资源和硬件声明 | `--candidate <镜像>` |
+| [compare_product_layout.py](../tests/product_recovery/compare_product_layout.py) | 比对 PRODUCT 布局 | `--reviewed-b-table-sha256` |
+| [assess_stock_layout_growth.py](../tests/product_staging/assess_stock_layout_growth.py) | 测算镜像扩容所需空间 | `--help 查看分区尺寸选项` |
+| [stage_product_fixture.py](../tests/product_staging/stage_product_fixture.py) | 准备或检查 PRODUCT 主机测试容器 | `stage、verify 或 stock-fit，配合 --run` |
 | [replay_stock_super_metadata.py](../tests/super_layout_recovery/replay_stock_super_metadata.py) | 在内存中复现原厂 super 元数据 | `--help 查看输入范围` |
 | [stock_super_input.py](../tests/super_layout_recovery/stock_super_input.py) | 读取原厂 super 元数据 | `由布局脚本导入` |
 | [verify_stock_super_metadata.py](../tests/super_layout_recovery/verify_stock_super_metadata.py) | 核对重放的 super 元数据 | `只检查布局记录` |
@@ -210,18 +222,18 @@ $py = '.\toolchain\local\python310\python.exe'
 
 | 脚本 | 用途 | 主要参数或调用方 |
 | --- | --- | --- |
-| [active_slot_coverage.py](../tests/v365/active_slot_coverage.py) | 统计活动槽证据覆盖 | `供槽位脚本导入` |
-| [check_app_lifecycle.py](../tests/v365/check_app_lifecycle.py) | 检查应用生命周期合成数据 | `仅作离线测试` |
-| [check_vrx_gpt_ordinary_headers.py](../tests/v365/check_vrx_gpt_ordinary_headers.py) | 检查 VRX GPT 标准头 | `--help 查看原厂目录要求` |
-| [measure_readback_b_base.py](../tests/v365/measure_readback_b_base.py) | 测量手动回读的 B 基础层 | `--reviewed-b-table-sha256` |
-| [preflight_readback_evidence.py](../tests/v365/preflight_readback_evidence.py) | 核对回读范围证据 | `供预检脚本导入` |
-| [check_super_slot_coverage.py](../tests/v365/check_super_slot_coverage.py) | 按槽位和用途统计覆盖范围 | `限布局诊断` |
-| [verify_active_slot.py](../tests/v365/verify_active_slot.py) | 核对独立确认的活动槽 | `--help 查看快照、布局和槽位参数` |
-| [verify_build_metadata.py](../tests/v365/verify_build_metadata.py) | 检查构建元数据与镜像目录 | `--metadata --images-dir` |
-| [verify_full_offline_candidate.py](../tests/v365/verify_full_offline_candidate.py) | 核验整包候选 | `--physical-stage 只检查原厂直用分区` |
-| [verify_package_images.py](../tests/v365/verify_package_images.py) | 按固定清单比对镜像摘要 | `--images-dir` |
-| [verify_slot_sizes.py](../tests/v365/verify_slot_sizes.py) | 核对分区长度 | `--help 查看范围` |
-| [verify_preservation_inputs.py](../tests/v365_ab_reference/verify_preservation_inputs.py) | 核验原厂直用分区 | `--stock-dir` |
+| [active_slot_coverage.py](../tests/package_validation/active_slot_coverage.py) | 统计活动槽证据覆盖 | `供槽位脚本导入` |
+| [check_app_lifecycle.py](../tests/package_validation/check_app_lifecycle.py) | 检查应用生命周期合成数据 | `仅作离线测试` |
+| [check_vrx_gpt_ordinary_headers.py](../tests/package_validation/check_vrx_gpt_ordinary_headers.py) | 检查 VRX GPT 标准头 | `--help 查看原厂目录要求` |
+| [measure_readback_b_base.py](../tests/package_validation/measure_readback_b_base.py) | 测量手动回读的 B 基础层 | `--reviewed-b-table-sha256` |
+| [preflight_readback_evidence.py](../tests/package_validation/preflight_readback_evidence.py) | 核对回读范围证据 | `供预检脚本导入` |
+| [check_super_slot_coverage.py](../tests/package_validation/check_super_slot_coverage.py) | 按槽位和用途统计覆盖范围 | `限布局诊断` |
+| [verify_active_slot.py](../tests/package_validation/verify_active_slot.py) | 核对独立确认的活动槽 | `--help 查看快照、布局和槽位参数` |
+| [verify_build_metadata.py](../tests/package_validation/verify_build_metadata.py) | 检查构建元数据与镜像目录 | `--metadata --images-dir` |
+| [verify_full_offline_candidate.py](../tests/package_validation/verify_full_offline_candidate.py) | 核验整包候选 | `--physical-stage 只检查原厂直用分区` |
+| [verify_package_images.py](../tests/package_validation/verify_package_images.py) | 按固定清单比对镜像摘要 | `--images-dir` |
+| [verify_slot_sizes.py](../tests/package_validation/verify_slot_sizes.py) | 核对分区长度 | `--help 查看范围` |
+| [verify_preservation_inputs.py](../tests/stock_partitions/verify_preservation_inputs.py) | 核验原厂直用分区 | `--stock-dir` |
 | [check_vendor_baseline.py](../tests/vendor/check_vendor_baseline.py) | 检查 VENDOR 原厂文件 | `原厂镜像路径和 --ext4-root` |
 | [compare_vendor_b_candidate.py](../tests/vendor/compare_vendor_b_candidate.py) | 比较 VENDOR 候选的硬件文件 | `候选镜像路径` |
 | [check_vendor_partition_scope.py](../tests/vendor/check_vendor_partition_scope.py) | 检查原厂 super 分区范围 | `原厂 super 路径` |

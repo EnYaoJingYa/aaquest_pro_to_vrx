@@ -40,7 +40,7 @@ def verify(run_id: str) -> dict:
     """Read the bounded single regular service through the verified B-base mapping."""
     catalog = candidate(run_id)
     ext4 = load_ext4()
-    sys.path.insert(0, str(PROJECT / "tests/v365"))
+    sys.path.insert(0, str(PROJECT / "tests/package_validation"))
     from measure_readback_b_base import (
         DEFAULT_RECEIPT, EXPECTED_FILE_BYTES, LIVE_TYPE, READBACK, _choose,
         _fingerprint, _read_json, _regular_path, _slots, inspect_stock_metadata,

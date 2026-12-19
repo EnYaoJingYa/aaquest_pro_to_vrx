@@ -14,8 +14,8 @@
 | 镜像成员 | 来源 | SHA-256 |
 | --- | --- | --- |
 | `/bin/hw/vrx-clocks-hal` | `src/odm/clocks` | `49094ba2…7f710` |
-| `/bin/vrx-qvr-pose-probe` | `src/odm/qvr-pose-probe` + 工厂 `persist` | `0d8099f3…18c70` |
-| `/bin/vrx-ssc-imu-temperature` | `src/odm/ssc-imu-temperature` | `0c8fc80d…14592` |
+| `/bin/vrx-qvr-pose-probe` | `src/odm/qvr_pose_probe` + 工厂 `persist` | `0d8099f3…18c70` |
+| `/bin/vrx-ssc-imu-temperature` | `src/odm/ssc_imu_temperature` | `0c8fc80d…14592` |
 | `/bin/vrx-controller-session` | `src/odm/controller-session` | `426104b6…14cab` |
 | `/bin/vrx-controller-head-helper` | `src/odm/build_controller_head_helper.py` | `576efbfc…a745` |
 | `/apex/com.meta.xr.apex` | `recipes/images/odm_apex` + `src/odm/xr_apex` | `afb5d246…53fb9` |

@@ -33,7 +33,7 @@ class StagingAuditTests(unittest.TestCase):
         self.assertEqual(errors, ("private_locator_not_allowed_in_manifest",))
 
     def test_controller_rejects_unreviewed_source_paths(self):
-        row = {"source_runner":"src/system-ext/build_controller_scaffold.py",
+        row = {"source_runner":"src/system_ext/build_controller_scaffold.py",
                "source_product":"out/manual-readback/controller-local-exact/vrx-controller-scaffold",
                "source_receipt":"out/manual-readback/controller-local-exact/verification-receipt.json"}
         good, errors = v._ordinary_source(ROOT,row,"bin/vrx-controller-scaffold")
@@ -50,7 +50,7 @@ class StagingAuditTests(unittest.TestCase):
         self.assertFalse(v._private_receipt_ok("service",r|{"linked_fresh_verified_B_backend":False},n,h))
 
     def test_imu_service_requires_independent_b_pin(self):
-        run="out/system_recovery/imu_v336/service-verify-20261219-a6c1/"
+        run="out/system_recovery/imu/service_check/"
         row={"source_product":run+"vrx-meta-imu-service","source_receipt":run+"service-result.json",
              "source_receipt_sha256":"0"*64,"manual_B_receipt":run+"verification-receipt.json"}
         ok,errs=v._ordinary_source(ROOT,row,"bin/vrx-meta-imu-service")

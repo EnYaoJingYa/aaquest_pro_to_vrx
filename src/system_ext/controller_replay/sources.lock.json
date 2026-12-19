@@ -1,0 +1,73 @@
+{
+  "receipt_sha256": "51721922d41653e91af65ef48e9bd762b46edda1a71141b0929c29e8b3303d7b",
+  "sources": {
+    "vrx_controller_buttons.h": {
+      "path": "controller_input_functional/vrx_controller_buttons.h",
+      "sha256": "31d968bb2bf3c6de4a3238a3f8b8205f411ca9e0a8e9ea33430a6b5c6ae52049"
+    },
+    "vrx_controller_imu.h": {
+      "path": "controller_input_functional/vrx_controller_imu.h",
+      "sha256": "7f44fb58f80e60d372bd194f80e6b7f45c36f1151ead92340364145b46b48fbd"
+    },
+    "vrx_controller_nordic.h": {
+      "path": "system_ext/controller/gateway_native/sources/vrx_controller_nordic.h",
+      "sha256": "895aa891649d6dce8b5ff5113377fc4955ae28355ebf98956848d3cdf538cf35"
+    },
+    "vrx_controller_nordic_query.cpp": {
+      "path": "system_ext/controller_replay/vrx_controller_nordic_query.cpp",
+      "sha256": "48f982cee1bc24c8ec35f7cdcea24ce48b653afb7951438e09c84c5d88e40258"
+    },
+    "vrx_controller_nordic_query.h": {
+      "path": "system_ext/controller/gateway_native/sources/vrx_controller_nordic_query.h",
+      "sha256": "b687446bb3f6bab4bcc005b3114ea7b263dedd9b11bfd438a0640b27dafc0a8e"
+    },
+    "vrx_controller_paired.cpp": {
+      "path": "system_ext/controller_replay/vrx_controller_paired.cpp",
+      "sha256": "9583abb37537bdaf92f4c580f0bc68678ecb9be97e5b021efdf88ef95fca7d16"
+    },
+    "vrx_controller_paired.h": {
+      "path": "system_ext/controller_replay/vrx_controller_paired.h",
+      "sha256": "f7b8fb5d2a13187b86f36e40a0f147ebe7d09f437908a7fd7f66996451570d24"
+    },
+    "vrx_controller_ring.h": {
+      "path": "controller_input_functional/vrx_controller_ring.h",
+      "sha256": "4c3c8380d1839fabc6fd8594f11649875bce8d37a9bb95d9dd255ce822b07536"
+    },
+    "vrx_controller_selection.h": {
+      "path": "system_ext/controller_replay/vrx_controller_selection.h",
+      "sha256": "8e289ea07a9d6881cf5d1f8b26e7645d803c8715b55b1a8fdcd828bc1e4fe5e7"
+    },
+    "vrx_controller_state_changes.h": {
+      "path": "system_ext/controller_replay/vrx_controller_state_changes.h",
+      "sha256": "b368d48bb462cf56f88f031fe8f43313b13c4112188233d334761f8fb8393b84"
+    },
+    "vrx_controller_state_stream.cpp": {
+      "path": "system_ext/controller_replay/vrx_controller_state_stream.cpp",
+      "sha256": "f149013b87197a219da9c935e39890b26bccfa8dad5f47847be7ea0f622930b7"
+    },
+    "vrx_controller_state_stream.h": {
+      "path": "system_ext/controller_replay/vrx_controller_state_stream.h",
+      "sha256": "9b522895cbf242622f1c13453746ed9b802372aac250cc66b30ae73799e1f267"
+    },
+    "vrx_controller_unavailable.cpp": {
+      "path": "system_ext/controller_replay/vrx_controller_unavailable.cpp",
+      "sha256": "145cd7507f1718ca4f9ee3564eb32d511cd16b4b7f15dcf41f46c9f699feebec"
+    },
+    "vrx_meta_fmq_signal.cpp": {
+      "path": "system_recovery/imu_library/source/vrx_meta_fmq_signal.cpp",
+      "sha256": "bbd1374cc3a9e0206e257d3b7194c502bd2e5a4781ca80da2338f7bfab934d06"
+    },
+    "vrx_meta_fmq_signal.h": {
+      "path": "system_recovery/imu_library/source/vrx_meta_fmq_signal.h",
+      "sha256": "468ca925243780a9be822e224b93873201d9d59ecee14436831c04fb3764dbc2"
+    },
+    "vrx_meta_imu.h": {
+      "path": "system_ext/controller/gateway_native/sources/vrx_meta_imu.h",
+      "sha256": "4f8353ff83ae294c7f3d0b379fcbd731ec8774a0b82591752cd8cd49f0be2ca9"
+    },
+    "vrx_controller_factory.h": {
+      "path": "system_ext/controller/gateway_native/sources/vrx_controller_factory.h",
+      "sha256": "b93d11f946122a4d0fc7a7e0a6a3821fbfc707ddca917463c5a8e6c0fc177293"
+    }
+  }
+}

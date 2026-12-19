@@ -14,7 +14,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[3]
-SRC = ROOT / "src/system-ext"
+SRC = ROOT / "src/system_ext"
 sys.path[:0] = [str(SRC / "config"), str(SRC / "mrengine")]
 import build_system_ext_config as config
 import build_system_ext_native as native

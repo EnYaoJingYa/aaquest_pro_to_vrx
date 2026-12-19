@@ -56,6 +56,15 @@ class SourceBuildTests(unittest.TestCase):
             self.assertNotIn("尚未登记", usage, key)
             self.assertIn(key.split("/")[0], ("vrx.ps1", "tools", "src", "recipes", "tests"))
 
+    def test_development_directories_are_named_by_function(self) -> None:
+        for parent in ("src", "recipes", "tests", "tools", "docs", "manifests"):
+            for folder in (ROOT / parent).rglob("*"):
+                if not folder.is_dir() or folder.name in {"__pycache__", ".pytest_cache"}:
+                    continue
+                with self.subTest(folder=folder.relative_to(ROOT).as_posix()):
+                    self.assertRegex(folder.name, r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
+                    self.assertNotRegex(folder.name, r"(?:^|_)(?:v\d+|build\d+|20\d{6})(?:_|$)")
+
     def test_script_names_are_distinct_and_descriptive(self) -> None:
         catalog = build_sources.script_catalog(build_sources.lanes())
         seen = {}

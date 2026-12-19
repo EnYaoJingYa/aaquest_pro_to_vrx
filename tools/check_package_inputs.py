@@ -10,7 +10,7 @@ from typing import Any
 sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tests" / "v365"))
+sys.path.insert(0, str(ROOT / "tests" / "package_validation"))
 
 from active_slot_coverage import REQUIRED_SYSTEM_FLOOR, validate_inventory
 from preflight_readback_evidence import summarize as summarize_offline_readback
@@ -29,8 +29,8 @@ BOUNDED = (
      "out/product/no_reference_harness/project/out/product/build001/product.candidate.img",
      "out/product/no_reference_harness/project/out/product/build001/result.json"),
     ("system_ext", "controller_component_elf",
-     "out/system-ext/controller-local-exact/vrx-controller-scaffold", None),
-    ("system_ext", "camera_object_only", "out/system-ext/vrx_gpu_yuv_copy.o", None),
+     "out/system_ext/controller-local-exact/vrx-controller-scaffold", None),
+    ("system_ext", "camera_object_only", "out/system_ext/vrx_gpu_yuv_copy.o", None),
     ("odm", "head_helper_component_elf", "out/odm/ndk-r27d-01/vrx-controller-head-helper",
      "out/odm/ndk-r27d-01/verification.json"),
     ("odm", "clock_provider_component_elf", "out/odm/clocks/vrx-clocks-hal",
@@ -122,7 +122,7 @@ def _read_recipes(
             relative = _relative(row["path"])
             if (not relative.startswith(f"recipes/images/{name}/")
                     or Path(relative).suffix.lower() not in {".py", ".ps1", ".sh"}
-                    or relative == "recipes/images/product/build_product_b.py"):
+                    or relative == "recipes/images/product_b/build_product_b.py"):
                 raise ValueError("Not a reviewed full-partition recipe path; bounded prototype excluded")
             identity = _identity(row)
             digest, length, stable = _hash_file(_regular_path(root, relative))

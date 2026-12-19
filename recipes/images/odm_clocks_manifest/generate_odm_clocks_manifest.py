@@ -112,7 +112,7 @@ def verify(run: Path) -> dict[str, Any]:
     require(helper_spec is not None and helper_spec.loader is not None, "Missing bounded readback helper")
     helper = importlib.util.module_from_spec(helper_spec)
     helper_spec.loader.exec_module(helper)
-    sys.path.insert(0, str(PROJECT / "tests/v365"))
+    sys.path.insert(0, str(PROJECT / "tests/package_validation"))
     from measure_readback_b_base import (
         DEFAULT_RECEIPT, EXPECTED_FILE_BYTES, LIVE_TYPE, READBACK,
         _choose, _read_json, _regular_path, _slots, inspect_stock_metadata,

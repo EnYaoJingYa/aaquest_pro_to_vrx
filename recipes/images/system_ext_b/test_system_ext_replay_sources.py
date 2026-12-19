@@ -17,7 +17,7 @@ from unittest.mock import Mock, patch
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 # Support direct execution with -I. The imported recipes also prepend their own paths.
-with patch.object(sys, "path", [str(HERE), str(ROOT / "src/system-ext/camera_v286"), *sys.path]):
+with patch.object(sys, "path", [str(HERE), str(ROOT / "src/system_ext/camera_replay"), *sys.path]):
     import build_system_ext_replay_members as members
     import build_system_ext_replay_motion as motion
     import replay_system_ext_base as base
@@ -136,8 +136,8 @@ class HistoricalMembers(OfflineCase):
 class SourceLocks(OfflineCase):
     def test_motion_inventory_and_transitive_headers(self):
         self.assertEqual(motion.LOCKS, {
-            "V283": ("controller_v283", "ec59e7d0c21b2feb01e20a4038f19dd4c58bfdc7dc18413146e42fb8898344b2"),
-            "V288": ("imu_v288", "6f664634481775f76b67b6517949b97bf0b107e75725301b5b074b0b3ff71b3e"),
+            "V283": ("controller_replay", "cd3c7e6fb866352e16d96913bd5b3f2a0e3798db98b89315c4e609e6c0ae4358"),
+            "V288": ("imu_replay", "bfe2a63046f6eeaaac2f41833db2358d2576daf2a110a4e49f9ceec7ed082b84"),
         })
         controller, no_aidl = motion.sources("V283")
         sensor, aidl = motion.sources("V288")
@@ -145,7 +145,7 @@ class SourceLocks(OfflineCase):
             ("V283", controller, 8, 9, INDIRECT), ("V288", sensor, 5, 10, {QVR})
         ):
             folder, pin = motion.LOCKS[version]
-            here = ROOT / "src/system-ext" / folder
+            here = ROOT / "src/system_ext" / folder
             raw = (here / "sources.lock.json").read_bytes()
             self.assertEqual(digest(raw), pin)
             records = json.loads(raw)["sources"]
@@ -169,7 +169,7 @@ class SourceLocks(OfflineCase):
         self.assertEqual(sensor[QVR], camera.sources()[QVR].read_bytes())
 
     def test_camera_ordinary_sources_and_reuse(self):
-        self.assertEqual(camera.LOCK, "e1455541828d8e65447b9cc02ad5b05905dbdbbac11654c36c24747d01acbcc6")
+        self.assertEqual(camera.LOCK, "5c45b610564e71a065391dc672cfa5a6d3486764543ca794d3c6a8846ddf9fb8")
         raw = (camera.HERE / "sources.lock.json").read_bytes()
         self.assertEqual(digest(raw), camera.LOCK)
         files = camera.sources()
@@ -185,7 +185,7 @@ class SourceLocks(OfflineCase):
     def test_motion_rejects_bad_lock_path_and_content(self):
         src = self.work / "src"
         folder, _ = motion.LOCKS["V283"]
-        here = src / "system-ext" / folder
+        here = src / "system_ext" / folder
         here.mkdir(parents=True)
         self.stub(motion, "SRC", src)
         lock = here / "sources.lock.json"
@@ -202,7 +202,7 @@ class SourceLocks(OfflineCase):
                     motion.sources("V283")
 
     def test_camera_rejects_private_or_invalid_inputs(self):
-        here = self.work / "camera_v286"
+        here = self.work / "camera_replay"
         here.mkdir()
         self.stub(camera, "HERE", here)
         lock = here / "sources.lock.json"
@@ -212,7 +212,7 @@ class SourceLocks(OfflineCase):
         for name, reason in ((camera.backend.CAL_HEADER, "Unexpected"), (camera.pair.pose.NAME, "Unexpected"),
                              ("bad.o", "Unexpected"), ("drift.h", "mismatch"), ("single.cpp", "count")):
             (here / name).write_bytes(b"sample")
-            row = {"source": f"camera_v286/{name}", "sha256": digest(b"" if name == "drift.h" else b"sample")}
+            row = {"source": f"camera_replay/{name}", "sha256": digest(b"" if name == "drift.h" else b"sample")}
             lock.write_bytes(json.dumps({"sources": {name: row}}).encode())
             with self.subTest(name=name), patch.object(camera, "LOCK", digest(lock.read_bytes())):
                 with self.assertRaisesRegex(ValueError, reason):

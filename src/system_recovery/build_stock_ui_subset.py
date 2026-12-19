@@ -224,7 +224,7 @@ def verify(run: Path) -> bool:
     """Compare actual built files with the approved B-base readback only."""
     archived = inspect_tar(run / CANDIDATE_NAME)
     ext4 = load_ext4()
-    sys.path.insert(0, str(PROJECT / "tests/v365"))
+    sys.path.insert(0, str(PROJECT / "tests/package_validation"))
     from measure_readback_b_base import (
         EXPECTED_FILE_BYTES, READBACK, _choose, _fingerprint, _read_json, _regular_path, _slots,
         DEFAULT_RECEIPT, LIVE_TYPE, inspect_stock_metadata,

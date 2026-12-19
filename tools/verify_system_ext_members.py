@@ -10,11 +10,11 @@ from pathlib import Path
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "src/system-ext"
+SRC = ROOT / "src/system_ext"
 OUT = ROOT / "out"
 sys.path[:0] = [str(ROOT / "tools")] + [
-    str(SRC / p) for p in ("config", "native_services", "tracking", "xrcb_overlay", "camera_backend_build2",
-                          "pose_gateway_v32")
+    str(SRC / p) for p in ("config", "native_services", "tracking", "xrcb_overlay", "camera_backend",
+                          "pose_gateway")
 ]
 import build_system_ext_config
 import build_system_ext_native
@@ -56,16 +56,16 @@ def earlier(tag: str) -> dict[str, Path]:
     """Locate the eight existing non-private independent source outputs for comparison."""
     validate_tag(tag)
     run = OUT / "source_build" / tag
-    imu = OUT / "system_recovery/imu_v336"
+    imu = OUT / "system_recovery/imu"
     return {
         "etc/init/vrx-meta-camera-service.rc": run / "camera-init-rc/vrx-meta-camera-service.rc",
         "etc/vrx-meta-camera.profile": run / "camera-profile/vrx-meta-camera.profile",
         "lib64/libmrengine.so": run / "mrengine/libmrengine.so",
         "etc/vintf/manifest.xml": run / "system-ext-vintf/manifest.xml",
-        "bin/vrx-controller-scaffold": OUT / f"system-ext/controller-{tag}/vrx-controller-scaffold",
+        "bin/vrx-controller-scaffold": OUT / f"system_ext/controller-{tag}/vrx-controller-scaffold",
         "lib64/libvrx_meta_imu.so": imu / f"lib-{tag}/libvrx_meta_imu.so",
         "bin/vrx-meta-imu-service": imu / f"service-{tag}/vrx-meta-imu-service",
-        "etc/init/vrx-meta-imu-service.rc": OUT / f"system_recovery/imu_service_rc_v238/rc-{tag}/vrx-meta-imu-service.rc",
+        "etc/init/vrx-meta-imu-service.rc": OUT / f"system_recovery/imu_service_rc/rc-{tag}/vrx-meta-imu-service.rc",
     }
 
 

@@ -17,7 +17,7 @@ import build_system_ext_b as writer
 class LayoutTests(unittest.TestCase):
     def test_complete_tree_delta(self):
         info = writer.plan()
-        data = json.loads((writer.ROOT / "tests/v365/system_tree_delta.lock.json").read_text("utf-8"))
+        data = json.loads((writer.ROOT / "tests/package_validation/system_tree_delta.lock.json").read_text("utf-8"))
         ext = data["partitions"]["system_ext_b"]
         delta = ext["diff"]
         names = set(delta["added"]) | set(delta["changed"])

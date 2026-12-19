@@ -15,7 +15,7 @@ from typing import Any, BinaryIO, Iterator
 
 sys.dont_write_bytecode = True
 PROJECT = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(PROJECT / "tests/vendor"), str(PROJECT / "recipes/images/product")]
+sys.path[:0] = [str(PROJECT / "tests/vendor"), str(PROJECT / "recipes/images/product_b")]
 from check_vendor_baseline import _read_ext4_files, _validate_fixture
 from build_product_b import CRC_EXTENSION_SHA, EXT4_PY_SHA, TOOLS, ext4_fingerprint, sha256
 

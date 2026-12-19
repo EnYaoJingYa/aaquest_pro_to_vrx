@@ -1,8 +1,14 @@
 * -text
-# V286 source receipt covers the original CRLF line endings.
-src/system-ext/camera_v286/vrx_meta_camera_fmq_source.cpp whitespace=cr-at-eol
-src/system-ext/camera_v286/vrx_meta_camera_platform.cpp whitespace=cr-at-eol
-src/odm/qvr-pose-probe/include/openxr/* -whitespace
-src/odm/ssc-imu-temperature/vrx_ssc_imu_temperature.cpp -whitespace
-# Preserve the final blank line of the original V273 assembler source.
-src/system-ext/tracking/vrx_cms_discovery_v273.S whitespace=-blank-at-eof
+# Locked source files and reference records require their original line endings.
+src/system_ext/camera_backend/sources/vrx_meta_camera_fmq_source.cpp whitespace=cr-at-eol
+src/system_ext/camera_backend/sources/vrx_meta_camera_platform.cpp whitespace=cr-at-eol
+src/system_ext/camera_core_recovery/vrx_meta_camera_fmq_source.cpp whitespace=cr-at-eol
+src/odm/controller_session/ndk-overlay.lock.json whitespace=cr-at-eol
+tests/package_validation/readback_b_base_receipt.json whitespace=cr-at-eol
+tests/package_validation/system_ext_b_pose_gateway_prebuilt_identity_receipt.json whitespace=cr-at-eol
+src/system_ext/camera_replay/vrx_meta_camera_fmq_source.cpp whitespace=cr-at-eol
+src/system_ext/camera_replay/vrx_meta_camera_platform.cpp whitespace=cr-at-eol
+src/odm/qvr_pose_probe/include/openxr/* -whitespace
+src/odm/ssc_imu_temperature/vrx_ssc_imu_temperature.cpp -whitespace
+# Preserve the final blank line of the tracking assembly source.
+src/system_ext/tracking/vrx_cms_discovery_v273.S whitespace=-blank-at-eof

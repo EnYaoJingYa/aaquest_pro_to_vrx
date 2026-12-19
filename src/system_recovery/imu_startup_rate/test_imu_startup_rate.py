@@ -17,7 +17,7 @@ def main() -> None:
     h=recipe/"vrx_imu_startup_rate.h"
     pin="8a2171d6736d8c4480edc3f3e690566c17498e60bfc05c2a079290d1d184e91e"
     helper=repo/"src/system_recovery/imu_packet/build_imu_packet.py"
-    assert helper.is_file() and sha256(helper.read_bytes().replace(b"\r\n",b"\n")).hexdigest()=="ec68a9e72c71eb96cbf23888737550c80953f385f95f70104e4b6f79022625d4"
+    assert helper.is_file() and sha256(helper.read_bytes().replace(b"\r\n",b"\n")).hexdigest()=="8f45dea3ec340e5477bc4c0208b1206513b7b493486cabf962b54cf99fe448ce"
     spec=importlib.util.spec_from_file_location("checked_imu_compile_support",helper)
     module=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

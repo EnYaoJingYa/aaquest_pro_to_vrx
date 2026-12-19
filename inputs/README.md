@@ -27,7 +27,7 @@ PowerShell 7 下 `./tools/archive_device_keystores.ps1` 仅核验本地四份副
 .\toolchain\local\python310\python.exe -I -B tools/materialize_quest_ota.py
 ```
 
-第一条只读。第二条只补齐缺失的 Quest Pro 和 VRX 动态分区及链接库。第三条从两套 OTA 补齐 Quest 3 分区、两套 OTA 成员和其余固件。已有文件校验失败时会停止，不覆盖。完整性依据见[原件锁](../manifests/factory-systems.lock.json)、[分区锁](../manifests/local-inputs.lock.json)、[直用分区](../tests/v365_ab_reference/)。
+第一条只读。第二条只补齐缺失的 Quest Pro 和 VRX 动态分区及链接库。第三条从两套 OTA 补齐 Quest 3 分区、两套 OTA 成员和其余固件。已有文件校验失败时会停止，不覆盖。完整性依据见[原件锁](../manifests/factory-systems.lock.json)、[分区锁](../manifests/local-inputs.lock.json)、[直用分区](../tests/stock_partitions/)。
 
 开发签名、Android SDK / NDK、编译头文件、Python 模块和 ext4 工具已存放于项目忽略目录，迁移时须一并保留。固件归档不会生成这些开发依赖。新构建从 [PoseGateway 源码](../docs/POSE_GATEWAY.md)编译 APK。旧成品、历史资料和 12 月 18 日 B 槽回读均不参与新装配。
 
@@ -37,7 +37,7 @@ PowerShell 7 下 `./tools/archive_device_keystores.ps1` 仅核验本地四份副
 
 ```powershell
 .\toolchain\local\python310\python.exe -I -B tools/stage_vrx_stock_partitions.py --run-name stock-fresh-example
-.\toolchain\local\python310\python.exe -I -B -m unittest discover -s tests/v365_ab_reference -v
+.\toolchain\local\python310\python.exe -I -B -m unittest discover -s tests/stock_partitions -v
 ```
 
 从 `inputs/blobs/vrx_1154/factory/` 读取 boot、recovery、dtbo、dsp、bluetooth、aop、qupfw、modem、vm-linux、vm-system 各自的 A/B 原件。仅写新目录 `out/<run-name>/`，复制前后逐份核对大小和 SHA-256。以 `result.json` 的 `stock_partitions_staged` 为本项完成标志。输出不包含 super、用户数据或刷机脚本。

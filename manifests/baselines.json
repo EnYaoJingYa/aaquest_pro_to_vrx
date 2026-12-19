@@ -24,8 +24,8 @@
     "manual_readback": "GeekFlashTool_Readback_20261218033102366",
     "role": "verification_only",
     "scope": "linear_B_base_without_COW",
-    "partition_pins": "tests/v365/readback_b_base_receipt.json",
-    "baseline_tree_delta": "tests/v365/system_tree_delta.lock.json"
+    "partition_pins": "tests/package_validation/readback_b_base_receipt.json",
+    "baseline_tree_delta": "tests/package_validation/system_tree_delta.lock.json"
   },
   "build_evidence": "docs/B_SLOT_VERIFICATION_STATUS.md"
 }

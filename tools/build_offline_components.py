@@ -19,8 +19,8 @@ import uuid
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG_PATH = "tests/v365_driver/reviewed-inputs.json"
-CATALOG_SHA256 = "12af5e4e202a47582bc6b22c63e90235c99180b0255b13e84ec868c31442289a"
+CATALOG_PATH = "tests/offline_components/reviewed-inputs.json"
+CATALOG_SHA256 = "873eb7294f5599039a6c20c4044c5ae44c37c3d537fd81ea936b7e38f3ede44d"
 TARGETS = ("product", "clocks", "controller-session")
 REPARSE_POINT = 0x400
 ORIGINAL_IMAGES = {
@@ -31,7 +31,7 @@ ORIGINAL_IMAGES = {
 }
 BUILDS = {
     "product": {
-        "script": "recipes/images/product/build_product_b.py",
+        "script": "recipes/images/product_b/build_product_b.py",
         "script_sha256": "8c050752cae5ca46b09e940738afbcc9280465487ddaa96c390b85ad90d69e43",
         "args": ["--source", "inputs/blobs/quest_pro_v74/quest_product.img", "--toolchain", "toolchain/local/ext4",
                  "--ext4-module", "toolchain/local/python-ext4", "--output", "out/product/driver"],
@@ -46,7 +46,7 @@ BUILDS = {
         "sha256": "49094ba24d4591cbb15a510437d00afa37baca4c7766b5bdcd19b6506857f710", "bytes": 73088,
     },
     "controller-session": {
-        "script": "src/odm/controller-session/build_controller_session.py",
+        "script": "src/odm/controller_session/build_controller_session.py",
         "script_sha256": "25d0df2202cfad76cb9490c32a3ec1404b6329f55a0750026988d7314bb06a83",
         "args": ["--run-name", "controller-session-local-driver"],
         "receipt": "out/odm/controller-session-local-driver/verification.json",
@@ -130,7 +130,7 @@ def normalize_lines(data: bytes) -> bytes:
 def reviewed_text(relative: str) -> bool:
     """Allow newline pin recovery only for known, repo-managed recipe/source text."""
     parent, _, name = relative.rpartition("/")
-    return parent in ("recipes/images/product", "src/odm/clocks", "src/odm/controller-session") and Path(name).suffix in (".py", ".cpp", ".h", ".json")
+    return parent in ("recipes/images/product_b", "src/odm/clocks", "src/odm/controller_session") and Path(name).suffix in (".py", ".cpp", ".h", ".json")
 
 
 def stage_bytes(path: Path, row: dict[str, Any]) -> bytes | None:

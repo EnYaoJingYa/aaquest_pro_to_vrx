@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | SYSTEM | [离线装配](../../docs/SYSTEM_B_USAGE.md) | [底板](../../docs/SYSTEM_B_USAGE.md#base)、[ART](../../docs/SYSTEM_B_USAGE.md#art)、下方的两文件核对 |
 | SYSTEM_EXT | [离线装配与验收](../../docs/SYSTEM_EXT_B_USAGE.md) | [60 个成员](../../docs/SYSTEM_EXT_B_USAGE.md#members)、[相机和 IMU](../../docs/SYSTEM_EXT_B_CAMERA_USAGE.md) |
-| PRODUCT | [构建与核验](../../docs/PRODUCT_B_USAGE.md) | [写入规则](product/build_product_b.py)，包括坐标宽度 4560 及移除眼动和面捕两项声明 |
+| PRODUCT | [构建与核验](../../docs/PRODUCT_B_USAGE.md) | [写入规则](product_b/build_product_b.py)，包括坐标宽度 4560 及移除眼动和面捕两项声明 |
 | VENDOR | [构建与核验](../../docs/VENDOR_B_USAGE.md) | [分阶段规则](vendor_b/build_vendor_b.py)、[59 个硬件文件与差分](../../tests/vendor/README.md) |
 | ODM | [整图及 XR APEX](../../docs/ODM_B_USAGE.md) | [时钟接口](odm_clocks_manifest/generate_odm_clocks_manifest.py)、[传感器和控制器](../../src/README.md) |
 

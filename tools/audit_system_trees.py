@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / p) for p in ("tools", "tests/v365", "toolchain/local/python-ext4")]
+sys.path[:0] = [str(ROOT / p) for p in ("tools", "tests/package_validation", "toolchain/local/python-ext4")]
 from ext4 import Volume
 from measure_readback_b_base import _choose, _digest_extents, _slots
 from check_vendor_partition_scope import inspect_stock_metadata
@@ -91,7 +91,7 @@ def reference(stream: BinaryIO, partition: str) -> tuple[Volume, dict]:
     spans = selected[partition]
     require(len(spans) == 1 and spans[0]["type"] == "linear", "Expected single linear range")
     sha, length, physical = _digest_extents(stream, spans)
-    pin = _read_json(ROOT / "tests/v365/readback_b_base_receipt.json")["partitions"][partition]
+    pin = _read_json(ROOT / "tests/package_validation/readback_b_base_receipt.json")["partitions"][partition]
     require(sha == pin["base_sha256"] and length == physical == pin["logical_bytes"], "B range identity")
     offset = spans[0]["physical_offset_bytes"]
     volume = Volume(io.BufferedReader(Window(stream, offset, length)))
@@ -250,7 +250,7 @@ def main() -> int:
         if args.candidate:
             report.update(compare_bytes(source, backup, anchor))
     if args.check_baseline:
-        lock = _read_json(ROOT / "tests/v365/system_tree_delta.lock.json")["partitions"][args.partition]
+        lock = _read_json(ROOT / "tests/package_validation/system_tree_delta.lock.json")["partitions"][args.partition]
         require(all(report[key] == lock[key] for key in ("input_sha256", "reference", "input_tree",
                                                         "reference_tree", "diff")), "Baseline delta changed")
         report["baseline_verified"] = True

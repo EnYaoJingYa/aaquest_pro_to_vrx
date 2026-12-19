@@ -18,7 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUT = ROOT / "out/system_ext_b"
-sys.path[:0] = [str(HERE), str(ROOT / "tools"), str(ROOT / "src/system-ext/camera_v286")]
+sys.path[:0] = [str(HERE), str(ROOT / "tools"), str(ROOT / "src/system_ext/camera_replay")]
 import replay_system_ext_base
 import build_system_ext_replay_members
 import build_system_ext_replay_motion

@@ -181,7 +181,7 @@ def link_inputs(restore=False):
     sys.path.insert(0, str(ROOT / "toolchain/local/python-ext4"))
     from ext4 import Volume
 
-    source = ROOT / "src/system-ext/controller-local-toolchain-lock.json"
+    source = ROOT / "src/system_ext/controller-local-toolchain-lock.json"
     links = json.loads(source.read_text("utf-8"))["vndk"]
     require(links["root"] == "toolchain/local/controller-vndk30-link"
             and set(links["files"]) == {"libbase.so", "libc++.so", "libhidlbase.so", "libutils.so", "libcutils.so"},

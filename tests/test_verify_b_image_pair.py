@@ -32,7 +32,7 @@ class PairTests(unittest.TestCase):
         payload = b"tree+footer"
         self.digest = sha256(payload).hexdigest()
         pin = {"logical_bytes": len(payload), "base_sha256": self.digest}
-        pins = root / "tests/v365/readback_b_base_receipt.json"
+        pins = root / "tests/package_validation/readback_b_base_receipt.json"
         pins.parent.mkdir(parents=True)
         pins.write_text(json.dumps({"partitions": {"product_b": pin}}), encoding="utf-8")
         self.row = {
@@ -239,7 +239,7 @@ class ReceiptTests(unittest.TestCase):
     def check(self, partition: str, fields: dict) -> None:
         group, name = verifier.IMAGES[partition]
         image = ROOT / "out" / group / "example" / name
-        pin = json.loads((ROOT / "tests/v365/readback_b_base_receipt.json").read_text("utf-8"))["partitions"][partition]
+        pin = json.loads((ROOT / "tests/package_validation/readback_b_base_receipt.json").read_text("utf-8"))["partitions"][partition]
         size, digest = pin["logical_bytes"], pin["base_sha256"]
         common = {"partition": partition, "deployable": False, "e2fsck_exit": 0, "readback_used_as_build_input": False}
         if partition == "odm_b":

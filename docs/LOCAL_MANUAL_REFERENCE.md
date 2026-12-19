@@ -9,7 +9,7 @@
 | 整文件 SHA-256 | `abf4eed4d274c9e9536098d4c24b200927c476b6e0d5625817f4f826ad09eccb` |
 | 原始修改时间（纳秒） | `1797536049455930700` |
 
-整文件摘要在归档时从指定原件独立计算。原始来源、采集时间和五分区证据仍以 [基线](../manifests/baselines.json)、[B 基础层回执](../tests/v365/readback_b_base_receipt.json) 和 [槽位大小回执](../tests/v365/scoped_size_receipt_b.json) 为准。
+整文件摘要在归档时从指定原件独立计算。原始来源、采集时间和五分区证据仍以 [基线](../manifests/baselines.json)、[B 基础层回执](../tests/package_validation/readback_b_base_receipt.json) 和 [槽位大小回执](../tests/package_validation/scoped_size_receipt_b.json) 为准。
 
 ## 项目内复核
 
@@ -25,7 +25,7 @@
 需要分区明细或单独复核一份 ODM 输出时使用下列入口。
 
 ```powershell
-.\toolchain\local\python310\python.exe -I -B tests/v365/measure_readback_b_base.py --reviewed-b-table-sha256 b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb
+.\toolchain\local\python310\python.exe -I -B tests/package_validation/measure_readback_b_base.py --reviewed-b-table-sha256 b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb
 .\toolchain\local\python310\python.exe -I -B tools/verify_odm_b_readback.py --candidate out/odm_b/source-odm-first/odm.img
 ```
 

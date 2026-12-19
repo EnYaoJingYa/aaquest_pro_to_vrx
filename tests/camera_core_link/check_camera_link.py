@@ -13,7 +13,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-CORE = REPO / "src/system-ext/camera_core_recovery"
+CORE = REPO / "src/system_ext/camera_core_recovery"
 LEAF = ("vrx_meta_camera_backend.o", "vrx_meta_camera_frame.o")
 API_LIBRARIES = ("libc.so", "libdl.so", "libm.so")
 DONOR = {
@@ -110,7 +110,7 @@ def main() -> int:
         run([sys.executable,"-B",str(CORE/"build_camera_core.py"),"--run-id",stage],"new_objects")
         build_base = f"out/camera_core_recovery/{stage}"
         objects_report = json_at(build_base+"/result.json")
-        units = json_at("src/system-ext/camera_core_recovery/source-lock.json")["files"]
+        units = json_at("src/system_ext/camera_core_recovery/source-lock.json")["files"]
         expected = {PurePosixPath(x["path"]).with_suffix(".o").name for x in units
                     if PurePosixPath(x["path"]).suffix in (".cpp",".S")}
         object_map = {x["file"]:x for x in objects_report["objects"]}
@@ -121,7 +121,7 @@ def main() -> int:
                 for name,row in object_map.items()}
         receipt["objects"] = object_map
 
-        lock = json_at("src/system-ext/controller-local-toolchain-lock.json")
+        lock = json_at("src/system_ext/controller-local-toolchain-lock.json")
         ndk = lock["ndk"]["root"]
         ndk_rows = {x["path"]:x for x in lock["ndk"]["files"]}
         def ndk_file(name: str) -> Path:

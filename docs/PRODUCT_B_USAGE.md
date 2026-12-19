@@ -7,7 +7,7 @@
 .\vrx.ps1 verify -Target product-b -RunName product-first -SecondRunName product-second
 ```
 
-[构建脚本](../recipes/images/product/build_product_b.py)从 `inputs/blobs/quest_pro_v74/quest_product.img` 读取原厂 PRODUCT。每次输出 `out/product/source-<运行名>/product.candidate.img`。
+[构建脚本](../recipes/images/product_b/build_product_b.py)从 `inputs/blobs/quest_pro_v74/quest_product.img` 读取原厂 PRODUCT。每次输出 `out/product/source-<运行名>/product.candidate.img`。
 
 ## 改动范围
 
@@ -21,8 +21,8 @@
 
 ```powershell
 $py = '.\toolchain\local\python310\python.exe'
-& $py -I -B -m unittest discover -s recipes/images/product
-& $py -I -B tests/product_contract_20261218/check_product_contract.py --candidate out/product/source-product-first/product.candidate.img
+& $py -I -B -m unittest discover -s recipes/images/product_b
+& $py -I -B tests/product_contract/check_product_contract.py --candidate out/product/source-product-first/product.candidate.img
 ```
 
 [专项测试](../tests/README.md)另有布局差分、资源合同和容量检查。`verify_product_receipt.py` 只核对指定范围的组件记录。

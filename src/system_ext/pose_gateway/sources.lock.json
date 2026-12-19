@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "recipe": "offline_vrx_controller_pose_gateway_v32_20261217/build.py",
+  "recipe_sha256": "f058e554038a5f93068312c662baab4227c2a7c64bddfb79eaf9f19d97bdb5fa",
+  "receipt_sha256": "195ca1cc64bb4c67226ea7e60c0a9ff38e10c7ad6c637757065c0a8d7ee036e9",
+  "origins": {
+    "ControllerChannels1154.java": "ControllerChannels1154.java",
+    "LenovoControllerHost.java": "LenovoControllerHost.java",
+    "LenovoControllerPrediction.java": "LenovoControllerPrediction.java",
+    "LenovoControllerPoseBridge.java": "offline_vrx_controller_pose_gateway_v32_20261217/LenovoControllerPoseBridge.java",
+    "LenovoControllerInput.java": "LenovoControllerInput.java",
+    "ControllerPoseTally.java": "ControllerPoseTally.java",
+    "ControllerPoseGateway.java": "offline_vrx_controller_pose_gateway_v30_20261217/ControllerPoseGateway.java",
+    "ControllerPoseBootReceiver.java": "offline_vrx_controller_pose_gateway_v30_20261217/ControllerPoseBootReceiver.java",
+    "vrx_controller_pose_bridge.cpp": "offline_vrx_controller_pose_gateway_v32_20261217/vrx_controller_pose_bridge.cpp",
+    "vrx_controller_pose_bridge.h": "vrx_controller_pose_bridge.h",
+    "vrx_space_bridge.cpp": "vrx_space_bridge.cpp",
+    "vrx_qvr_head.cpp": "vrx_qvr_head.cpp",
+    "vrx_controller_prediction.cpp": "vrx_controller_prediction.cpp"
+  },
+  "java": [
+    "ControllerChannels1154.java",
+    "LenovoControllerHost.java",
+    "LenovoControllerPrediction.java",
+    "LenovoControllerPoseBridge.java",
+    "LenovoControllerInput.java",
+    "ControllerPoseTally.java",
+    "ControllerPoseGateway.java",
+    "ControllerPoseBootReceiver.java"
+  ],
+  "sources": {
+    "src/controller_channel_core/ControllerChannels1154.java": "12d5a1d5f80f1d0948cc58942416749df986c112ecd6eee6cad1cd836595fca7",
+    "src/system_ext/pose_gateway/java/LenovoControllerHost.java": "411214c7415f7d27f79d0534f0f28cdc01733d6cbe1dea1ad129387ef865c862",
+    "src/system_ext/pose_gateway/java/LenovoControllerPrediction.java": "ecc4e34ac9de8b37646b86db823400670218a329ae9663b11abfed6f8bba912a",
+    "src/system_ext/pose_gateway/java/LenovoControllerPoseBridge.java": "1aec1534e7ab28be808455cc951910e79852ebbf3e18d5fe425597e76dd96908",
+    "src/system_ext/pose_gateway/java/LenovoControllerInput.java": "a2dac7fbdfbddc359d65f3a704634346bd75850599f168f4d8258fcb072cd956",
+    "src/controller_channel_core/pose_tally/ControllerPoseTally.java": "a2620c155c91622b483d4f72c5b446ee007b82f313977ad1f29dbbd1c88d7da5",
+    "src/system_ext/pose_gateway/java/ControllerPoseGateway.java": "1a188c3bf379c3db2f8ef964a223e360d20c5e089abc0e25c5303ee8bb8ab5d1",
+    "src/system_ext/pose_gateway/java/ControllerPoseBootReceiver.java": "fd2a25ec127459ac5f300f7cf6f0bba12011418e72dc0005f65d778854c2d43b",
+    "src/system_ext/pose_gateway/native/vrx_controller_pose_bridge.cpp": "09c09b6d56e9bf96b199181dcf89cc12d40553e226e2e5b4ec7aedddbae7dcfb",
+    "src/system_ext/pose_gateway/native/vrx_controller_pose_bridge.h": "06f1c12a2d21760b2e97180e2939106d2b6addc621d2b347b4ac3ddf130c87e3",
+    "src/system/vrx_space_bridge.cpp": "835b1a330b973dc078b2dcf7d32703ac56f5be34d3ec63cb86ad51c32f88bfe3",
+    "src/system/vrx_qvr_head.cpp": "9895c3be4bbd4d536d0aa46b2cfe12da636fbd9ce8f77be0b34089aa1079f904",
+    "src/system_ext/pose_gateway/native/vrx_controller_prediction.cpp": "57aecb72ea5a344e34b2068361dc4c529e6872872195acdab54bdbc1bc2c1b99",
+    "src/system_ext/native_services/vrx_sensor_time.h": "d82fd0cf0c8632aba42b8ef6956568303c3d39a1a663543d12fd30a2554d96ba",
+    "src/system/vrx_qvr_head.h": "34e7dc195c466b658d9ec35f1b0601f602420374198785fbb010839acc90f424",
+    "src/system/vrx_space_bridge.h": "79629a3c4961b8d03fe0cda43a52b3cb4993b85c2f078f1878b6b85a5305dfcc",
+    "src/system/vrx_controller_alignment.h": "cb1e44271789183ab82681da935b12d985850227d8508c00ebc3d8a31c66f4c4",
+    "src/system/vrx_quest_head_region.h": "46353d094b9c02c209377bb08d95afec375e1e2f1a028f85ce13b3cd3164b846",
+    "src/odm/qvr_pose_probe/include/openxr/openxr.h": "2277c9426c1874e44b0fa0629381356204cf24b28707d1d023301f7d05955b8d",
+    "src/odm/qvr_pose_probe/include/openxr/openxr_platform_defines.h": "7dc30ad27f1082a71f84f5f5adf10762558fc9fe57fdc7628d796d22be3b0dbe",
+    "src/system_ext/pose_gateway/AndroidManifest.xml": "0a666c6b6d2c21088faad4c81a0a4c8f863c73b041653bbdffa7d8a3117bbf47"
+  },
+  "native": {
+    "libvrx_controller_prediction.so": "f833d0498480148d0c98cea523e04e7e5c5f03844969fcbbba8e90cdf40f0cef",
+    "libvrx_controller_pose_bridge.so": "50cb6ba506beab13fc29775c14439ff498177a70a202e0f5fc273937b9c1aec6"
+  },
+  "package": "local.vrx.posegateway.v2",
+  "version_code": 32,
+  "version_name": "1.4.0-vrx-pose-gateway-ring-window"
+}

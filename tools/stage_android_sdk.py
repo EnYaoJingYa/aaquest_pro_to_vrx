@@ -156,12 +156,12 @@ def read_file(path):
 
 def pins():
     """Use recipe data without importing or executing build entry points."""
-    ext = ROOT / "src/system-ext"
-    gateway = json.loads(read_file(ext / "pose_gateway_v32/toolchain.lock.json"))
+    ext = ROOT / "src/system_ext"
+    gateway = json.loads(read_file(ext / "pose_gateway/toolchain.lock.json"))
     groups = {"gateway": gateway["sdk"]}
     controller = json.loads(read_file(ext / "controller-local-toolchain-lock.json"))
     groups["controller"] = {NDK + "/" + r["path"]: r["sha256"] for r in controller["ndk"]["files"]}
-    overlay = json.loads(read_file(ROOT / "src/odm/controller-session/ndk-overlay.lock.json"))
+    overlay = json.loads(read_file(ROOT / "src/odm/controller_session/ndk-overlay.lock.json"))
     aliases = {"NOTICE.llvm-prebuilt": LLVM + "/NOTICE", "NOTICE.NDK": NDK + "/NOTICE"}
     groups["session"] = {
         aliases.get(k, (LLVM if k.startswith("sysroot/") else NDK) + "/" + k): v

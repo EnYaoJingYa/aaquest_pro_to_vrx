@@ -43,7 +43,7 @@ def build(name: str) -> dict:
     local = project / "toolchain/local"
     tools = local / "controller-r27d/toolchains/llvm/prebuilt/windows-x86_64/bin"
     toolchain_lock = helper.checked_file(project,
-        project / "src/system-ext/controller-local-toolchain-lock.json",
+        project / "src/system_ext/controller-local-toolchain-lock.json",
         "11edae622d7458cf3f468136d382f9606bd50be28737307e8ffabc314aefa16c")
     ndk_lock = json.loads(toolchain_lock.read_text(encoding="utf-8"))["ndk"]
     if ndk_lock["root"] != "toolchain/local/controller-r27d":

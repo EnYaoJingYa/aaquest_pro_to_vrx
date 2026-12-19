@@ -99,7 +99,7 @@ try {
             }
         }
         'test' {
-            foreach ($folder in @('tests','tests/v365_ab_reference','tests/v365_driver')) {
+            foreach ($folder in @('tests','tests/stock_partitions','tests/offline_components')) {
                 Invoke-VrxLocalPython @('-m','unittest','discover','-s',$folder)
             }
         }

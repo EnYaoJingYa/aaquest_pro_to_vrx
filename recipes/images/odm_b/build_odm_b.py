@@ -25,7 +25,7 @@ from typing import Any, NamedTuple
 
 ROOT = Path(__file__).resolve().parents[3]
 POLICY_DIR = ROOT / "src/odm/policy"
-SSC_DIR = ROOT / "src/odm/ssc-imu-temperature"
+SSC_DIR = ROOT / "src/odm/ssc_imu_temperature"
 IMAGE_BYTES = 83_886_080
 TARGET_SHA = "eeebc0c84703662648f1e67e7ac2425f333fd6e42d08563193d597f798422fb5"
 STOCK_ODM_SHA = "233f4a61f860706d98b489dcc8dae5ac210f975b48e55146185a34746edba17d"
@@ -586,7 +586,7 @@ def main(argv: list[str] | None = None) -> int:
             logs / "component-clocks.log", ROOT,
         )
         run_component(
-            [sys.executable, "-I", "-B", "src/odm/controller-session/build_controller_session.py",
+            [sys.executable, "-I", "-B", "src/odm/controller_session/build_controller_session.py",
              "--run-name", session_run],
             logs / "component-session.log", ROOT,
         )
@@ -605,7 +605,7 @@ def main(argv: list[str] | None = None) -> int:
         qvr_out = components / "qvr-pose"
         run_component(
             [
-                sys.executable, "-I", "-B", "src/odm/qvr-pose-probe/build_qvr_pose_probe.py",
+                sys.executable, "-I", "-B", "src/odm/qvr_pose_probe/build_qvr_pose_probe.py",
                 "--vrx-persist", str(args.vrx_persist),
                 "--ext4-module", str(args.ext4_module),
                 "--sdk-root", str(args.sdk_root),
@@ -616,7 +616,7 @@ def main(argv: list[str] | None = None) -> int:
         ssc_out = components / "ssc-imu-temperature"
         run_component(
             [
-                sys.executable, "-I", "-B", "src/odm/ssc-imu-temperature/build_ssc_imu_temperature.py",
+                sys.executable, "-I", "-B", "src/odm/ssc_imu_temperature/build_ssc_imu_temperature.py",
                 "--sdk-root", str(args.sdk_root),
                 "--output", str(ssc_out),
             ],

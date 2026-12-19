@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
 import audit_system_trees as audit
 from recipes.images.odm_b import build_odm_b as odm
-from recipes.images.product import build_product_b as product
+from recipes.images.product_b import build_product_b as product
 from recipes.images.vendor_b import build_vendor_b as vendor
 from verify_active_slot import _read_json
 from verify_build_metadata import _regular_path
@@ -261,7 +261,7 @@ def verify_pair(partition: str, first: Path, second: Path) -> dict:
     receipts = [image.with_name("result.json") for image in (left, right)]
     require(not left.samefile(right) and not receipts[0].samefile(receipts[1]), "Duplicate image or receipt")
     before = {p: _stamp(p) for p in (left, right, *receipts)}
-    pin = _read_json(ROOT / "tests/v365/readback_b_base_receipt.json")["partitions"][partition]
+    pin = _read_json(ROOT / "tests/package_validation/readback_b_base_receipt.json")["partitions"][partition]
     size, digest = pin["logical_bytes"], pin["base_sha256"]
     rows = []
     for image, receipt in zip((left, right), receipts):

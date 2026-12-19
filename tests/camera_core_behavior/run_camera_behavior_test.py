@@ -156,7 +156,7 @@ def main() -> None:
         parser.error("--run-id must be a short filename component")
     here = Path(__file__).absolute().parent
     repo = here.parents[1]
-    core = repo / "src/system-ext/camera_core_recovery"
+    core = repo / "src/system_ext/camera_core_recovery"
     output = repo / "out/camera_core_behavior" / args.run_id
     sdk = args.sdk_root.absolute()
     compiler = sdk / "msvc2022/VC/Tools/Llvm/x64/bin/clang++.exe"

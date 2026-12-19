@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "manifests/system-ext-b-staging.json"
 STOCK_LOCK = "manifests/local-inputs.lock.json"
 BASELINE = "inputs/blobs/quest_pro_v74/quest_system_ext.img"
-IMU_RUNNER = "src/system_recovery/imu_v336/build_imu_library.py"
+IMU_RUNNER = "src/system_recovery/imu_library/build_imu_library.py"
 IMU_PRODUCT = "libvrx_meta_imu.so"
 REL_PART = re.compile(r"[A-Za-z0-9._+@-]+\Z")
 HEX = re.compile(r"[0-9a-f]{64}\Z")
@@ -118,10 +118,24 @@ def _baseline(root, manifest):
                 and items[0].get("bytes")==n and items[0].get("sha256")==h)
 
 
+def _recorded_name(path: str) -> str:
+    """Compare signed-off labels as data only. File reads always use the project path."""
+    labels = {
+        "out/system_ext/controller_scaffold_check/controller-local-exact":
+            "out/system-ext/controller-v365-clean-5cf7d7491a99/controller-local-exact",
+        "out/system_recovery/imu/library_check": "out/system_recovery/imu_v336/canonical-20261219-e6c1",
+        "out/system_recovery/imu/service_check": "out/system_recovery/imu_v336/service-verify-20261219-a6c1",
+        "out/system_recovery/imu_service_rc/verified":
+            "out/system_recovery/imu_service_rc_v238/rc-exact-20261219-v233-r2",
+    }
+    folder, _, name = path.rpartition("/")
+    return labels[folder] + "/" + name
+
+
 def _controller_source(root,row,asset,rec):
     a,r = relative_parts(asset),relative_parts(rec)
-    if (len(a)!=5 or a[:2]!=("out","system-ext")
-        or not re.fullmatch(r"controller-v365-clean-[0-9a-f]{12}",a[2])
+    if (len(a)!=5 or a[:2]!=("out","system_ext")
+        or a[2]!="controller_scaffold_check"
         or a[3:]!=("controller-local-exact","vrx-controller-scaffold")
         or r!=a[:-1]+("verification-receipt.json",)
         or row.get("manual_B_receipt")!=rec):
@@ -135,7 +149,7 @@ def _controller_source(root,row,asset,rec):
     n,h=_identity(row)
     ref=info.get("reference")
     if (info.get("scope")!="SYSTEM_EXT_B controller scaffold only"
-        or info.get("artifact")!=asset or type(info.get("source_build_exit_code")) is not int
+        or info.get("artifact")!=_recorded_name(asset) or type(info.get("source_build_exit_code")) is not int
         or info["source_build_exit_code"]!=0 or info.get("bytes")!=n or info.get("sha256")!=h
         or info.get("fresh_artifact_hash_independently_verified") is not True
         or info.get("whole_image_verified") is not False or info.get("device_modified") is not False
@@ -152,7 +166,7 @@ def _controller_source(root,row,asset,rec):
 
 
 def _imu_service_source(root,row,asset,rec):
-    run="out/system_recovery/imu_v336/service-verify-20261219-a6c1/"
+    run="out/system_recovery/imu/service_check/"
     artifact=run+"vrx-meta-imu-service"
     source_receipt=run+"service-result.json"
     manual_receipt=run+"verification-receipt.json"
@@ -175,7 +189,7 @@ def _imu_service_source(root,row,asset,rec):
     direct,direct_digest=_load(root,manual_receipt)
     if src_digest!=source_pin or direct_digest!=direct_pin:
         return False,("imu_service_receipt_pin_mismatch",)
-    if (src.get("status")!="service_matches_historical_target" or src.get("artifact")!=artifact
+    if (src.get("status")!="service_matches_historical_target" or src.get("artifact")!=_recorded_name(artifact)
         or src.get("size")!=n or src.get("sha256")!=h or src.get("expected_historical_sha256")!=h
         or src.get("fresh_dependency_exact") is not True
         or src.get("fresh_dependency_sha256")!="5180d863e5063a88a7d93bc301ef02a4534c3b9663358431295bc801abda13ff"
@@ -187,7 +201,7 @@ def _imu_service_source(root,row,asset,rec):
         return False,("imu_service_source_receipt_origin_or_identity_mismatch",)
     ref=direct.get("reference")
     if (direct.get("class")!="imu_v336_service" or direct.get("scope")!="SYSTEM_EXT_B IMU service only"
-        or direct.get("artifact")!=asset or direct.get("source_build_receipt")!=rec
+        or direct.get("artifact")!=_recorded_name(asset) or direct.get("source_build_receipt")!=_recorded_name(rec)
         or direct.get("source_build_receipt_sha256")!=src_digest
         or type(direct.get("source_build_exit_code")) is not int or direct["source_build_exit_code"]!=0
         or type(direct.get("verification_exit_code")) is not int or direct["verification_exit_code"]!=0
@@ -205,13 +219,13 @@ def _imu_service_source(root,row,asset,rec):
 
 
 def _imu_init_rc_source(root,row,asset,rec):
-    run="out/system_recovery/imu_service_rc_v238/rc-exact-20261219-v233-r2/"
+    run="out/system_recovery/imu_service_rc/verified/"
     artifact=run+"vrx-meta-imu-service.rc"
     source_rec=run+"receipt.json"
     manual_rec=run+"independent-b-slot-proof.json"
     member="etc/init/vrx-meta-imu-service.rc"
-    runner="src/system_recovery/imu_service_rc_v238/generate_imu_service_rc.py"
-    runner_pin="33e3f1467b25759b558a42172b29eb9e54ff5f08733f47bba73b8542d05b4e44"
+    runner="src/system_recovery/imu_service_rc/generate_imu_service_rc.py"
+    runner_pin="5e8f9e7cd4b6f0b53a123572a09dca8e18390294ac75839724c4fa85d697ffea"
     lineage="711de673a2ff5407546995545321f9642a7fc72df9a1ccff0ef2b1cc92bce51d"
     source_pin="09b5c0514a29569f69e5d31b45f2f4b42835fd874110dee651e09c3c9cce6a6e"
     manual_pin="9a4942674e58407fd0f97af8eacc6bd79096c8e24d9d59c15e587e92d9e81c56"
@@ -251,7 +265,7 @@ def _imu_init_rc_source(root,row,asset,rec):
         or ref.get("reread_when_recording_proof") is not False
         or type(cap) is not int or not n<=cap<=65536
         or ref.get("identity")!={"regular":True,"bytes":n,"sha256":h,**file_meta}
-        or source!={"artifact":asset,"receipt":rec,"receipt_sha256":source_pin,
+        or source!={"artifact":_recorded_name(asset),"receipt":_recorded_name(rec),"receipt_sha256":source_pin,
                     "bytes":n,"sha256":h,"readback_used_as_input":False}
         or stock.get("image_sha256_from_project_pin")!="ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"
         or stock.get("exact_named_member_present") is not False or stock.get("stock_relative_operation")!="add"
@@ -282,7 +296,7 @@ def _ordinary_source(root,row,target):
             return _imu_service_source(root,row,asset,rec)
         except (InvalidInput,OSError,ValueError,UnicodeError):
             return False,("ordinary_source_unavailable_or_invalid",)
-    if row.get("source_runner")=="src/system-ext/build_controller_scaffold.py" and target=="bin/vrx-controller-scaffold":
+    if row.get("source_runner")=="src/system_ext/build_controller_scaffold.py" and target=="bin/vrx-controller-scaffold":
         try:
             return _controller_source(root,row,asset,rec)
         except (InvalidInput,OSError,ValueError,UnicodeError):
@@ -292,15 +306,15 @@ def _ordinary_source(root,row,target):
     try:
         a,r = relative_parts(asset),relative_parts(rec)
         # Exact allowlist and same-run binding, not a loose filename heuristic.
-        if (len(a)!=5 or a[:3]!=("out","system_recovery","imu_v336") or a[4]!=IMU_PRODUCT
+        if (len(a)!=5 or a[:3]!=("out","system_recovery","imu") or a[4]!=IMU_PRODUCT
             or r!=a[:-1]+("result.json",)
-            or not re.fullmatch(r"canonical-[A-Za-z0-9_-]{2,64}",a[3])):
+            or a[3]!="library_check"):
             return False,("source_paths_not_in_reviewed_ordinary_run",)
         rec_data,rec_sha=_load(root,rec)
         size,want=_identity(row)
         if (rec_data.get("schema")!="vrx_imu_v336_build_result_v1"
             or rec_data.get("component")!="imu-v336" or rec_data.get("status")!="component_byte_match"
-            or rec_data.get("artifact")!=asset or rec_data.get("bytes")!=size
+            or rec_data.get("artifact")!=_recorded_name(asset) or rec_data.get("bytes")!=size
             or rec_data.get("sha256")!=want or rec_data.get("exact_b") is not True
             or rec_data.get("readback_used_as_build_input") is not False
             or rec_data.get("historical_binary_used_as_build_input") is not False
@@ -578,12 +592,12 @@ POSE_PREBUILT_SOURCE_SUFFIX = (
     "offline_vrx_controller_pose_gateway_v32_20261217/candidate.v32-ring-window/pose-gateway.apk"
 )
 POSE_PREBUILT_SHA256 = "7355d76c25c7eb1a8ab3d4d0c755ad5c9e6d89dfded32b4e2451fab5cdb2f717"
-POSE_PREBUILT_PROOF = "tests/v365/system_ext_b_pose_gateway_prebuilt_identity_receipt.json"
+POSE_PREBUILT_PROOF = "tests/package_validation/system_ext_b_pose_gateway_prebuilt_identity_receipt.json"
 POSE_PREBUILT_PROOF_SHA256 = "532c42f081786e9099d6ea42587753852b5f685191f61ce9fd371c699cdeeee3"
-POSE_PREBUILT_TARGET_STAT_PROOF = "tests/v365/system_ext_b_pose_gateway_b_target_stat_receipt.json"
-POSE_PREBUILT_TARGET_STAT_PROOF_SHA256 = "e49b0bd75a91d70a28ee9878f3f959b7b5abf0066111e1ec48778fb8773ca1d9"
+POSE_PREBUILT_TARGET_STAT_PROOF = "tests/package_validation/system_ext_b_pose_gateway_b_target_stat_receipt.json"
+POSE_PREBUILT_TARGET_STAT_PROOF_SHA256 = "d1c9d108648731f35145fdc1a3f8a94693b6571baeb174c31d66976b3c4c7ad5"
 POSE_PREBUILT_TARGET_METADATA = {"type": "regular", "mode": "0644", "uid": 0, "gid": 0, "nlink": 1}
-POSE_REFERENCE_RECEIPT = "tests/v365/readback_b_base_receipt.json"
+POSE_REFERENCE_RECEIPT = "tests/package_validation/readback_b_base_receipt.json"
 POSE_REFERENCE_SHA256 = "2d9cf3c3902990453d10e971cd0d57962699e42111e01646372b5fda5c9618de"
 
 
@@ -781,9 +795,9 @@ def _retained_pose_parent(root, manifest):
     """Require the exact prebuilt as the one child of the independently observed parent."""
     parent = POSE_PARENT
     apk = POSE_APK
-    proof_rel = "tests/v365/system_ext_b_pose_parent_receipt.json"
-    proof_sha = "bb16bb4378af5c2501d761877964c1199832b1d9f798fd7180c675a640e9ce62"
-    b_rel = "tests/v365/readback_b_base_receipt.json"
+    proof_rel = "tests/package_validation/system_ext_b_pose_parent_receipt.json"
+    proof_sha = "6012271c0f125538e88a0f9e86cce4f98d1b0bf9d7f0ef44d8ac82017adf70b2"
+    b_rel = "tests/package_validation/readback_b_base_receipt.json"
     b_sha = "2d9cf3c3902990453d10e971cd0d57962699e42111e01646372b5fda5c9618de"
     variant = manifest.get("target_variant")
     if not isinstance(variant, dict) or any(variant.get(k) is not True for k in (

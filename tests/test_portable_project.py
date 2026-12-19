@@ -44,9 +44,9 @@ class PortableProjectTests(unittest.TestCase):
     def test_recipe_hashes_after_path_change(self):
         helper = ROOT / "src/system_recovery/build_stock_ui_subset.py"
         targets = {
-            ROOT / "tests/v365/measure_readback_b_base.py": ["recipes/images/system_composer/build_system_composer.py"],
+            ROOT / "tests/package_validation/measure_readback_b_base.py": ["recipes/images/system_composer/build_system_composer.py"],
             helper: ["recipes/images/system_composer/build_system_composer.py",
-                     "src/system_recovery/imu_stock_link_inputs/verify_imu_link_inputs.py", "src/system_recovery/imu_v336/build_imu_library.py"],
+                     "src/system_recovery/imu_stock_link_inputs/verify_imu_link_inputs.py", "src/system_recovery/imu_library/build_imu_library.py"],
             ROOT / "recipes/images/system_vndk/build_system_vndk.py": ["recipes/images/system_overlay/build_system_overlay.py"],
             ROOT / "recipes/images/system_composer/build_system_composer.py": ["recipes/images/system_overlay/build_system_overlay.py"],
         }

@@ -16,12 +16,12 @@
 
 | 入口 | 文件数 | 来源 |
 | --- | ---: | --- |
-| [system-ext-native](../src/system-ext/native_services/build_system_ext_native.py) | 16 | 5 个 C++ 可执行文件、3 个 RC、从本机锁定的 persist 与 vendor 生成的 IMU profile、原厂充电程序适配、VRX 原厂的 3 个 CVP 库、2 个 QXR 依赖及 XRCB 应用 |
-| [system-ext-tracking](../src/system-ext/tracking/build_system_ext_tracking.py) | 10 | Quest 原厂成员和汇编源码，覆盖追踪、内存服务、传感器变换、控制器发现、待机及开机显示 |
-| [system-ext-config](../src/system-ext/config/build_system_ext_config.py) | 19 | 启动脚本、属性、硬件声明、SELinux 上下文与策略、映射摘要。网关声明使用已锁定本地证书的公钥信息 |
-| [system-ext-xrcb](../src/system-ext/xrcb_overlay/build_xrcb_overlay.py) | 1 | 从 Quest 原厂 framework-res 读取可见包清单，增加 XRCB 后用 aapt2 编译并用原本机 Android 调试身份签名，签名后校验完整 APK 哈希 |
+| [system-ext-native](../src/system_ext/native_services/build_system_ext_native.py) | 16 | 5 个 C++ 可执行文件、3 个 RC、从本机锁定的 persist 与 vendor 生成的 IMU profile、原厂充电程序适配、VRX 原厂的 3 个 CVP 库、2 个 QXR 依赖及 XRCB 应用 |
+| [system-ext-tracking](../src/system_ext/tracking/build_system_ext_tracking.py) | 10 | Quest 原厂成员和汇编源码，覆盖追踪、内存服务、传感器变换、控制器发现、待机及开机显示 |
+| [system-ext-config](../src/system_ext/config/build_system_ext_config.py) | 19 | 启动脚本、属性、硬件声明、SELinux 上下文与策略、映射摘要。网关声明使用已锁定本地证书的公钥信息 |
+| [system-ext-xrcb](../src/system_ext/xrcb_overlay/build_xrcb_overlay.py) | 1 | 从 Quest 原厂 framework-res 读取可见包清单，增加 XRCB 后用 aapt2 编译并用原本机 Android 调试身份签名，签名后校验完整 APK 哈希 |
 | [相机和 IMU](SYSTEM_EXT_B_CAMERA_USAGE.md) | 8 | 相机后端、服务、profile、启动声明、IMU 库、服务、启动声明和框架 VINTF |
-| [手柄及 MR](../src/system-ext/README.md) | 2 | `controller-scaffold` 和 `mrengine` |
+| [手柄及 MR](../src/system_ext/README.md) | 2 | `controller-scaffold` 和 `mrengine` |
 | [ART](SYSTEM_B_USAGE.md#art) | 3 | Oculus 系统服务的 ART、ODEX、VDEX |
 | [pose-gateway](POSE_GATEWAY.md) | 1 | 从源码构建并签名的手柄网关 APK |
 

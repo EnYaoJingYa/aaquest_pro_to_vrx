@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tests/v365_ab_reference"))
+sys.path.insert(0, str(ROOT / "tests/stock_partitions"))
 import verify_preservation_inputs as stock
 
 CHUNK = 4 * 1024 * 1024
@@ -27,7 +27,7 @@ EXTRA_ALLOWLIST = tuple(
 def manifest_inventory() -> tuple[stock.StockInput, ...]:
     """Load the ten existing pins plus ten independently verified stock pins."""
     base = stock._stock_inventory(stock._approved_receipt())
-    extra_path = ROOT / "tests/v365_ab_reference/additional_stock_firmware_receipt.json"
+    extra_path = ROOT / "tests/stock_partitions/additional_stock_firmware_receipt.json"
     stock._folder_chain(extra_path.parent)
     info = extra_path.lstat()
     if not 0 < info.st_size < 8192:

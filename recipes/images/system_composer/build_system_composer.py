@@ -24,8 +24,8 @@ STANDARD = "android.hardware.graphics.composer"
 PRIVATE = "vendor.qti.hardware.display.composer"
 OLD_RULE_SHA = "e0bc7d753a80adbd9f1d31c2b8c56aea495a9571bfc03b2c2704890629e3f762"
 EXT4_HELPER = "src/system_recovery/build_stock_ui_subset.py"
-EXT4_HELPER_SHA = "1791480eedf2b7c3cbf91b40694131f72899e9133fa0bd64381fc4b55c9ef1d7"
-REFERENCE_HELPER = "tests/v365/measure_readback_b_base.py"
+EXT4_HELPER_SHA = "57cc2c595e4ab7e95c4a6f0608f27b35e04b27aa2f3648eed375540acb153343"
+REFERENCE_HELPER = "tests/package_validation/measure_readback_b_base.py"
 REFERENCE_HELPER_SHA = "acff2ab9f3dedefef1a295270e85dcaa5529a4a9985761092758ac99cca72b6c"
 MAX_XML = 200000
 CHUNK = 1 << 20
@@ -218,7 +218,7 @@ def verify(run: Path) -> bool:
     parse(stage)
     helpers = loader(EXT4_HELPER, EXT4_HELPER_SHA, "system_composer_ext4")
     ext4 = helpers.load_ext4()
-    sys.path.insert(0, str(PROJECT / "tests/v365"))
+    sys.path.insert(0, str(PROJECT / "tests/package_validation"))
     r = loader(REFERENCE_HELPER, REFERENCE_HELPER_SHA, "system_composer_reference")
     manual = r._regular_path(PROJECT, r.READBACK)
     anchor = r._fingerprint(regular(manual).lstat())

@@ -149,7 +149,7 @@ def recipes(tag: str) -> dict:
             f"out/independent_build/run-{tag}/result.json", "components_built_not_release",
         ),
         "camera": (
-            "src/system-ext/camera_core_recovery/build_camera_core.py", ["--run-id", tag],
+            "src/system_ext/camera_core_recovery/build_camera_core.py", ["--run-id", tag],
             f"out/camera_core_recovery/{tag}/result.json", "camera_core_objects_compiled_only",
         ),
         "camera-link": (
@@ -161,14 +161,14 @@ def recipes(tag: str) -> dict:
             },
         ),
         "camera-qvr-pure": (
-            "src/system-ext/camera_qvr_pure/relink_camera_qvr.py",
+            "src/system_ext/camera_qvr_pure/relink_camera_qvr.py",
             ["--base-run", tag, "--run-id", tag],
             f"out/camera_qvr_pure/{tag}/verification.json",
             {2: "three_pure_helpers_linked_nine_qvr_control_symbols_still_missing"},
         ),
         "controller": (
-            "src/controller-pose-core/build_controller_pose_codec.py", ["--android-only", "--run-name", tag],
-            f"out/controller-pose-core/{tag}/verification.json", "android_object_built_host_not_run",
+            "src/controller_pose_core/build_controller_pose_codec.py", ["--android-only", "--run-name", tag],
+            f"out/controller_pose_core/{tag}/verification.json", "android_object_built_host_not_run",
         ),
         "vendor-stock": (
             "recipes/images/vendor_stock/build_vendor_stock.py", ["--run-name", tag],
@@ -181,8 +181,8 @@ def recipes(tag: str) -> dict:
             "stock_system_ext_ui_subset_built",
         ),
         "controller-gateway": (
-            "src/controller-gateway-core/build_controller_gateway_core.py", ["--run-name", tag],
-            f"out/controller-gateway-core/{tag}/verification.json",
+            "src/controller_gateway_core/build_controller_gateway_core.py", ["--run-name", tag],
+            f"out/controller_gateway_core/{tag}/verification.json",
             "android_link_and_elf_audit_passed",
         ),
         "space": (

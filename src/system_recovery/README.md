@@ -12,7 +12,7 @@
 | [双彩色时钟](color_timing/build_camera_color_clock.py) | `--run-id timing-01`，用调用方提供的时钟样本、快门元数据与修正量验证 |
 | [IMU 数据包](imu_packet/build_imu_packet.py) | `--run-name packet-01`，完成两次编译和合成测试后保存 5,952 字节的 ELF 与回执。另有 [入口测试](imu_packet/test_build_imu_packet.py) |
 | [旋转](imu_rotation_test/run_imu_rotation_test.py) | `--run-id rotation-01 --sdk-root <主机工具目录>`，验证旋转矩阵与向量运算 |
-| [启动声明](imu_service_rc_v238/generate_imu_service_rc.py) | `--run-id imu-rc-01`，生成单个 RC 文件 |
+| [启动声明](imu_service_rc/generate_imu_service_rc.py) | `--run-id imu-rc-01`，生成单个 RC 文件 |
 | [启动采样率](imu_startup_rate/test_imu_startup_rate.py) | 检查 `StartupRate::ReadyWith` 的合成输入，不需要传感器 |
 | [原厂链接文件](imu_stock_link_inputs/verify_imu_link_inputs.py) | 从 SYSTEM 核对 libfmq、libbinder_ndk、liblog，从 SYSTEM_EXT 核对传感器 1.0 库。只向标准输出写 JSON |
 

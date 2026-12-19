@@ -17,9 +17,9 @@ RUNS = PROJECT / "out/system_overlay"
 ARCHIVE = "system-b-ordinary-overlay.tar"
 MANIFEST = "manifest.json"
 APEX_RECIPE = ("recipes/images/system_vndk/build_system_vndk.py",
-               "8b823f71fc481f2bea4b1894c9456fb185c451101d4d0b6dfe820c69cd3d42fc")
+               "b9f34e3fb803725066ab39349963baac5aa6243990af0d26e6cfd0141089222a")
 XML_RECIPE = ("recipes/images/system_composer/build_system_composer.py",
-              "8e07b8f58b4df8c2f12706c254c6981623bdb1dd0ea4bfe600e03a937004438e")
+              "4e173fe612b6382a4d4348e85715307fc0e51a7777633c547748b6fdf2ad8a1d")
 APEX = "system/apex/com.android.vndk.v30.apex"
 XML = "system/etc/vintf/compatibility_matrix.device.xml"
 PATHS = (APEX, XML)
@@ -189,7 +189,7 @@ def verify(run: Path) -> bool:
     c = source_component(XML_RECIPE, "overlay_compare_composer")
     h = c.loader(c.EXT4_HELPER, c.EXT4_HELPER_SHA, "overlay_compare_ext4")
     ext4 = h.load_ext4()
-    sys.path.insert(0, str(PROJECT / "tests/v365"))
+    sys.path.insert(0, str(PROJECT / "tests/package_validation"))
     r = c.loader(c.REFERENCE_HELPER, c.REFERENCE_HELPER_SHA, "overlay_compare_reference")
     manual = r._regular_path(PROJECT, r.READBACK)
     anchor = r._fingerprint(regular(manual).lstat())

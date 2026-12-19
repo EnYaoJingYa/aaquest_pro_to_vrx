@@ -59,7 +59,7 @@ def main() -> int:
     args = parser.parse_args()
     candidate = args.candidate.resolve()
     try:
-        sys.path.insert(0, str(PROJECT / "tests/v365"))
+        sys.path.insert(0, str(PROJECT / "tests/package_validation"))
         from verify_build_metadata import _regular_path
 
         readback = (_regular_path(PROJECT, READBACK.relative_to(PROJECT).as_posix())

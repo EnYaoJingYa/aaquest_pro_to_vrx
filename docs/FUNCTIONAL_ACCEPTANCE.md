@@ -16,4 +16,4 @@
 
 `.\toolchain\local\python310\python.exe -B tools/check_functional_status.py --evidence <JSON文件>` 检查功能证据归属和覆盖。候选与参考各用独立的 `session_id`；镜像本身相同不影响独立运行。它只校验声明的证据级别，不证明原始证据真实，不评价镜像哈希，也不授权部署。没有完整候选时返回 2；硬件观察报告回归时返回 1。离线项目单独记录，不能把缺失的功能补成通过。
 
-手势和首次配对需单独留存实测记录，状态脚本不单列这两项。相机、显示和 PRODUCT 的合成用例见[离线测试指南](../tests/README.md)，手柄输入见[源码导航](../src/README.md)，空间变换见[空间桥回归](../src/system_recovery/README.md)。应用生命周期用例 `python -B tests/v365/test_check_app_lifecycle.py` 只使用合成证据。
+手势和首次配对需单独留存实测记录，状态脚本不单列这两项。相机、显示和 PRODUCT 的合成用例见[离线测试指南](../tests/README.md)，手柄输入见[源码导航](../src/README.md)，空间变换见[空间桥回归](../src/system_recovery/README.md)。应用生命周期用例 `python -B tests/package_validation/test_check_app_lifecycle.py` 只使用合成证据。

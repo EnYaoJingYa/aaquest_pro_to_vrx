@@ -62,7 +62,7 @@ def checked_file(path: Path, digest: str) -> Path:
 
 def check_toolchain() -> tuple[Path, int]:
     """Check all files used by the existing locked project-local NDK."""
-    lock = checked_file(PROJECT / "src/system-ext/controller-local-toolchain-lock.json", TOOLCHAIN_LOCK)
+    lock = checked_file(PROJECT / "src/system_ext/controller-local-toolchain-lock.json", TOOLCHAIN_LOCK)
     ndk = json.loads(lock.read_text(encoding="utf-8"))["ndk"]
     require(ndk["root"] == NDK_ROOT, "Unexpected NDK path")
     root = PROJECT / NDK_ROOT

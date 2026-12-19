@@ -13,7 +13,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[2]
-CORE = PROJECT / "src/system-ext/camera_core_recovery"
+CORE = PROJECT / "src/system_ext/camera_core_recovery"
 sys.path.insert(0, str(CORE))
 from build_camera_core import headers
 sys.path.insert(0, str(HERE.parent))

@@ -147,7 +147,7 @@ def verify(run: Path) -> bool:
     ui = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ui)
     ext4 = ui.load_ext4()
-    sys.path.insert(0, str(PROJECT / "tests/v365"))
+    sys.path.insert(0, str(PROJECT / "tests/package_validation"))
     import measure_readback_b_base as reference
     manual = reference._regular_path(PROJECT, reference.READBACK)
     anchor = reference._fingerprint(regular(manual).lstat())

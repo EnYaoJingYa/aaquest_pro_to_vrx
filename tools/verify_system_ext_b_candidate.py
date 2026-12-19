@@ -24,7 +24,7 @@ from ctypes import wintypes
 from pathlib import Path, PureWindowsPath
 from typing import BinaryIO, Iterator
 
-RECEIPT_RELATIVE = Path("tests/v365/readback_b_base_receipt.json")
+RECEIPT_RELATIVE = Path("tests/package_validation/readback_b_base_receipt.json")
 EXPECTED_BYTES = 1_357_778_944
 EXPECTED_SHA256 = "ab1fcbb19d96de4d52d656e2183a2771a9d9e29e47c61896bf0d7c41d96241f4"
 EXPECTED_EVIDENCE = "manual_readback_regular_b_base_logical_hashes_not_merged_runtime"

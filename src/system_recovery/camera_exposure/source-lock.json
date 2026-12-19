@@ -7,9 +7,9 @@
   ],
   "conversion_sha256": "740867c152a00fb172fc1fb53f5f0571b2f9944dd45be79f083436e449b46d79",
   "scaling_constant_sha256": "dc224030eeeb938fe0a587262ea8eaa7dcf9da95fca9f8e1a22c99ba633d1f6c",
-  "source_request_declaration_file": "src/system-ext/camera_core_recovery/vrx_meta_camera_endpoint.h",
+  "source_request_declaration_file": "src/system_ext/camera_core_recovery/vrx_meta_camera_endpoint.h",
   "source_request_declaration_sha256": "9ade5d65c6e38d4bf513789b9c949ca6fbb558b8c41ba3dacc3338134be9ef51",
-  "target_request_declaration_file": "src/system-ext/camera_core_recovery/vrx_meta_camera_fmq_source.h",
+  "target_request_declaration_file": "src/system_ext/camera_core_recovery/vrx_meta_camera_fmq_source.h",
   "target_request_declaration_sha256": "756d7db2b16adf2e983e4efddc35add80cdfbbd52447da27150c4e703d0f4b0f",
   "wrapper_sha256": "00924a419aa78b8ccacf8acf2edb025360ec76f40f19abfb8e2ed9b76616bdb8",
   "fixtures": {

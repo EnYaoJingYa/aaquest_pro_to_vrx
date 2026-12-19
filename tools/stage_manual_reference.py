@@ -15,7 +15,7 @@ CAPTURE = "GeekFlashTool_Readback_20261218033102366"
 TARGET = ROOT / "reference/local/acceptance/20261218/super.img"
 SIZE = 6_442_450_944
 SHA256 = "abf4eed4d274c9e9536098d4c24b200927c476b6e0d5625817f4f826ad09eccb"
-MTIME_NS = 1797536049455930700  # tests/v365/readback_b_base_receipt.json
+MTIME_NS = 1797536049455930700  # tests/package_validation/readback_b_base_receipt.json
 
 
 def stamp(path: Path) -> tuple[int, ...]:
@@ -65,7 +65,7 @@ def stage(source: Path | None) -> str:
 
 def check_base() -> dict:
     """Check only the five B bases, independently of historical build paths."""
-    sys.path.insert(0, str(ROOT / "tests/v365"))
+    sys.path.insert(0, str(ROOT / "tests/package_validation"))
     from measure_readback_b_base import inspect_regular_b_base
     from verify_full_offline_candidate import _pinned
 
