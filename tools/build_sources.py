@@ -50,6 +50,7 @@ def lanes() -> dict[str, Lane]:
         Lane("space-bridge-local", "core", "Link local VRX space bridge", "src/system_recovery/build_space_bridge_local.py"),
         Lane("product", "core", "Build PRODUCT candidate from Quest stock", "recipes/images/product/build_product.py"),
         Lane("vendor-b", "core", "Rebuild exact VENDOR_B base from locked stock and source rules", "recipes/images/vendor_b/build_vendor_b.py"),
+        Lane("system-v2", "core", "Rebuild exact probe_usb_v2 SYSTEM intermediate", "recipes/images/system_v2/build_system_v2.py"),
         Lane("system-vndk", "core", "Build SYSTEM VNDK component", "recipes/images/system_vndk/build_system_vndk.py"),
         Lane("system-composer", "core", "Build SYSTEM composer manifest", "recipes/images/system_composer/build_system_composer.py"),
         Lane("system-overlay", "core", "Build SYSTEM_B two-file overlay", "recipes/images/system_overlay/build_system_overlay.py"),
@@ -131,6 +132,17 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             "--toolchain", "toolchain/local/ext4",
             "--ext4-module", "toolchain/local/python-ext4",
             "--output", str(ROOT / "out/vendor_b" / f"source-{tag}"),
+        ], 1800
+    if lane_id == "system-v2":
+        return [
+            *base,
+            "--quest-system", "inputs/blobs/quest_pro_v74/quest_system.img",
+            "--quest-vendor", "inputs/blobs/quest_pro_v74/quest_vendor.img",
+            "--vrx-system-ext", "inputs/blobs/vrx_1154/vrx_system_ext_b.img",
+            "--vndk-apex", "inputs/blobs/android_12l_gsi/gsi_vndk_v30.apex",
+            "--toolchain", "toolchain/local/ext4",
+            "--ext4-module", "toolchain/local/python-ext4",
+            "--output", str(ROOT / "out/system_v2" / f"source-{tag}"),
         ], 1800
     if lane_id == "system-vndk":
         return [*base, "build", "--run-name", tag], 300
