@@ -16,6 +16,7 @@ import verify_system_ext_members as verifier
 import audit_system_trees as audit
 import build_config as config
 import build_native as native
+import build_factory_pair as pair
 import imu_profile
 
 
@@ -69,8 +70,9 @@ class AuditTests(unittest.TestCase):
         inventory = new + earlier + [verifier.POSE]
         self.assertEqual(len(new), 46)
         self.assertEqual(len(set(inventory)), 55)
+        inventory.extend(pair.TARGETS)
+        self.assertEqual(len(set(inventory)), 57)
         self.assertEqual(changed ^ {"/" + p for p in inventory}, {
-            "/lib64/libvrx_meta_camera_backend.so", "/bin/vrx-meta-camera-service",
             "/framework/oat/arm64/oculus-system-services.art",
             "/framework/oat/arm64/oculus-system-services.odex",
         })
@@ -82,6 +84,23 @@ class AuditTests(unittest.TestCase):
 
 
 class RecipeTests(unittest.TestCase):
+    def test_reject_unbound_calibration(self):
+        with self.assertRaises(ValueError):
+            pair.headers(b"<Fake/>", b"{}", 0)
+
+    def test_fresh_camera_paths(self):
+        with self.assertRaises(ValueError):
+            pair.run_root("../escape")
+        root = pair.run_root("check")
+        self.assertEqual(root.parent, ROOT.parent)
+        files = pair.locations(root, "check")
+        self.assertEqual(files.keys(), pair.TARGETS.keys())
+        self.assertTrue(all(p.is_relative_to(root) for p in files.values()))
+
+    def test_private_link_input_pin(self):
+        with self.assertRaises(ValueError):
+            pair.backend.verified(Path(__file__), "0" * 64)
+
     def test_members_are_disjoint(self):
         paths = [p for lane in verifier.LANES.values() for p in lane]
         self.assertEqual(len(paths), len(set(paths)))

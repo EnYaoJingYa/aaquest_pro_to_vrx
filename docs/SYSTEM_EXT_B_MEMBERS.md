@@ -1,6 +1,6 @@
 # SYSTEM_EXT_B 源码与整树核对
 
-截至 2026-12-19，两个新目录分别构建 46 项，均与 12 月 18 日手动回读 B 基础层逐字节相同。此前工程生成的 8 项文件本轮只做复核。现成输入单列 1 个 `PoseGateway.apk`。这 55 个路径只通过文件内容核对。整张 `system_ext_b.img` 仍待装配和验收。
+截至 2026-12-19，48 个成员完成两次独立构建并逐字节对上 12 月 18 日手动回读 B 基础层。另复核早期工程生成的 8 项和单独授权的 1 个 `PoseGateway.apk`。这 57 个路径通过文件内容核对，整张 `system_ext_b.img` 仍待装配和验收。
 
 ## 当时的制作过程
 
@@ -39,7 +39,21 @@ python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3
 python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3 --earlier-run verify-all-a3 --pose-apk ../offline_vrx_controller_pose_gateway_v32_20261217/candidate.v32-ring-window/pose-gateway.apk
 ```
 
-早期 8 项含相机 RC、相机 profile、VINTF、MR 库、控制器、IMU 库、服务与 RC。相机后端和服务此前的授权复编独立记账，本轮未读取这两项旧私有输出，正式构建还要绑定本机授权校准。
+早期 8 项含相机 RC、相机 profile、VINTF、MR 库、控制器、IMU 库、服务与 RC。
+
+## 私有相机产物
+
+[相机组合配方](../src/system-ext/camera_backend_build2/build_factory_pair.py)从工程锁定的 VRX 1154 persist 读取两份工厂配置及相机 XML 的原始 inode 修改时间。两份输入摘要已与历史 Build2 回执核对。编译时在仅当前用户可访问的目录生成校准头与摘要，从锁定的原厂 SYSTEM、SYSTEM_EXT 和 GSI VNDK 分别取得 9、1、4 个链接依赖。服务只链接本次编出的后端。结束时删除临时目录，保留两个已验证的 ELF 及其回执，位置为工程同级的 `aaquest_camera_<运行名>`，不在 Git 仓库内。
+
+本轮第一个运行直接使用配方，第二个运行使用统一入口，分别在全新目录编译。复跑请更换未占用的运行名。
+
+```powershell
+python -I -B src/system-ext/camera_backend_build2/build_factory_pair.py --run-name cam-b-1
+python -I -B tools/build_sources.py --lanes camera-from-persist --run-name cam-b-2
+python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3 --earlier-run verify-all-a3 --pose-apk ../offline_vrx_controller_pose_gateway_v32_20261217/candidate.v32-ring-window/pose-gateway.apk --camera-runs cam-b-1 cam-b-2
+```
+
+验证器只读两个运行的权限、回执和内容，再对照同一手动 B 基础层。实测后端 601,824 字节，服务 102,448 字节，两次输出均匹配。未把相机成员纳入现成输入。
 
 ## 基准与缺口
 
@@ -51,7 +65,7 @@ python -I -B tools/audit_system_trees.py system_b --system-v2 out/system_v2/sour
 python -I -B -m unittest discover -s tests -p test_system_ext_members.py
 ```
 
-- SYSTEM_EXT 原厂 1,225 个路径，B 有 1,258 个。新增 41 个路径（9 个目录、32 个普通文件），删除 8 个，修改 31 个（27 个普通文件内容变化、1 个文件只有时间变化、3 个目录元数据变化）。新增或内容变化共 59 个文件。除本轮核对的 55 个，还需两项私有相机输出和 `oculus-system-services.art/odex`，同名 VDEX 只有时间差异。V2 至 V6 的网关目录为空，只在 V7 放 APK。
+- SYSTEM_EXT 原厂 1,225 个路径，B 有 1,258 个。新增 41 个路径（9 个目录、32 个普通文件），删除 8 个，修改 31 个（27 个普通文件内容变化、1 个文件只有时间变化、3 个目录元数据变化）。新增或内容变化共 59 个文件。除本轮核对的 57 个，还需 `oculus-system-services.art/odex`，同名 VDEX 只有时间差异。V2 至 V6 的网关目录为空，只在 V7 放 APK。
 - SYSTEM_EXT 的共享块组由 1,711 变为 1,708。删除 OSUpdater.odex 的 4 个引用后，3 组只剩单个所有者，剩余所有者关系无差异。空闲块由 986 变为 1,169。最终 writer 仍须保留共享块语义。
 - SYSTEM 对照工程重建的 V2。V149 在头显上编译 ART，V152 跨两张分区安装。分区分配记录见 `build_vrx_wm_size.py` 和 `probe_usb_vrx_display_query_v152/build.json`。SYSTEM 只改变 services.jar 和 5 个编译文件，其中 ethernet-service.vdex 只改变时间。V161 删除 watchdogd.rc。两端 9,878 组共享引用完全相同。
 - 两张镜像仍需离线 Android 12L ART 编译、精确装配、两次独立整图构建及文件系统验收。后续用 `tools/audit_system_trees.py <分区名> --candidate <新镜像>` 验证整图哈希和整树，再做独立逐字节比较与 `e2fsck -fn`。基准差分与组件核对均无法证明实机功能。

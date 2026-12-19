@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src/system-ext"
 OUT = ROOT / "out"
 sys.path[:0] = [str(ROOT / "tools")] + [
-    str(SRC / p) for p in ("config", "native_services", "tracking", "xrcb_overlay")
+    str(SRC / p) for p in ("config", "native_services", "tracking", "xrcb_overlay", "camera_backend_build2")
 ]
 import build_config
 import build_native
@@ -67,6 +67,34 @@ def earlier(tag: str) -> dict[str, Path]:
     }
 
 
+def private_camera(tag: str) -> dict[str, Path]:
+    """Validate the two same-run source receipts and owner-only files before comparison."""
+    import build_factory_pair as pair
+    import validate_system_ext_b_staging as staging
+
+    root = pair.run_root(tag)
+    manifest = json.loads((ROOT / staging.MANIFEST).read_text("utf-8"))
+    request = (str(root), "backend-full-" + tag, "service-" + tag)
+    found, state, issues = staging._local_camera_bindings(ROOT, manifest, request)
+    require(not issues and state["private_output_opened"] and found == dict.fromkeys(pair.TARGETS, True),
+            f"Camera receipt validation failed: {list(issues)}")
+    receipt = staging._private_normal_path(root / "receipt.json", False)
+    staging._owner_acl(root, [receipt])
+    data = json.loads(receipt.read_text("utf-8"))
+    require(data["run"] == tag and data["historical_receipt_sha256"] == pair.BUILD2_RECEIPT
+            and data["inputs"] == {n: pin for n, pin in pair.SOURCES.values()}
+            and data["readback_used_as_input"] is False and data["historical_binary_used_as_build_input"] is False
+            and data["device_operations"] == [], "Invalid camera input record")
+    require(data["members"] == {p: {"bytes": size, "sha256": pin} for p, (size, pin) in pair.TARGETS.items()},
+            "Unexpected private members")
+    sources = (Path(pair.__file__), Path(pair.backend.__file__), Path(pair.service.__file__),
+               Path(pair.calibration.__file__), Path(pair.pose.__file__),
+               pair.HERE / "build2-ordinary-lock.json", pair.HERE.parent / "controller-local-toolchain-lock.json")
+    require(data["sources"] == {p.relative_to(ROOT).as_posix(): build_native.sha_file(p) for p in sources},
+            "Camera recipe or source lock changed")
+    return pair.locations(root, tag)
+
+
 def compare(volume, members: dict[str, Path]) -> None:
     """Compare content directly, without trusting a target hash from the build."""
     for name, path in members.items():
@@ -79,6 +107,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs=2)
     parser.add_argument("--earlier-run")
+    parser.add_argument("--camera-runs", nargs=2, help="Two separate camera-from-persist build tags")
     parser.add_argument("--pose-apk", type=Path)
     args = parser.parse_args()
     first, second = args.runs
@@ -86,6 +115,12 @@ def main() -> int:
         validate_tag(tag)
     require(first != second, "Specify two distinct run names")
     a, b = [check_run(OUT / "source_build" / tag, LANES) for tag in args.runs]
+    if args.camera_runs:
+        require(args.camera_runs[0] != args.camera_runs[1], "Specify different camera runs")
+        for inventory, tag in zip((a, b), args.camera_runs, strict=True):
+            camera = private_camera(tag)
+            require(not inventory.keys() & camera.keys(), "Camera pair overlaps another lane")
+            inventory.update(camera)
     for name in a:
         require(not a[name].samefile(b[name]), f"Shared output: {name}")
         require(a[name].read_bytes() == b[name].read_bytes(), f"Run mismatch: {name}")
@@ -103,6 +138,7 @@ def main() -> int:
     print(json.dumps({
         "partition": "system_ext_b", "reference": anchor, "runs": args.runs,
         "matches_both_runs_and_readback": len(a),
+        "camera_runs": args.camera_runs,
         "earlier_run": args.earlier_run, "earlier_matches": len(extras) - int(POSE in extras),
         "approved_prebuilt_checked": POSE in extras, "distinct_paths": len(a) + len(extras),
         "complete_image_verified": False, "device_access": False,

@@ -116,14 +116,24 @@ def stage_private_headers(archive, stage, common):
             count+=1
     return count
 
-def main():
+def link_files(core, lock, stock, gsi, fresh=None):
+    """Use only digest-verified stock link libraries, optionally staged from factory images."""
+    result = {}
+    for names, base in ((stock, STOCK), (gsi, VNDK)):
+        for name in names:
+            path = local_unlinked(fresh / name) if fresh is not None else core.confined(base / name)
+            result[name] = verified(path, lock["link_libs"][name])
+    return result
+
+
+def main(argv=None, *, fresh_links=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--run-id", required=True)
     p.add_argument("--compile-independent", action="store_true")
     p.add_argument("--factory-header", type=Path)
     p.add_argument("--factory-header-pin-file", type=Path)
     p.add_argument("--private-output-root", type=Path)
-    a = p.parse_args()
+    a = p.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", a.run_id):
         p.error("run-id must be a unique simple name")
     if a.compile_independent and (a.factory_header or a.factory_header_pin_file or a.private_output_root):
@@ -149,8 +159,7 @@ def main():
         verified(core.confined(HERE / "sources" / name), sha)
     source = core.confined(HERE / "sources")
     assembly = source / ASSEMBLY
-    donor = {name: verified(core.confined(STOCK / name), lock["link_libs"][name]) for name in STOCK_LIBS}
-    gsi = {name: verified(core.confined(VNDK / name), lock["link_libs"][name]) for name in GSI_LIBS}
+    links = link_files(core, lock, STOCK_LIBS, GSI_LIBS, fresh_links)
     for name, sha in lock["ordinary_catalog"].items():
         verified(core.confined(HERE / "catalog" / name), sha)
     approved = None
@@ -176,7 +185,7 @@ def main():
     stage.mkdir()
     report = {"schema": 1, "mode": "independent_objects" if a.compile_independent else "full_backend",
               "full_backend_built": False, "device_operations": [], "deployment_eligible": False,
-              "readback_used_as_input": False, "stock_link_libraries": len(donor)+len(gsi),
+              "readback_used_as_input": False, "stock_link_libraries": len(links),
               "catalog_required_for_backend": False, "approved_factory_header_used": bool(approved),
               "target_B_reference_sha256": EXPECTED, "objects": {}, "commands": {}}
     try:
@@ -184,7 +193,7 @@ def main():
         report["ordinary_headers_staged"] = (stage_private_headers(archive,stage,core)
             if approved is not None else core.headers(archive,stage))
         # Existing stock libraries are link-only, not copied from device readback or a prior backend.
-        for name, library in (donor | gsi).items():
+        for name, library in links.items():
             shutil.copyfile(library, stage / name)
         env = None
         if approved is not None:
@@ -243,6 +252,8 @@ def main():
         with (out/"receipt.json").open("x",encoding="utf-8") as f:
             json.dump(report,f,indent=2)
         print(json.dumps(report),flush=True)
+    if not a.compile_independent and not report["known_B_reference_exact"]:
+        raise ValueError("Fresh backend differs from the pinned B member")
 
 if __name__ == "__main__":
     main()

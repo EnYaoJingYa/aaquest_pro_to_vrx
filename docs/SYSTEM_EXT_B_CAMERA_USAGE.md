@@ -1,4 +1,6 @@
-# SYSTEM_EXT_B 相机组件验收与复编
+# SYSTEM_EXT_B 相机组件
+
+当前工程已从锁定的工厂镜像直接生成校准并完成两次独立复编，两份相机成员均逐字节对上手动回读。请使用[相机组合配方与验证命令](SYSTEM_EXT_B_MEMBERS.md#私有相机产物)。下文保留早期追溯记录及当时的阻塞情况。
 
 ## 相机后端 `libvrx_meta_camera_backend.so`
 

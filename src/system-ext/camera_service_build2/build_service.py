@@ -62,7 +62,7 @@ def fresh_backend(support, root, receipt):
     return binary
 
 
-def main(argv=None):
+def main(argv=None, *, fresh_links=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--private-root", required=True, type=Path)
     p.add_argument("--new-backend-receipt", required=True, type=Path)
@@ -105,11 +105,7 @@ def main(argv=None):
         catalog = support.verified(core.confined(BACKEND / "catalog/vrx_meta_camera_mux_catalog.h"),
                                    CATALOG_SHA256)
         archive = core.confined(ROOT / "toolchain/local/controller-aosp-headers-2df3781.tar.gz")
-        libs = {
-            name: support.verified(core.confined(base / name), lock["link_libs"][name])
-            for names, base in ((STOCK_LIBS, support.STOCK), (GSI_LIBS, support.VNDK))
-            for name in names
-        }
+        libs = support.link_files(core, lock, STOCK_LIBS, GSI_LIBS, fresh_links)
         result = private / ("service-" + a.run_id)
         result.mkdir(exist_ok=False)
         target = result / TARGET

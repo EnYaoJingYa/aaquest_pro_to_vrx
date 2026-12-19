@@ -33,6 +33,7 @@ class SourceBuildTests(unittest.TestCase):
             "system-ext-xrcb",
             "camera-backend",
             "camera-service",
+            "camera-from-persist",
             "odm-xr-apex",
             "odm-b",
         ):
@@ -46,6 +47,23 @@ class SourceBuildTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_sources.validate_tag("../escape")
 
+    def test_private_selection(self) -> None:
+        class Args:
+            all = False
+            group = "private"
+            include_private_camera = True
+            private_camera_root = None
+
+        args = Args()
+        registry = build_sources.lanes()
+        self.assertEqual(build_sources.selected_lanes(args, registry), ["camera-from-persist"])
+        args.private_camera_root = ROOT
+        self.assertEqual(build_sources.selected_lanes(args, registry), ["camera-backend", "camera-service"])
+        args.group = None
+        args.lanes = ["camera-from-persist"]
+        with self.assertRaises(ValueError):
+            build_sources.selected_lanes(args, registry)
+
     def test_no_private_lane_in_default_all(self) -> None:
         class Args:
             all = True
@@ -56,6 +74,7 @@ class SourceBuildTests(unittest.TestCase):
         selected = build_sources.selected_lanes(Args(), build_sources.lanes())
         self.assertNotIn("camera-backend", selected)
         self.assertNotIn("camera-service", selected)
+        self.assertNotIn("camera-from-persist", selected)
         self.assertIn("mrengine", selected)
 
 

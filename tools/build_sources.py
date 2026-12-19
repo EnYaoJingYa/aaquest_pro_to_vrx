@@ -1,9 +1,8 @@
 """Unified source-build entry point for the consolidated Quest Pro v74 / VRX project.
 
-The driver invokes only tracked source recipes, writes products below the
-ignored ``out/`` directory, and never opens readback images or contacts a
-device.  Lanes that require a local Android SDK or an owner-only private
-camera calibration directory are explicit command-line prerequisites.
+The driver invokes tracked source recipes. Ordinary products stay in out/,
+private camera binaries stay in an owner-only workspace outside Git.
+It never opens readback images or contacts a device.
 """
 
 from __future__ import annotations
@@ -69,6 +68,7 @@ def lanes() -> dict[str, Lane]:
         Lane("imu-service", "sdk", "Compile SYSTEM_EXT IMU service executable", "src/system_recovery/imu_v336_service/build.py"),
         Lane("camera-backend", "private", "Full private-calibrated camera backend", "src/system-ext/camera_backend_build2/build_backend.py"),
         Lane("camera-service", "private", "Full private-calibrated camera service", "src/system-ext/camera_service_build2/build_service.py", ("camera-backend",)),
+        Lane("camera-from-persist", "private", "Rebuild both camera members from locked factory images", "src/system-ext/camera_backend_build2/build_factory_pair.py"),
     )
     return {row.lane_id: row for row in rows}
 
@@ -218,11 +218,16 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         if sdk_root is None:
             raise ValueError("--sdk-root is required for the imu-service lane")
         return [*base, "--sdk-root", str(sdk_root), "--run-id", f"service-{tag}"], 1200
+    if lane_id == "camera-from-persist":
+        return [*base, "--run-name", tag], 1800
     if lane_id == "camera-backend":
         if private_root is None:
             raise ValueError("--private-camera-root is required for the camera-backend lane")
         private_root = private_root.resolve()
-        for name in ("vrx_qvr_camera_factory_calibration.h", "calibration-header.sha256"):
+        pin = "generated_header.sha256"
+        if not (private_root / pin).is_file():
+            pin = "calibration-header.sha256"
+        for name in ("vrx_qvr_camera_factory_calibration.h", pin):
             if not (private_root / name).is_file():
                 raise FileNotFoundError(f"Missing private camera input: {name}")
         return [
@@ -230,7 +235,7 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             "--run-id", f"src-{tag}",
             "--private-output-root", str(private_root),
             "--factory-header", str(private_root / "vrx_qvr_camera_factory_calibration.h"),
-            "--factory-header-pin-file", str(private_root / "calibration-header.sha256"),
+            "--factory-header-pin-file", str(private_root / pin),
         ], 1200
     if lane_id == "camera-service":
         if private_root is None:
@@ -277,6 +282,15 @@ def selected_lanes(args, registry: dict[str, Lane]) -> list[str]:
             raise ValueError("Private group requires --include-private-camera")
     else:
         selected = list(args.lanes or ())
+    # The complete factory path replaces the two manual-header steps when
+    # no legacy binding was supplied. Do not compile the pair twice.
+    if args.all or args.group == "private":
+        skip = ({"camera-from-persist"} if getattr(args, "private_camera_root", None)
+                else {"camera-backend", "camera-service"})
+        selected = [name for name in selected if name not in skip]
+    if "camera-from-persist" in selected and (
+            {"camera-backend", "camera-service"} & set(selected) or getattr(args, "private_camera_root", None)):
+        raise ValueError("Choose either the factory build or a manual camera binding")
     if not selected:
         raise ValueError("Select --lanes, --group, or --all")
     # Add declared dependencies while preserving registry order.
@@ -305,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--private-camera-root", type=Path,
                         help="Owner-only directory containing the authorized private camera headers and pins")
     parser.add_argument("--include-private-camera", action="store_true",
-                        help="Include camera-backend and camera-service in --all")
+                        help="Include the camera pair from locked persist or supplied private binding")
     args = parser.parse_args(argv)
 
     registry = lanes()

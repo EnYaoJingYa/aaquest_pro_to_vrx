@@ -1,5 +1,10 @@
 # Offline V365 Build2 camera backend
 
+The complete [factory pair recipe](../../../docs/SYSTEM_EXT_B_MEMBERS.md) invokes both source
+builders and generates private headers from the pinned VRX persist image.
+Run `python -I -B tools/build_sources.py --lanes camera-from-persist --run-name camera-new`
+from the project root with a fresh tag. The following commands describe individual steps.
+
 This recipe builds the backend library, not the distinct camera service or a
 SYSTEM_EXT_B image. The pinned camera catalog is a companion service input only.
 The backend link never reads it as C++ source.
