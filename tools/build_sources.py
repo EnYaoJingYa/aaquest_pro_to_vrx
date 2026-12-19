@@ -40,6 +40,7 @@ def lanes() -> dict[str, Lane]:
         Lane("odm-clocks", "core", "Compile ODM clocks HAL", "src/odm/clocks/build_clocks.py"),
         Lane("odm-controller-session", "core", "Compile ODM controller-session helper", "src/odm/controller-session/build_controller_session.py"),
         Lane("odm-head-helper", "core", "Compile ODM VRX controller/head helper", "src/odm/build_head_helper.py"),
+        Lane("odm-xr-apex", "sdk", "Rebuild exact final ODM Quest XR APEX from source rules", "recipes/images/odm_apex/build_xr_apex.py"),
         Lane("controller-scaffold", "core", "Compile SYSTEM_EXT V365 controller scaffold", "src/system-ext/build_controller.py"),
         Lane("imu-rc", "core", "Generate IMU service init declaration", "src/system_recovery/imu_service_rc_v238/build_service_rc.py"),
         Lane("camera-catalog", "core", "Compile camera world-tracking catalog", "src/system_recovery/camera_catalog/build_catalog.py"),
@@ -101,6 +102,19 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             "--debugfs", "toolchain/local/ext4/debugfs.exe",
             "--run-name", f"head-{tag}",
         ], 600
+    if lane_id == "odm-xr-apex":
+        if sdk_root is None:
+            raise ValueError("--sdk-root is required for the odm-xr-apex lane")
+        return [
+            *base,
+            "--quest-odm", "inputs/blobs/quest_pro_v74/quest_odm.img",
+            "--vrx-persist", "inputs/blobs/vrx_1154/vrx_persist.img",
+            "--runtime-keys", "inputs/blobs/rom_runtime_dev_keys",
+            "--toolchain", "toolchain/local/ext4",
+            "--ext4-module", "toolchain/local/python-ext4",
+            "--sdk-root", str(sdk_root),
+            "--output", str(ROOT / "out/odm_apex" / f"source-{tag}"),
+        ], 1800
     if lane_id == "controller-scaffold":
         return [*base, "--match-v365", "--local-deps", "--run-name", tag], 900
     if lane_id == "imu-rc":
