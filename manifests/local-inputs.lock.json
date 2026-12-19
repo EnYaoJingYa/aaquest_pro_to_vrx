@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "target": "V365",
+  "scope": "selected original images and EXT utilities; not full build closure",
+  "items": [
+    {
+      "path": "inputs/blobs/quest_pro_v74/quest_product.img",
+      "kind": "quest_pro_v74_stock",
+      "bytes": 339931136,
+      "sha256": "4752ae78d0cf103ad5a2849b26209879cefec362f22d663878832af079fc28da"
+    },
+    {
+      "path": "inputs/blobs/vrx_1154/vrx_product_b.img",
+      "kind": "vrx_1154_extracted",
+      "bytes": 261746688,
+      "sha256": "f09adaa988993c3b4ba8beded42957033ca807434033b4b7eff51515de03117c"
+    },
+    {
+      "path": "inputs/blobs/quest_pro_v74/quest_system.img",
+      "kind": "quest_pro_v74_stock",
+      "bytes": 1178271744,
+      "sha256": "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf"
+    },
+    {
+      "path": "inputs/blobs/vrx_1154/vrx_system_b.img",
+      "kind": "vrx_1154_extracted",
+      "bytes": 1610387456,
+      "sha256": "5a7d402029fe99a871ddb17dc43423f51f40f82b8160cd97c58ffbf253cb64ab"
+    },
+    {
+      "path": "inputs/blobs/quest_pro_v74/quest_system_ext.img",
+      "kind": "quest_pro_v74_stock",
+      "bytes": 1357778944,
+      "sha256": "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"
+    },
+    {
+      "path": "inputs/blobs/vrx_1154/vrx_system_ext_b.img",
+      "kind": "vrx_1154_extracted",
+      "bytes": 2040688640,
+      "sha256": "dac890fb750122be346524f3c38d4ed89ed963a7bf3ba01d9921057bc1743dcd"
+    },
+    {
+      "path": "inputs/blobs/quest_pro_v74/quest_vendor.img",
+      "kind": "quest_pro_v74_stock",
+      "bytes": 274432000,
+      "sha256": "9566f0befd444d8bfc591d5b40abdee7044fb005d3cd8c9e114ee14599b4fa84"
+    },
+    {
+      "path": "inputs/blobs/vrx_1154/vrx_vendor_b.img",
+      "kind": "vrx_1154_extracted",
+      "bytes": 874868736,
+      "sha256": "684cd97770f27bc12431c3b150b19b6ba1f42f5ef12502cdd8e875c7593b902b"
+    },
+    {
+      "path": "inputs/blobs/quest_pro_v74/quest_odm.img",
+      "kind": "quest_pro_v74_stock",
+      "bytes": 73330688,
+      "sha256": "cdd0593c60aa8a204a27ef3d9a7cdd1baf3e68942230cd8b95d924e638661a7e"
+    },
+    {
+      "path": "inputs/blobs/vrx_1154/vrx_odm_b.img",
+      "kind": "vrx_1154_extracted",
+      "bytes": 1167360,
+      "sha256": "233f4a61f860706d98b489dcc8dae5ac210f975b48e55146185a34746edba17d"
+    },
+    {
+      "path": "toolchain/local/ext4/debugfs.exe",
+      "kind": "offline_tool",
+      "bytes": 181779,
+      "sha256": "cb2228400b88b60e685d7ca8815b7f3d7773aeb53f2943586545b66568dd745a"
+    },
+    {
+      "path": "toolchain/local/ext4/e2fsck.exe",
+      "kind": "offline_tool",
+      "bytes": 274963,
+      "sha256": "aadfcfbb1f69e2e4af9980c566f718d34177acb4529a6ae29af4f2f01984f378"
+    },
+    {
+      "path": "toolchain/local/ext4/mke2fs.exe",
+      "kind": "offline_tool",
+      "bytes": 112147,
+      "sha256": "331db8437a30d2fde2c0e49572ab413832dc907e2a902f21720be81cdae68d42"
+    },
+    {
+      "path": "toolchain/local/ext4/resize2fs.exe",
+      "kind": "offline_tool",
+      "bytes": 50195,
+      "sha256": "1f4a0b059e8fab833dc618f5f32418c65c5f374bd6d3b1b71d2241555c2d6cab"
+    },
+    {
+      "path": "toolchain/local/ext4/cygblkid-1.dll",
+      "kind": "offline_tool",
+      "bytes": 292883,
+      "sha256": "876bff927ac5f50be592153599f2a24b3eac7d857ae208294580325aadcdf6a1"
+    },
+    {
+      "path": "toolchain/local/ext4/cygcom_err-2.dll",
+      "kind": "offline_tool",
+      "bytes": 12819,
+      "sha256": "00ae02a58608150cd8769e63516107e48536405b39034c906740bdc2594fced5"
+    },
+    {
+      "path": "toolchain/local/ext4/cyge2p-2.dll",
+      "kind": "offline_tool",
+      "bytes": 29715,
+      "sha256": "78ac95572cfc877698bb0b5387b01923bf6e5681b3c6bd8335bec1e54a595389"
+    },
+    {
+      "path": "toolchain/local/ext4/cygext2fs-2.dll",
+      "kind": "offline_tool",
+      "bytes": 281619,
+      "sha256": "b958e08a0c03bb5c48905f2360e97bac82379ea038efc946490bc9d91bb34778"
+    },
+    {
+      "path": "toolchain/local/ext4/cyggcc_s-seh-1.dll",
+      "kind": "offline_tool",
+      "bytes": 98323,
+      "sha256": "457fe25a2e7c489654d8f4b5ab384485a3f4acc86d9d00c3835dbae9072317a8"
+    },
+    {
+      "path": "toolchain/local/ext4/cygiconv-2.dll",
+      "kind": "offline_tool",
+      "bytes": 1104915,
+      "sha256": "ef60ac449ec718c1724bad21c9e0c9904659ada9644f3ac7ea8ad5d5b8d8140e"
+    },
+    {
+      "path": "toolchain/local/ext4/cygintl-8.dll",
+      "kind": "offline_tool",
+      "bytes": 201747,
+      "sha256": "898d8279da22f88fad04ee2ed9a82572a6bc6b425893849bcb8ecac76148fe48"
+    },
+    {
+      "path": "toolchain/local/ext4/cygss-2.dll",
+      "kind": "offline_tool",
+      "bytes": 22547,
+      "sha256": "ebffb56beb6059cb3970c288e157ada1168079e6825bf438c16a451f67051720"
+    },
+    {
+      "path": "toolchain/local/ext4/cyguuid-1.dll",
+      "kind": "offline_tool",
+      "bytes": 28179,
+      "sha256": "9abd4a72f3144c9aa9d7b61bf4d57794859434067d93ac998eecf911bcfe6b47"
+    },
+    {
+      "path": "toolchain/local/ext4/cygwin1.dll",
+      "kind": "offline_tool",
+      "bytes": 3246645,
+      "sha256": "ed9d5379061e5de79c3375cc62246c2142ea1c97d94f4d16bfbea6fb1b7fc889"
+    }
+  ]
+}

@@ -13,7 +13,7 @@ import uuid
 # Reuse the main driver's path/link guard and fresh output writer.
 import build_v365_offline as driver
 
-ROOT = Path(__file__).absolute().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 
 SYSTEM_EXT4_PREFLIGHT = "recipes/images/system_ext4_preflight/preflight_system_ext4.py"
 PREFLIGHT_BLOCK = "capability_verification_required"

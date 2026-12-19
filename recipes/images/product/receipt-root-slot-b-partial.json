@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "partition": "product",
+  "coverage": "partial",
+  "origin": "root_read_only_product_slot_b",
+  "entries": {
+    "/etc/build.prop": {
+      "sha256": "4a801b8a322a0c2c76470c394e00a7c303b003a27693f6ee98adca2f76c2f276"
+    }
+  }
+}

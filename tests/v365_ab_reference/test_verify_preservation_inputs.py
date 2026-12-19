@@ -14,7 +14,9 @@ import verify_preservation_inputs as lock
 
 class PreservationInputsTests(unittest.TestCase):
     def setUp(self) -> None:
-        fixture = tempfile.TemporaryDirectory(prefix="stock_fixture_", dir=Path(__file__).parent)
+        fixture = tempfile.TemporaryDirectory(
+            prefix="stock_fixture_", dir=Path(__file__).resolve().parent
+        )
         self.addCleanup(fixture.cleanup)
         self.stock = Path(fixture.name)
         self.inventory = []

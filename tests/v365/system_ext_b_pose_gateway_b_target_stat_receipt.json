@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "class": "system_ext_b_pose_gateway_independent_target_stat",
+  "member_path": "app/VrxPoseGatewayV7/PoseGateway.apk",
+  "metadata": {
+    "type": "regular",
+    "mode": "0644",
+    "uid": 0,
+    "gid": 0,
+    "nlink": 1
+  },
+  "reference": {
+    "identity_receipt": "tests/v365/readback_b_base_receipt.json",
+    "identity_receipt_sha256": "2d9cf3c3902990453d10e971cd0d57962699e42111e01646372b5fda5c9618de",
+    "partition": "system_ext_b",
+    "slot": "_b",
+    "metadata_index": 1,
+    "logical_bytes": 1357778944,
+    "base_sha256": "ab1fcbb19d96de4d52d656e2183a2771a9d9e29e47c61896bf0d7c41d96241f4",
+    "approved_metadata_tables_sha256": "b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb"
+  },
+  "observation": {
+    "independent_owner_authorized_exact_named_member_stat": true,
+    "exit_code": 0,
+    "filesystem_metadata_bytes_read": 197908,
+    "byte_cap": 8388608,
+    "member_body_bytes_read": 0,
+    "member_content_hash_computed": false,
+    "extended_attributes_read": false,
+    "readback_used_as_build_input": false,
+    "image_written": false,
+    "device_accessed": false
+  }
+}

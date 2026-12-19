@@ -1,0 +1,14 @@
+service vrx-meta-imu-service /system_ext/bin/vrx-meta-imu-service
+    class main
+    user system
+    group system
+    interface vendor.oculus.hardware.sensors@1.0::IImu default
+    restart_period 8
+
+# The physical SSC registry is empty at "boot" on V237. Keep the ODM's
+# boot_completed fallback and start discovery after Android enables the display.
+on boot
+    start vrx-meta-imu-service
+
+on property:service.bootanim.exit=1
+    start vrx-ssc-imu-temperature

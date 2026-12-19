@@ -14,7 +14,7 @@ STOCK_DIR = Path(
     r"E:\Gao_Ji\ThinkReality_VRX\vrx_device_firmware_backup\GeekFlashTool_Readback_20261116195558772"
 )
 STOCK_ID = "GeekFlashTool_Readback_20261116195558772"
-RECEIPT = Path(__file__).absolute().with_name("direct_preservation_receipt.json")
+RECEIPT = Path(__file__).resolve().with_name("direct_preservation_receipt.json")
 RECEIPT_SHA256 = "f45b11f159c88d959bc44d178739553cd45f040613fbe2b2296ed222d8fe12c2"
 ALLOWLIST = tuple(f"{p}_{s}" for p in ("boot", "recovery", "dtbo", "dsp", "bluetooth") for s in ("a", "b"))
 

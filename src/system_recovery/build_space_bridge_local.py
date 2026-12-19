@@ -24,7 +24,7 @@ SOURCE_HASHES = {
     "include/openxr/openxr.h": "d8bc0c759dbecfbd29901418f809d919f2d1ab6c710ab5fdf5205766fb92910b",
     "include/openxr/openxr_platform_defines.h": "59a5369c34013beeea505aa0465768acad558ac016bab3320780e2a653a07bfb",
 }
-HELPER_HASH = "d9592e261b9a8fbd7d8c12993e05d7022f5c3e291d1808e06dfe9c69f8d2280b"
+HELPER_HASH = "7aad29b126e736a155e86862e646828ba37d9a963bfac36f5b3e631400fe1df2"
 
 
 def build(name: str) -> dict:
@@ -53,8 +53,20 @@ def build(name: str) -> dict:
         helper.checked_file(project, ndk_root / item["path"], item["sha256"])
     expected_files = {item["path"] for item in ndk_lock["files"]}
     actual_files = {p.relative_to(ndk_root).as_posix() for p in ndk_root.rglob("*") if p.is_file()}
-    if actual_files != expected_files:
+    allowed_camera_runtime = {
+        "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/32/crtbegin_so.o":
+            "bebf9819c33047a4f32430adb255f278a6dec07269b0a0dd750339fa4dea40d6",
+        "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/32/crtend_so.o":
+            "60ac71634f21a7b2ba70e0c60deaaeee2058f4aa06b7000dc63677771a87c3b6",
+        "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/32/libandroid.so":
+            "45a87cdb9977b1229aa6f1c78a8a0d802add043503639f38b7b2b611daacd80f",
+    }
+    unexpected_files = actual_files - expected_files - set(allowed_camera_runtime)
+    if unexpected_files or not expected_files.issubset(actual_files):
         raise ValueError("Unexpected NDK file inventory")
+    for relative, digest in allowed_camera_runtime.items():
+        if relative in actual_files:
+            helper.checked_file(project, ndk_root / relative, digest)
     for tool, digest in helper.TOOLS.items():
         helper.checked_file(project, tools / tool, digest)
     crt_dir = local / "system-bridge-crt32"

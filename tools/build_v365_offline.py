@@ -18,7 +18,7 @@ import sys
 import uuid
 from typing import Any
 
-ROOT = Path(__file__).absolute().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = "tests/v365_driver/reviewed-inputs.json"
 CATALOG_SHA256 = "51df6f0ca1478009969a2499d1c3efab0c75b8355e17e75dae35df0b9441ed6d"
 TARGETS = ("product", "clocks", "controller-session")

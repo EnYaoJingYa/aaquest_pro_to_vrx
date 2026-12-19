@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "class": "system_ext_b_authorized_existing_prebuilt_identity",
+  "member_path": "app/VrxPoseGatewayV7/PoseGateway.apk",
+  "source_role": "separately_sourced_existing_local_prebuilt_only",
+  "historical_artifact_identity": "offline_vrx_controller_pose_gateway_v32_20261217/candidate.v32-ring-window/pose-gateway.apk",
+  "bytes": 1213002,
+  "sha256": "7355d76c25c7eb1a8ab3d4d0c755ad5c9e6d89dfded32b4e2451fab5cdb2f717",
+  "regular_file_observed": true,
+  "before_after_file_stat_stable": true,
+  "verified_by_separate_read_only_host_identity_check": true,
+  "b_comparison_basis": "existing 2026-12-18 manual SYSTEM_EXT_B single-member identity",
+  "matches_existing_B_single_member_identity": true,
+  "original_producer_history_records": [
+    50876,
+    50879
+  ],
+  "later_member_identity_history_records": [
+    54740,
+    54747
+  ],
+  "readback_reopened_this_check": false,
+  "readback_used_as_build_input": false,
+  "source_built_this_check": false,
+  "modified_or_resigned": false,
+  "artifact_staged": false,
+  "writer_authorized": false
+}

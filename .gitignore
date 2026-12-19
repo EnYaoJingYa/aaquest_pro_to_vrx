@@ -1,10 +1,15 @@
 /inputs/blobs/
 /out/
 __pycache__/
+*.pyc
+.pytest_cache/
 *.img
 *.bin
+*.o
 *.apk
 *.zip
+*.log
 *.keystore
 *.pem
 *.key
+/toolchain/local/

@@ -1,0 +1,325 @@
+"""Unified source-build entry point for the consolidated Quest Pro v74 / VRX project.
+
+The driver invokes only tracked source recipes, writes products below the
+ignored ``out/`` directory, and never opens readback images or contacts a
+device.  Lanes that require a local Android SDK or an owner-only private
+camera calibration directory are explicit command-line prerequisites.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import uuid
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@dataclass(frozen=True)
+class Lane:
+    lane_id: str
+    group: str
+    description: str
+    script: str
+    depends_on: tuple[str, ...] = ()
+
+
+def lanes() -> dict[str, Lane]:
+    rows = (
+        Lane("camera-profile", "core", "Generate SYSTEM_EXT camera profile", "src/system-ext/camera_profile/build_profile.py"),
+        Lane("camera-init-rc", "core", "Generate camera service init declaration", "src/system-ext/camera_init_rc/build_init_rc.py"),
+        Lane("system-ext-vintf", "core", "Generate SYSTEM_EXT framework VINTF", "src/system-ext/system_ext_vintf/build_vintf.py"),
+        Lane("odm-clocks-manifest", "core", "Generate ODM clocks VINTF manifest", "recipes/images/odm_clocks_manifest/manifest.py"),
+        Lane("odm-clocks", "core", "Compile ODM clocks HAL", "src/odm/clocks/build_clocks.py"),
+        Lane("odm-controller-session", "core", "Compile ODM controller-session helper", "src/odm/controller-session/build_controller_session.py"),
+        Lane("odm-head-helper", "core", "Compile ODM VRX controller/head helper", "src/odm/build_head_helper.py"),
+        Lane("controller-scaffold", "core", "Compile SYSTEM_EXT V365 controller scaffold", "src/system-ext/build_controller.py"),
+        Lane("imu-rc", "core", "Generate IMU service init declaration", "src/system_recovery/imu_service_rc_v238/build_service_rc.py"),
+        Lane("camera-catalog", "core", "Compile camera world-tracking catalog", "src/system_recovery/camera_catalog/build_catalog.py"),
+        Lane("camera-core", "core", "Compile recovered camera core objects", "src/system-ext/camera_core_recovery/build_core.py"),
+        Lane("controller-gateway-core", "core", "Link offline controller gateway core", "src/controller-gateway-core/build_gateway_core.py"),
+        Lane("controller-pose-android", "core", "Compile controller pose codec AArch64 object", "src/controller-pose-core/build_pose_codec.py"),
+        Lane("display-check", "core", "Compile installed-display diagnostic ELF", "src/system_vendor_rebuild/build_display_check.py"),
+        Lane("space-bridge-local", "core", "Link local VRX space bridge", "src/system_recovery/build_space_bridge_local.py"),
+        Lane("product", "core", "Build PRODUCT candidate from Quest stock", "recipes/images/product/build_product.py"),
+        Lane("system-vndk", "core", "Build SYSTEM VNDK component", "recipes/images/system_vndk/build_system_vndk.py"),
+        Lane("system-composer", "core", "Build SYSTEM composer manifest", "recipes/images/system_composer/build_system_composer.py"),
+        Lane("system-overlay", "core", "Build SYSTEM_B two-file overlay", "recipes/images/system_overlay/build_system_overlay.py"),
+        Lane("vendor-multimedia", "core", "Build original-only vendor multimedia archive", "recipes/images/vendor_multimedia/build_vendor_multimedia.py"),
+        Lane("vendor-volume-tables", "core", "Build original-only vendor volume XML", "recipes/images/vendor_volume_tables/volume_tables.py"),
+        Lane("camera-backend-independent", "core", "Compile independent camera backend objects", "src/system-ext/camera_backend_build2/build_backend.py"),
+        Lane("mrengine", "sdk", "Rebuild libmrengine patch chain from stock + source", "src/system-ext/mrengine/build_mrengine.py"),
+        Lane("imu-library", "sdk", "Compile SYSTEM_EXT IMU shared library", "src/system_recovery/imu_v336/build.py"),
+        Lane("imu-service", "sdk", "Compile SYSTEM_EXT IMU service executable", "src/system_recovery/imu_v336_service/build.py"),
+        Lane("camera-backend", "private", "Full private-calibrated camera backend", "src/system-ext/camera_backend_build2/build_backend.py"),
+        Lane("camera-service", "private", "Full private-calibrated camera service", "src/system-ext/camera_service_build2/build_service.py", ("camera-backend",)),
+    )
+    return {row.lane_id: row for row in rows}
+
+
+def require_path(relative: str, kind: str = "file") -> Path:
+    path = ROOT / relative
+    valid = path.is_file() if kind == "file" else path.is_dir()
+    if not valid:
+        raise FileNotFoundError(f"Missing required {kind}: {relative}")
+    return path
+
+
+def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
+                private_root: Path | None) -> tuple[list[str], int]:
+    script = lanes()[lane_id].script
+    base = [sys.executable, "-B", script]
+    if lane_id == "camera-profile":
+        return [*base, "--output-dir", str(run_root / "camera-profile")], 120
+    if lane_id == "camera-init-rc":
+        return [*base, "--output-dir", str(run_root / "camera-init-rc")], 120
+    if lane_id == "system-ext-vintf":
+        return [*base, "--output-dir", str(run_root / "system-ext-vintf")], 120
+    if lane_id == "odm-clocks-manifest":
+        return [*base, "build", "--run-dir", str(run_root / "odm-clocks-manifest")], 300
+    if lane_id == "odm-clocks":
+        return [*base, "--run-name", f"clocks-local-{tag}"], 600
+    if lane_id == "odm-controller-session":
+        return [*base, "--run-name", f"controller-session-local-{tag}"], 600
+    if lane_id == "odm-head-helper":
+        return [
+            *base,
+            "--llvm-bin", "toolchain/local/controller-r27d/toolchains/llvm/prebuilt/windows-x86_64/bin",
+            "--headers", "inputs/blobs/toolchains/aosp_vndk31_headers_2df3781.tar.gz",
+            "--vndk", "inputs/blobs/android_12l_gsi/gsi_vndk_v30.apex",
+            "--quest-system", "inputs/blobs/quest_pro_v74/quest_system.img",
+            "--debugfs", "toolchain/local/ext4/debugfs.exe",
+            "--run-name", f"head-{tag}",
+        ], 600
+    if lane_id == "controller-scaffold":
+        return [*base, "--match-v365", "--local-deps", "--run-name", tag], 900
+    if lane_id == "imu-rc":
+        return [*base, "--run-id", f"rc-{tag}"], 120
+    if lane_id == "camera-catalog":
+        return [*base, "--run-id", f"catalog-{tag}"], 300
+    if lane_id == "camera-core":
+        return [*base, "--run-id", f"core-{tag}"], 900
+    if lane_id == "controller-gateway-core":
+        return [*base, "--run-name", f"gateway-{tag}"], 900
+    if lane_id == "controller-pose-android":
+        return [*base, "--android-only", "--run-name", f"pose-{tag}"], 600
+    if lane_id == "display-check":
+        return [*base, "--run-name", f"display-check-{tag}"], 600
+    if lane_id == "space-bridge-local":
+        return [*base, "--run-name", f"space-bridge-{tag}"], 600
+    if lane_id == "product":
+        return [
+            *base,
+            "--source", "inputs/blobs/quest_pro_v74/quest_product.img",
+            "--toolchain", "toolchain/local/ext4",
+            "--ext4-module", "toolchain/local/python-ext4",
+            "--output", str(ROOT / "out/product" / f"source-{tag}"),
+        ], 1200
+    if lane_id == "system-vndk":
+        return [*base, "build", "--run-name", tag], 300
+    if lane_id == "system-composer":
+        return [*base, "build", "--run-name", tag], 300
+    if lane_id == "system-overlay":
+        return [*base, "build", "--run-name", tag], 600
+    if lane_id == "vendor-multimedia":
+        return [*base, "--run-name", tag], 600
+    if lane_id == "vendor-volume-tables":
+        return [*base, "build", "--run-dir", str(run_root / "vendor-volume-tables")], 300
+    if lane_id == "camera-backend-independent":
+        return [*base, "--compile-independent", "--run-id", f"independent-{tag}"], 900
+    if lane_id == "mrengine":
+        if sdk_root is None:
+            raise ValueError("--sdk-root is required for the mrengine lane")
+        return [*base, "--sdk-root", str(sdk_root), "--output-dir", str(run_root / "mrengine")], 1200
+    if lane_id == "imu-library":
+        if sdk_root is None:
+            raise ValueError("--sdk-root is required for the imu-library lane")
+        return [*base, "--sdk-root", str(sdk_root), "--run-id", f"lib-{tag}"], 1200
+    if lane_id == "imu-service":
+        if sdk_root is None:
+            raise ValueError("--sdk-root is required for the imu-service lane")
+        return [*base, "--sdk-root", str(sdk_root), "--run-id", f"service-{tag}"], 1200
+    if lane_id == "camera-backend":
+        if private_root is None:
+            raise ValueError("--private-camera-root is required for the camera-backend lane")
+        private_root = private_root.resolve()
+        for name in ("vrx_qvr_camera_factory_calibration.h", "calibration-header.sha256"):
+            if not (private_root / name).is_file():
+                raise FileNotFoundError(f"Missing private camera input: {name}")
+        return [
+            *base,
+            "--run-id", f"src-{tag}",
+            "--private-output-root", str(private_root),
+            "--factory-header", str(private_root / "vrx_qvr_camera_factory_calibration.h"),
+            "--factory-header-pin-file", str(private_root / "calibration-header.sha256"),
+        ], 1200
+    if lane_id == "camera-service":
+        if private_root is None:
+            raise ValueError("--private-camera-root is required for the camera-service lane")
+        private_root = private_root.resolve()
+        for name in ("vrx_qvr_camera_factory_head.h", "generated_head_pose_header.sha256"):
+            if not (private_root / name).is_file():
+                raise FileNotFoundError(f"Missing private camera input: {name}")
+        receipt = private_root / f"backend-src-{tag}" / "receipt.json"
+        if not receipt.is_file():
+            raise FileNotFoundError(
+                f"Fresh backend receipt is required before service build: {receipt.name}"
+            )
+        return [
+            *base,
+            "--private-root", str(private_root),
+            "--new-backend-receipt", str(receipt),
+            "--run-id", f"svc-{tag}",
+        ], 900
+    raise ValueError(f"Unknown lane: {lane_id}")
+
+
+def validate_tag(tag: str) -> None:
+    if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,20}", tag) is None:
+        raise ValueError("Run name must be 1-21 lowercase letters, digits or hyphens")
+
+
+def selected_lanes(args, registry: dict[str, Lane]) -> list[str]:
+    if args.all:
+        selected = [
+            name for name, lane in registry.items()
+            if lane.group in ("core", "sdk")
+        ]
+        if args.include_private_camera:
+            selected.extend(
+                name for name, lane in registry.items() if lane.group == "private"
+            )
+    elif args.group:
+        selected = [
+            name for name, lane in registry.items() if lane.group == args.group
+        ]
+        if args.group == "private" and args.include_private_camera is False:
+            selected = []
+            raise ValueError("Private group requires --include-private-camera")
+    else:
+        selected = list(args.lanes or ())
+    if not selected:
+        raise ValueError("Select --lanes, --group, or --all")
+    # Add declared dependencies while preserving registry order.
+    required = set(selected)
+    changed = True
+    while changed:
+        changed = False
+        for name in tuple(required):
+            for dependency in registry[name].depends_on:
+                if dependency not in required:
+                    required.add(dependency)
+                    changed = True
+    return [name for name in registry if name in required]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--list", action="store_true", help="List lanes and exit")
+    parser.add_argument("--all", action="store_true",
+                        help="Build all core and SDK lanes (plus private when included)")
+    parser.add_argument("--group", choices=("core", "sdk", "private"))
+    parser.add_argument("--lanes", nargs="+")
+    parser.add_argument("--run-name", help="Fresh run tag; defaults to a random tag")
+    parser.add_argument("--sdk-root", type=Path,
+                        help="Android SDK containing NDK 27.3.13750724 and Build Tools 35.0.0")
+    parser.add_argument("--private-camera-root", type=Path,
+                        help="Owner-only directory containing the authorized private camera headers and pins")
+    parser.add_argument("--include-private-camera", action="store_true",
+                        help="Include camera-backend and camera-service in --all")
+    args = parser.parse_args(argv)
+
+    registry = lanes()
+    if args.list:
+        print(json.dumps([
+            {
+                "lane": lane.lane_id,
+                "group": lane.group,
+                "description": lane.description,
+                "script": lane.script,
+                "depends_on": list(lane.depends_on),
+            }
+            for lane in registry.values()
+        ], indent=2))
+        return 0
+    try:
+        tag = args.run_name or ("src-" + uuid.uuid4().hex[:8])
+        validate_tag(tag)
+        if args.lanes:
+            unknown = [name for name in args.lanes if name not in registry]
+            if unknown:
+                raise ValueError("Unknown lanes: " + ", ".join(unknown))
+            if len(args.lanes) != len(set(args.lanes)):
+                raise ValueError("Duplicate lanes are not allowed")
+        selected = selected_lanes(args, registry)
+        sdk_root = args.sdk_root.resolve() if args.sdk_root else None
+        private_root = (
+            args.private_camera_root.resolve() if args.private_camera_root else None
+        )
+        run_root = ROOT / "out/source_build" / tag
+        if run_root.exists():
+            raise ValueError("Run tag already exists; choose a fresh --run-name")
+        run_root.mkdir(parents=True)
+        environment = dict(os.environ)
+        environment["PYTHONDONTWRITEBYTECODE"] = "1"
+        environment["PYTHONUTF8"] = "1"
+        results = []
+        for name in selected:
+            lane = registry[name]
+            print(f"[{len(results) + 1}/{len(selected)}] {name}: {lane.description}", flush=True)
+            command, timeout = command_for(
+                name, tag, run_root, sdk_root, private_root
+            )
+            completed = subprocess.run(
+                command,
+                cwd=ROOT,
+                env=environment,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                check=False,
+            )
+            row = {"lane": name, "exit_code": completed.returncode}
+            if completed.returncode != 0:
+                row["error"] = "lane_failed"
+                results.append(row)
+                print(json.dumps({
+                    "status": "source_build_failed",
+                    "failed_lane": name,
+                    "exit_code": completed.returncode,
+                    "stdout_tail": completed.stdout[-4000:],
+                    "stderr_tail": completed.stderr[-4000:],
+                    "results": results,
+                }, ensure_ascii=False))
+                return 1
+            results.append(row)
+        print(json.dumps({
+            "status": "source_build_passed",
+            "run_name": tag,
+            "lanes": results,
+            "outputs_gitignored": True,
+            "device_access": False,
+            "readback_used_as_input": False,
+            "full_package_created": False,
+        }, ensure_ascii=False))
+        return 0
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(json.dumps({
+            "status": "source_build_rejected",
+            "error": str(error),
+        }, ensure_ascii=False))
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
