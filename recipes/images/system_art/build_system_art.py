@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from art_inputs import ROOT, SYSTEM, EXT, JAR, WORK, TARGETS, Inputs, digest, oat_fields, require
+from vdex_order import stabilize
 
 # Three argv strings recorded by the historical compiler in the V149 OAT metadata.
 COMMANDS = {
@@ -45,7 +46,7 @@ def validate(name: str, fields: dict, outputs: dict) -> dict:
     return member
 
 
-def compile_one(images: Inputs, name: str) -> tuple[dict, dict]:
+def compile_one(images: Inputs, name: str) -> tuple[dict, dict, dict]:
     from art_guest import Guest
 
     argv = images.commands[name]
@@ -61,12 +62,22 @@ def compile_one(images: Inputs, name: str) -> tuple[dict, dict]:
             print(bytes(guest.fd[2].data)[-1000:].decode(errors="replace"), file=sys.stderr)
         raise
     outputs = {path.removeprefix(WORK + "/"): bytes(buf) for path, buf in guest.outputs.items()}
+    vdex = name + ".vdex"
+    raw = outputs[vdex]
+    jar = next(arg.removeprefix("--dex-file=") for arg in argv if arg.startswith("--dex-file="))
+    outputs[vdex], orders = stabilize(raw, images.read(jar), name)
+    verifier = {
+        "raw_sha256": digest(raw), "final_sha256": digest(outputs[vdex]),
+        "new_to_original_indices": orders, "resolved_dependencies_equal": True,
+    }
+    print(json.dumps({vdex: verifier}), flush=True)
     result = validate(name, images.expected[name], outputs)
-    return outputs, result
+    return outputs, result, verifier
 
 
 def recipe_hashes() -> dict:
-    return {name: digest((HERE / name).read_bytes()) for name in ("art_guest.py", "art_inputs.py", "build_system_art.py")}
+    scripts = ("art_guest.py", "art_inputs.py", "build_system_art.py", "vdex_order.py")
+    return {name: digest((HERE / name).read_bytes()) for name in scripts}
 
 
 def main() -> int:
@@ -83,12 +94,13 @@ def main() -> int:
     result = {"sources": recipe, "quest_system": SYSTEM, "quest_system_ext": EXT,
               "patched_jar": JAR, "unicorn_dll": UNICORN_DLL, "commands": {}, "members": {},
               "historical_binary_used_as_build_input": False, "readback_used_as_input": False,
-              "device_operations": [], "complete_image": False}
+              "device_operations": [], "complete_image": False, "vdex_order": {}}
     data = {}
     with Inputs(args.jar) as images:
         for name in selected:
             started = time.monotonic()
-            files, members = compile_one(images, name)
+            files, members, verifier = compile_one(images, name)
+            result["vdex_order"][name] = verifier
             result["commands"][name] = {"exit": 0, "argv_sha256": COMMANDS[name]}
             result["members"].update(members)
             data.update(files)

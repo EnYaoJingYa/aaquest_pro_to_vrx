@@ -116,6 +116,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | [verify_product_receipt.py](../recipes/images/product_b/verify_product_receipt.py) | 核对 PRODUCT 指定文件的树和摘要 | `--candidate-tree --receipt` |
 | [art_guest.py](../recipes/images/system_art/art_guest.py) | 运行离线 ART 的 ARM64 环境 | `由 system-art 导入` |
 | [art_inputs.py](../recipes/images/system_art/art_inputs.py) | 解析原厂 ART 和启动镜像 | `由 system-art 导入` |
+| [vdex_order.py](../recipes/images/system_art/vdex_order.py) | 固定 VDEX 的类型名编号并核对逐类依赖 | `由 system-art 导入` |
 | [check_system_ext4_capacity.py](../recipes/images/system_ext4_preflight/check_system_ext4_capacity.py) | 预检 SYSTEM 的 ext4 工具和空间 | `--self-test 只测预检逻辑` |
 | [build_system_ext_replay_members.py](../recipes/images/system_ext_b/build_system_ext_replay_members.py) | 生成装配时会被替换的成员 | `由 system-ext-b 调用` |
 | [build_system_ext_replay_motion.py](../recipes/images/system_ext_b/build_system_ext_replay_motion.py) | 编译布局重放需要的手柄和 IMU 文件 | `由 system-ext-b 调用` |

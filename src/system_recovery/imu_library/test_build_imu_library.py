@@ -20,6 +20,7 @@ class ImuBuildTest(TestCase):
         names = [arg.name for arg in command if isinstance(arg, Path) and arg.suffix == ".cpp"]
         self.assertEqual(names, list(recipe.TRANSLATION_UNITS))
         self.assertEqual(names[-1], "vrx_meta_camera_calibration.cpp")
+        self.assertIn(f"-fmacro-prefix-map={path.as_posix()}={recipe.SDK_DIAGNOSTIC_PREFIX}", command)
         self.assertIn("-Wl,--no-undefined", command)
         self.assertIn("-Wl,-soname,libvrx_meta_imu.so", command)
 

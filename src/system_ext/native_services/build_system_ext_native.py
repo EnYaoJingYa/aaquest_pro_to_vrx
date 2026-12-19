@@ -20,6 +20,8 @@ ROOT = HERE.parents[2]
 BLOBS = ROOT / "inputs/blobs"
 LOCAL = ROOT / "toolchain/local/python-ext4"
 CLANG = "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin"
+# The QXR bootstrap embeds binder_auto_utils.h's __FILE__ in assertions.
+SDK_DIAGNOSTIC_PREFIX = "E:/Gao_Ji/Ni_Xiang/android-sdk"
 TOOLS = {
     "clang++.exe": "b6845879b76d45704bb805178b358f41c1d8562f1f8603256700e752869bceab",
     "ld.lld.exe": "f6ac5b7aabb1798955fefe126b1604c949c0d8c135741e3a7cbf06e1b37cfb51",
@@ -164,11 +166,12 @@ def member(path: Path, name: str) -> bytes:
         return Volume(stream).inode_at(name).open().read()
 
 
-def assemble(inputs: dict[str, Path], work: Path, clang: Path) -> dict[str, bytes]:
+def assemble(inputs: dict[str, Path], work: Path, sdk: Path) -> dict[str, bytes]:
     """Build five native executables and collect stock payloads and declarations."""
     from ext4 import Volume
     from imu_profile import render
 
+    clang = sdk / CLANG / "clang++.exe"
     system = inputs["quest_system.img"]
     ext = inputs["quest_system_ext.img"]
     vrx = inputs["vrx_system_b.img"]
@@ -213,6 +216,7 @@ def assemble(inputs: dict[str, Path], work: Path, clang: Path) -> dict[str, byte
         data["bin/" + name] = exe.read_bytes()
 
     compile_bin("vrx-qxr-bootstrap", [
+        f"-fmacro-prefix-map={sdk.as_posix()}={SDK_DIAGNOSTIC_PREFIX}",
         "-static-libstdc++", "-Wl,--no-undefined", "-lbinder_ndk", "-ldl", "-llog",
         HERE / "vrx_qxr_bootstrap.cpp", HERE / "vrx_qxr_bootstrap_main.cpp",
     ])
@@ -274,7 +278,7 @@ def main() -> int:
     sys.path.insert(0, str(LOCAL))
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="native_", dir=ROOT / "out") as scratch:
-        data = assemble(inputs, Path(scratch), sdk / CLANG / "clang++.exe")
+        data = assemble(inputs, Path(scratch), sdk)
         report = verify_outputs(data)
     output.mkdir()
     for name, buf in data.items():

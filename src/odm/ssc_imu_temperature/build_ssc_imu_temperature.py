@@ -37,6 +37,8 @@ AOSP_HEADER_DIRS = (
     "hardware/libhardware/include",
     PLATFORM_HEADERS,
 )
+# NDK Binder assertions embed header paths independently of generated AIDL paths.
+SDK_DIAGNOSTIC_PREFIX = "E:/Gao_Ji/Ni_Xiang/android-sdk"
 HISTORICAL_AIDL_ROOT = (
     r"E:\Gao_Ji\ThinkReality_VRX\analysis_quest\rom_v74_vrx\ssc_imu_zqydre13\temperature_aidl"
 )
@@ -256,6 +258,7 @@ def main() -> int:
         "--target=aarch64-linux-android30", "-std=c++20", "-Oz", "-Wall", "-Wextra", "-Werror",
         "-nostdlib++", "-nostdinc++", "-D_LIBCPP_SUPPORT_XLOCALE_POSIX_L_FALLBACK_H",
         prefix_map,
+        f"-fmacro-prefix-map={sdk.as_posix()}={SDK_DIAGNOSTIC_PREFIX}",
         "-isystem", str(stage / "external/libcxx/include"),
         str(HERE / "vrx_ssc_imu_temperature.cpp"),
         "-isystem", str(stage / PLATFORM_HEADERS),

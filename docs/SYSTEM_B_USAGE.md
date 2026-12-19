@@ -50,7 +50,10 @@ Quest Pro 的 `quest_system.img` 提供 ext4 底板。Quest Vendor 和 VRX SYSTE
 1. [JAR 配方](../recipes/images/system_services_jar/build_services_jar.py)从 Quest Pro v74 原厂 SYSTEM 生成修改版 JAR。锁定大小 16,897,337 字节，SHA-256 为 `ac182810ce727511e7cdeb4614ce72e3c9e60ea80121a883e019a6e4a22e31b5`。
 2. [输入解析](../recipes/images/system_art/art_inputs.py)按整图摘要核验 Quest 的 SYSTEM 和 SYSTEM_EXT。在内存中展开 ART、runtime、i18n、statsd 原厂 APEX。单独验证 `dex2oat64`、`libart.so`、两份 boot image 和原始 JAR。由原厂 OAT 读取 boot classpath 与类加载顺序，按三个编译任务分别生成参数。
 3. [ARM64 运行环境](../recipes/images/system_art/art_guest.py)用 Windows 上的 Unicorn 2.1.3 运行原厂链接器和编译器，提供编译所需的内存、线程和文件操作。客体内的 `/data/local/tmp` 只在内存生效。编译过程不连接设备，不读取手动回读或历史改版 ART 文件。
-4. [编译入口](../recipes/images/system_art/build_system_art.py)校验编译器退出结果、OAT 的命令行摘要、编译策略、启动镜像校验值和类加载上下文，核对所有文件的完整 SHA-256 后才输出文件和 `receipt.json`。两张镜像的写入器还会核对当次脚本、工具身份和成员清单。
+4. [VDEX 排序](../recipes/images/system_art/vdex_order.py)处理 `-j2` 双线程产生的额外类型名编号差异。仅使用本轮生成的 VDEX 和编译所用 JAR，按首次引用的 DEX 类编号排列额外类型名，重编码引用它们的依赖对。逐类解析前后依赖，要求类型名集合、依赖关系和区域长度保持一致。
+5. [编译入口](../recipes/images/system_art/build_system_art.py)校验编译器退出结果、OAT 的命令行摘要、编译策略、启动镜像校验值和类加载上下文，核对所有文件的完整 SHA-256 后才输出文件和 `receipt.json`。两张镜像的写入器还会核对当次脚本、工具身份和成员清单。
+
+`services.jar` 主 DEX 有两条布局规则。原厂表中未被引用的 `PlatformVpnProfile` 保留在从 0 数的第 17 项。原厂与 B 基础层的只读差分显示，首次引用类号为 1442 的 `ContextWrapper` 排在类号为 1435 的 `Format` 前。该顺序写入配方，类型名必须已由本轮编译器生成。构建时不读取回读文件。回执中的 `vdex_order` 分别记录编译器原始摘要、最终摘要、每个 DEX 从新编号到原编号的映射。
 
 | 编译项 | 文件后缀 | 使用分区 |
 | --- | --- | --- |
@@ -63,6 +66,7 @@ Quest Pro 的 `quest_system.img` 提供 ext4 底板。Quest Vendor 和 VRX SYSTE
 ```powershell
 $py = '.\toolchain\local\python310\python.exe'
 & $py -I -B -m unittest discover -s recipes/images/system_base
+& $py -I -B -m unittest discover -s recipes/images/system_art
 & $py -I -B -m unittest discover -s recipes/images/system_b
 ```
 

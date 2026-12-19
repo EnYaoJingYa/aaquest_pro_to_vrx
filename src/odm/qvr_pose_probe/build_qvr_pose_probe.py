@@ -23,6 +23,9 @@ from xml.etree import ElementTree
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[2]
+# The NDK's binder_auto_utils.h embeds __FILE__ in assertion diagnostics.
+# Reproduce the original diagnostic text without reading the old SDK path.
+SDK_DIAGNOSTIC_PREFIX = "E:/Gao_Ji/Ni_Xiang/android-sdk"
 PERSIST_SHA = "163d60cc37470d5d2a8969fd17f8e7a06a0fb9c74b48863a9e3f42d87ee49c5b"
 PERSIST_BYTES = 33_554_432
 FACTORY_CONFIG_SHA = "32083a4105dbd6fd5fdb29aad997da9773c0756c7405b212085b2c822344cb29"
@@ -252,6 +255,7 @@ def main() -> int:
     cmd = [
         str(ndk / "clang++.exe"),
         "--target=aarch64-linux-android32", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
+        f"-fmacro-prefix-map={sdk.as_posix()}={SDK_DIAGNOSTIC_PREFIX}",
         "-static-libstdc++",
         str(HERE / "vrx_qvr_pose_probe.cpp"), str(HERE / "vrx_qvr_head.cpp"),
         "-DVRX_QVR_BROKER_EXERCISE", "-I", str(HERE / "include"),

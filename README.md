@@ -44,7 +44,7 @@
 
 `rebuild-a` 和 `rebuild-b` 是两次运行名，目标都是 B 槽。单分区复验时，给上面三条构建和验收命令都加上同一个 `-Target`。每轮共享依赖只执行一次。查看 `out/source_build/<运行名>/result.json` 了解本次实际执行的脚本。验证器对比两次独立输出，并分别核对 [12 月 18 日手动回读](docs/LOCAL_MANUAL_REFERENCE.md) 的 B 基础层。回读只用于验收，不合并 COW。
 
-**当前进度**　SYSTEM、PRODUCT、VENDOR 和 ODM 已通过整图核对。SYSTEM_EXT 切换到源码生成的 [PoseGateway](docs/POSE_GATEWAY.md) 后，APK 和 60 个装配成员已核对，两次整图验收待完成。[实机功能](docs/FUNCTIONAL_ACCEPTANCE.md)单独记录。
+**当前进度**　五张 B 槽镜像均已从头独立构建两次。两轮互比、各自对 12 月 18 日 B 基础层逐字节比较均为零差异。SYSTEM_EXT 使用当轮源码编译的 [PoseGateway](docs/POSE_GATEWAY.md)。详见[离线验收结果](docs/B_SLOT_VERIFICATION_STATUS.md)。[实机功能](docs/FUNCTIONAL_ACCEPTANCE.md)仍待验证。
 
 ## 迁移开发环境
 

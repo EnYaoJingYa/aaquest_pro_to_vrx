@@ -283,7 +283,7 @@ def run_component(command: list[str], log_path: Path, cwd: Path, timeout: int = 
         check=False, stdin=subprocess.DEVNULL,
     )
     log_path.write_bytes(result.stdout + result.stderr)
-    require(result.returncode == 0, f"Component build failed ({result.returncode}): {command[2] if len(command) > 2 else command[0]}")
+    require(result.returncode == 0, f"Component build failed ({result.returncode}), see {log_path.name}")
 
 
 def load_ext4(ext4_module: Path):

@@ -22,6 +22,8 @@ from typing import BinaryIO
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[2]
 SONAME = "libvrx_meta_imu.so"
+# Binder assertions in the generated AIDL translation units use NDK __FILE__.
+SDK_DIAGNOSTIC_PREFIX = "E:/Gao_Ji/Ni_Xiang/android-sdk"
 TARGET_SIZE = 226560
 TARGET_SHA = "5180d863e5063a88a7d93bc301ef02a4534c3b9663358431295bc801abda13ff"
 API_SHA = "b50401b971b1a8b6dd4cb5eec87937b96dffc3ec"
@@ -315,6 +317,7 @@ def shared_command(
         sdk / NDK_BIN / "clang++.exe",
         "--target=aarch64-linux-android32", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
         "-fno-rtti", "-nostdinc++", "-nostdlib++", "-D_LIBCPP_SUPPORT_XLOCALE_POSIX_L_FALLBACK_H",
+        f"-fmacro-prefix-map={sdk.as_posix()}={SDK_DIAGNOSTIC_PREFIX}",
         *prefix_map, *includes, "-L.", "-isystem", str(stage / PLATFORM_HEADERS),
         "-isystem", str(generated_headers), *generated, *(native_dir / name for name in TRANSLATION_UNITS),
         "-l:vendor.oculus.hardware.sensors@1.0.so", "-lhidlbase", "-lutils", "-lcutils", "-l:libc++.so",

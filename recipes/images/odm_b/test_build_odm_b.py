@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from subprocess import CompletedProcess
 import unittest
+from unittest.mock import Mock, patch
 
 
 HERE = Path(__file__).resolve().parent
@@ -15,6 +17,16 @@ PROJECT = HERE.parents[2]
 
 
 class OdmBRecipeTests(unittest.TestCase):
+    def test_failed_component_reports_its_log(self):
+        command = ["python", "-I", "-B", "build_qvr_pose_probe.py"]
+        log = Mock(spec=Path)
+        log.name = "component-qvr-pose.log"
+        failure = CompletedProcess(command, 2, b"built_not_byte_exact", b"")
+        with patch.object(recipe.subprocess, "run", return_value=failure):
+            with self.assertRaisesRegex(RuntimeError, r"component-qvr-pose\.log"):
+                recipe.run_component(command, log, PROJECT)
+        log.write_bytes.assert_called_once_with(failure.stdout)
+
     def test_reject_project_as_output(self):
         with self.assertRaisesRegex(RuntimeError, "fresh child"):
             recipe.verified_output(PROJECT)
