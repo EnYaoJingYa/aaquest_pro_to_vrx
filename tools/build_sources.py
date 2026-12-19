@@ -49,6 +49,7 @@ def lanes() -> dict[str, Lane]:
         Lane("display-check", "core", "Compile installed-display diagnostic ELF", "src/system_vendor_rebuild/build_display_check.py"),
         Lane("space-bridge-local", "core", "Link local VRX space bridge", "src/system_recovery/build_space_bridge_local.py"),
         Lane("product", "core", "Build PRODUCT candidate from Quest stock", "recipes/images/product/build_product.py"),
+        Lane("vendor-b", "core", "Rebuild exact VENDOR_B base from locked stock and source rules", "recipes/images/vendor_b/build_vendor_b.py"),
         Lane("system-vndk", "core", "Build SYSTEM VNDK component", "recipes/images/system_vndk/build_system_vndk.py"),
         Lane("system-composer", "core", "Build SYSTEM composer manifest", "recipes/images/system_composer/build_system_composer.py"),
         Lane("system-overlay", "core", "Build SYSTEM_B two-file overlay", "recipes/images/system_overlay/build_system_overlay.py"),
@@ -122,6 +123,15 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             "--ext4-module", "toolchain/local/python-ext4",
             "--output", str(ROOT / "out/product" / f"source-{tag}"),
         ], 1200
+    if lane_id == "vendor-b":
+        return [
+            *base,
+            "--source", "inputs/blobs/vrx_1154/vrx_vendor_b.img",
+            "--donor", "inputs/blobs/quest_pro_v74/quest_vendor.img",
+            "--toolchain", "toolchain/local/ext4",
+            "--ext4-module", "toolchain/local/python-ext4",
+            "--output", str(ROOT / "out/vendor_b" / f"source-{tag}"),
+        ], 1800
     if lane_id == "system-vndk":
         return [*base, "build", "--run-name", tag], 300
     if lane_id == "system-composer":

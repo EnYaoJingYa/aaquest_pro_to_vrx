@@ -55,8 +55,8 @@ BUILDS = {
     },
 }
 FULL_BLOCKERS = [
-    "No reviewed complete system/system_ext/vendor/odm image recipes; three components are not five complete partitions.",
-    "PRODUCT now reproduces the 2026-12-18 B base, but the other four B-slot images and complete package are not yet rebuilt.",
+    "No reviewed complete system/system_ext/odm image recipes; PRODUCT and VENDOR are rebuilt but the other B-slot images are not.",
+    "PRODUCT and VENDOR now reproduce their 2026-12-18 B bases, but SYSTEM, SYSTEM_EXT, ODM and the complete package are not yet rebuilt.",
     "No complete source closure for changed XR/APEX or camera modules.",
     "No all-nonuserdata physical partition and A/B/super reconstruction policy.",
     "No independently verified complete original-readback acceptance receipt; base B ranges are insufficient.",
