@@ -21,7 +21,7 @@ import build_native
 import build_tracking
 import build_xrcb_overlay
 from audit_system_trees import READBACK, reference, require
-from build_sources import approved_pose, validate_tag
+from build_sources import validate_tag
 
 LANES = {
     "system-ext-native": build_native.OUTPUTS,
@@ -96,8 +96,8 @@ def private_camera(tag: str) -> dict[str, Path]:
     sources = (Path(pair.__file__), Path(pair.backend.__file__), Path(pair.service.__file__),
                Path(pair.calibration.__file__), Path(pair.pose.__file__),
                pair.HERE / "build2-ordinary-lock.json", pair.HERE.parent / "controller-local-toolchain-lock.json")
-    require(data["sources"] == {p.relative_to(ROOT).as_posix(): build_native.sha_file(p) for p in sources},
-            "Camera recipe or source lock changed")
+    current = {p.relative_to(ROOT).as_posix(): build_native.sha_file(p) for p in sources}
+    require(data["sources"] == current, "Camera recipe or source lock changed")
     return pair.locations(root, tag)
 
 
@@ -115,14 +115,14 @@ def gateway(tag: str) -> dict[str, Path]:
     import build_gateway as pose
 
     validate_tag(tag)
-    folder = OUT / "source_build" / tag / "pose-gateway-v32"
+    folder = OUT / "source_build" / tag / "pose-gateway"
     apk = folder / "pose-gateway.apk"
     receipt = folder / "receipt.json"
     for path in (apk, receipt):
         require(path.resolve(strict=True) == path and path.is_file() and path.stat().st_nlink == 1,
                 "Unexpected PoseGateway output link")
     report = json.loads(receipt.read_text("utf-8"))
-    require(report["status"] == "exact_pose_gateway_v32_rebuilt" and report["artifact"] == apk.name
+    require(report["status"] == "exact_pose_gateway_rebuilt" and report["artifact"] == apk.name
             and report["sha256"] == POSE_PIN == pose.TARGET == pose.digest(apk)
             and report["bytes"] == apk.stat().st_size == 1213002
             and report["package"] == "local.vrx.posegateway.v2" and report["version_code"] == 32
@@ -152,9 +152,7 @@ def main() -> int:
     earlier_group.add_argument("--earlier-runs", nargs=2, help="Two source builds of the earlier eight files")
     parser.add_argument("--art-runs", type=Path, nargs=2, help="Two out/system_art builds with Oculus services")
     parser.add_argument("--camera-runs", nargs=2, help="Two separate camera-from-persist build tags")
-    pose_group = parser.add_mutually_exclusive_group()
-    pose_group.add_argument("--pose-apk", type=Path, help="Historical prebuilt comparison only")
-    pose_group.add_argument("--pose-runs", nargs=2, help="Two source builds of PoseGateway V32")
+    parser.add_argument("--pose-runs", nargs=2, help="Two source builds of PoseGateway")
     args = parser.parse_args()
     first, second = args.runs
     for tag in args.runs:
@@ -179,9 +177,6 @@ def main() -> int:
         require(not a[name].samefile(b[name]), f"Shared output: {name}")
         require(a[name].read_bytes() == b[name].read_bytes(), f"Run mismatch: {name}")
     extras = earlier(args.earlier_run) if args.earlier_run else {}
-    if args.pose_apk:
-        extras[POSE] = approved_pose(args.pose_apk)
-        require(build_native.sha_file(extras[POSE]) == POSE_PIN, "Unexpected PoseGateway APK")
     require(not a.keys() & extras.keys(), "Overlapping member sets")
     with READBACK.open("rb") as stream:
         volume, anchor = reference(stream, "system_ext_b")
@@ -194,8 +189,8 @@ def main() -> int:
         "camera_runs": args.camera_runs, "pose_runs": args.pose_runs,
         "art_runs": [p.name for p in args.art_runs] if args.art_runs else None,
         "earlier_runs": args.earlier_runs,
-        "earlier_run": args.earlier_run, "earlier_matches": len(extras) - int(POSE in extras),
-        "approved_prebuilt_checked": POSE in extras, "distinct_paths": len(a) + len(extras),
+        "earlier_run": args.earlier_run, "earlier_matches": len(extras),
+        "distinct_paths": len(a) + len(extras),
         "complete_image_verified": False, "device_access": False,
     }, indent=2))
     return 0

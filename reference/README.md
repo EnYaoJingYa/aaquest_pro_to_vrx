@@ -36,10 +36,10 @@ ROM 目录选取 939 组，涉及 50,522 个文件。其他工作区选取 95 �
 Git 保存提取代码、选择规则和[资料锁](../manifests/references.lock.json)。`reference/local/` 是须单独保存的本地实物资料，包含不可从原厂包重新推导的人工分析。仅克隆 Git 不能恢复这些成果。请连同 `inputs/blobs/` 和本地工具链在获授权的机器间安全迁移。完成首次归档后，检索和以下校验均在项目内运行，不需要原工作区目录。
 
 ```powershell
-python -I -B tools/index_reference.py
-python -I -B tools/index_reference.py --check-files --no-html
-python -I -B tools/collect_research.py --verify
-python -I -B tools/archive_vrx_firmware.py
+.\toolchain\local\python310\python.exe -I -B tools/index_reference.py
+.\toolchain\local\python310\python.exe -I -B tools/index_reference.py --check-files --no-html
+.\toolchain\local\python310\python.exe -I -B tools/collect_research.py --verify
+.\toolchain\local\python310\python.exe -I -B tools/archive_vrx_firmware.py
 ```
 
 第一条比对清单和资料锁，重建离线页。第二条额外读取所有已索引的实际文件并核对大小和 SHA-256，耗时较长。第三、四条分别单独核对历史资料和 VRX 补充固件。私有分区在[独立流程](../inputs/README.md)中检查。
@@ -49,10 +49,10 @@ python -I -B tools/archive_vrx_firmware.py
 首先按[原厂输入说明](../inputs/README.md)检查三套原件并恢复缺失的分区。下列命令按顺序运行，已有文件必须与原件匹配。文件树命令支持追加 `--verify` 进行只读逐文件核对。
 
 ```powershell
-python -I -B tools/materialize_quest_ota.py
-python -I -B tools/extract_factory_tree.py
-python -I -B tools/extract_factory_tree.py --device quest3_v74 --partition odm_dlkm vendor_dlkm
-python -I -B tools/extract_factory_tree.py --device quest3_v74 quest_pro_v74 --partition com.meta.xr
+.\toolchain\local\python310\python.exe -I -B tools/materialize_quest_ota.py
+.\toolchain\local\python310\python.exe -I -B tools/extract_factory_tree.py
+.\toolchain\local\python310\python.exe -I -B tools/extract_factory_tree.py --device quest3_v74 --partition odm_dlkm vendor_dlkm
+.\toolchain\local\python310\python.exe -I -B tools/extract_factory_tree.py --device quest3_v74 quest_pro_v74 --partition com.meta.xr
 ```
 
 选择清单中的旧路径用于说明来源。旧串流分析中被选中的 513 个文件已逐项核对 SHA-256，现从项目内的 [工作区清单](local/research-workspace.json) 按 `local` 字段定位。旧目录已清理，日常使用请运行上面的校验命令。
@@ -60,10 +60,10 @@ python -I -B tools/extract_factory_tree.py --device quest3_v74 quest_pro_v74 --p
 以下是首次导入流程，仅适用于仍具有全部对应原始资料的环境。导入程序不移动旧文件，不覆盖不匹配的副本，不访问设备。
 
 ```powershell
-python -I -B tools/archive_vrx_firmware.py --import-stock
-python -I -B tools/collect_research.py --plan
-python -I -B tools/collect_research.py
-python -I -B tools/index_reference.py
+.\toolchain\local\python310\python.exe -I -B tools/archive_vrx_firmware.py --import-stock
+.\toolchain\local\python310\python.exe -I -B tools/collect_research.py --plan
+.\toolchain\local\python310\python.exe -I -B tools/collect_research.py
+.\toolchain\local\python310\python.exe -I -B tools/index_reference.py
 ```
 
 每份 OTA 成员和分区见[Quest 清单](local/quest-ota-manifest.json)。历史散件的逐文件记录见 [ROM 清单](local/research-rom.json) 和[工作区清单](local/research-workspace.json)。资料锁覆盖清单摘要，只有首次建立且尚无锁文件时才可运行 `tools/index_reference.py --record`。

@@ -79,8 +79,8 @@ def source_hashes() -> dict[str, str]:
 
 def _output(path: Path) -> Path:
     dest = Path(os.path.abspath(path))
-    require(dest.name == "pose-gateway-v32" and dest.parent.parent == OUT / "source_build",
-            "Expected out/source_build/<tag>/pose-gateway-v32")
+    require(dest.name == "pose-gateway" and dest.parent.parent == OUT / "source_build",
+            "Expected out/source_build/<tag>/pose-gateway")
     require(str(dest).isascii(), "Use an ASCII output path")
     require(not os.path.lexists(dest) and dest.resolve() == dest, "Output exists or crosses a link")
     for parent in (dest.parent, dest.parents[1], OUT):
@@ -191,7 +191,7 @@ def build(sdk: Path, output: Path) -> dict:
         _package(sdk, work, apk)
         require(source_hashes() == sources, "Source changed during build")
         report = {
-            "status": "exact_pose_gateway_v32_rebuilt", "sha256": digest(apk), "bytes": apk.stat().st_size,
+            "status": "exact_pose_gateway_rebuilt", "sha256": digest(apk), "bytes": apk.stat().st_size,
             "artifact": apk.name, "package": recipe["package"], "version_code": recipe["version_code"],
             "version_name": recipe["version_name"], "sources": sources,
             "members": {name: digest(work / Path(name).name) for name in MEMBERS},

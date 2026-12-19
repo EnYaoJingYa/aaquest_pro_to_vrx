@@ -18,8 +18,8 @@ READER = ROOT / "toolchain/local/python-ext4"
 QUEST = ROOT / "inputs/blobs/quest_pro_v74/quest_system_ext.img"
 VRX = ROOT / "inputs/blobs/vrx_1154/vrx_system_ext_b.img"
 QUEST_SHA = "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"
-sys.path[:0] = [str(HERE.parent / "system_v2"), str(READER)]
-import build_system_v2 as base
+sys.path[:0] = [str(HERE.parent / "system_base"), str(READER)]
+import build_system_base as base
 from ext4 import Volume
 
 MANIFEST = "/etc/vintf/manifest.xml"

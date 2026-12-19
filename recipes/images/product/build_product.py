@@ -1,6 +1,6 @@
 """Build only reviewed benign PRODUCT deltas on a pinned original image.
 
-This is an offline candidate recipe, not a deployable or exact-V365 claim.
+Build the PRODUCT candidate for independent B-slot verification.
 The reference image is only read for comparison, never used as build input.
 """
 from __future__ import annotations
@@ -312,7 +312,7 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("source", "toolchain", "ext4-module", "output"):
         parser.add_argument("--" + name, required=True, type=Path)
-    parser.add_argument("--reference", type=Path, help="Optional V365 comparison only; generation does not require it")
+    parser.add_argument("--reference", type=Path, help="Optional read-only comparison against the pinned B base")
     parser.add_argument("--features-only", action="store_true", help="Do not apply the reviewed viewport geometry change")
     return parser.parse_args(argv)
 

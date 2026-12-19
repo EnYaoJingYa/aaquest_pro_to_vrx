@@ -8,8 +8,8 @@
 在工程根目录用 PowerShell 运行以下命令即可离线复验。默认模式只读项目内的 SDK，无需设置全局环境变量。配方需要 `--sdk-root` 时，传入 `(Resolve-Path .\toolchain\local\android-sdk).Path`。
 
 ```powershell
-python -I -B tools/stage_android_sdk.py
-python -I -B tests/test_stage_android_sdk.py -v
+.\toolchain\local\python310\python.exe -I -B tools/stage_android_sdk.py
+.\toolchain\local\python310\python.exe -I -B tests/test_stage_android_sdk.py -v
 ```
 
 脚本按自身位置定位工程，用 Windows 扩展路径读写 SDK 文件。请使用较短的 ASCII 工程路径，以兼容第三方工具。初次验收时最长文件路径为 243 个字符。移动到更浅的目录无需重写清单。
@@ -35,7 +35,7 @@ python -I -B tests/test_stage_android_sdk.py -v
 
 ```powershell
 $sourceSdk = 'D:\Android\Sdk'
-python -I -B tools/stage_android_sdk.py --source $sourceSdk
+.\toolchain\local\python310\python.exe -I -B tools/stage_android_sdk.py --source $sourceSdk
 ```
 
 源目录只读。脚本复制普通文件，拒绝重解析点和非本地占位文件，对已有目标逐个比对，遇到内容冲突会停止并保留现场。请勿将其他 SDK 版本混入此目录。

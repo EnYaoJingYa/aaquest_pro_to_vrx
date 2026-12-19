@@ -1,4 +1,4 @@
-"""Safety and deterministic-rule tests for the SYSTEM V2 recipe."""
+"""Safety and deterministic-rule tests for the SYSTEM base recipe."""
 from __future__ import annotations
 
 import hashlib
@@ -8,32 +8,32 @@ import unittest
 from xml.etree import ElementTree
 
 HERE = Path(__file__).resolve().parent
-SPEC = importlib.util.spec_from_file_location("system_v2_recipe", HERE / "build_system_v2.py")
+SPEC = importlib.util.spec_from_file_location("system_base_recipe", HERE / "build_system_base.py")
 assert SPEC and SPEC.loader
 recipe = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(recipe)
 PROJECT = HERE.parents[2]
 
 
-class SystemV2RecipeTests(unittest.TestCase):
+class SystemBaseRecipeTests(unittest.TestCase):
     def test_reject_project_as_output(self):
         with self.assertRaisesRegex(RuntimeError, "fresh child"):
             recipe.verified_output(PROJECT)
 
     def test_reject_outside_project(self):
         with self.assertRaisesRegex(RuntimeError, "fresh child"):
-            recipe.verified_output(PROJECT.parent / "system-v2-output")
+            recipe.verified_output(PROJECT.parent / "system-base-output")
 
     def test_reject_root_as_output(self):
         with self.assertRaisesRegex(RuntimeError, "fresh child"):
-            recipe.verified_output(PROJECT / "out/system_v2")
+            recipe.verified_output(PROJECT / "out/system_base")
 
     def test_reject_traversal(self):
         with self.assertRaisesRegex(RuntimeError, "escaped"):
-            recipe.verified_output(PROJECT / "out/system_v2/../../../unsafe-system")
+            recipe.verified_output(PROJECT / "out/system_base/../../../unsafe-system")
 
     def test_accept_fresh_output(self):
-        path = PROJECT / "out/system_v2/unit_test_never_created"
+        path = PROJECT / "out/system_base/unit_test_never_created"
         self.assertEqual(recipe.verified_output(path), path)
 
     def test_matrix_rule_changes_only_graphics_entries(self):
@@ -96,7 +96,7 @@ class SystemV2RecipeTests(unittest.TestCase):
             "--vndk-apex", "vndk.apex",
             "--toolchain", "tools",
             "--ext4-module", "ext4",
-            "--output", "out/system_v2/test",
+            "--output", "out/system_base/test",
         ])
         self.assertEqual(args.vndk_apex, Path("vndk.apex"))
 

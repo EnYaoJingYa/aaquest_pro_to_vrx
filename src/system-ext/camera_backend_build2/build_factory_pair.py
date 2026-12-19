@@ -20,8 +20,8 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "camera_service_build2"), str(ROOT 
                 str(ROOT / "toolchain/local/python-ext4")]
 import build_backend as backend
 import build_service as service
-import generate_v365_camera_factory_header as calibration
-import generate_v365_camera_head_pose_header as pose
+import generate_camera_factory_header as calibration
+import generate_camera_head_pose_header as pose
 from build_sources import validate_tag
 from ext4 import Volume
 

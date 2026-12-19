@@ -11,7 +11,7 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "tools"))
-from v365_preflight import BOUNDED, DEPS, INPUT_LOCK, INVENTORY, MEASUREMENTS, RECIPE_REGISTRY, inspect
+from check_package_inputs import BOUNDED, DEPS, INPUT_LOCK, INVENTORY, MEASUREMENTS, RECIPE_REGISTRY, inspect
 from active_slot_coverage import REQUIRED_SYSTEM_FLOOR
 from verify_active_slot import EVIDENCE_TYPE
 

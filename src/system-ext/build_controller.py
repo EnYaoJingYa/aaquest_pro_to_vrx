@@ -1,4 +1,4 @@
-"""Offline V365 controller build. Does not modify firmware inputs or communicate with the headset."""
+"""Offline controller build. Does not modify firmware inputs or communicate with the headset."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -109,7 +109,7 @@ def main() -> None:
     parser.add_argument("--quest-system", type=Path, default=REPO / "inputs/quest_system.img")
     parser.add_argument("--vndk-apex", type=Path, default=REPO / "inputs/gsi_vndk_v30.apex")
     parser.add_argument("--ext4-python", type=Path, default=REPO / "toolchain/python-ext4")
-    parser.add_argument("--match-v365", action="store_true", help="require historical SHA-256 and keep its diagnostic path text")
+    parser.add_argument("--match-target", action="store_true", help="require historical SHA-256 and keep its diagnostic path text")
     parser.add_argument("--local-deps", action="store_true", help="verify and use only project inputs and toolchain")
     parser.add_argument(
         "--run-name",
@@ -121,8 +121,8 @@ def main() -> None:
             parser.error("--run-name must use lowercase letters, digits and hyphens")
         OUT = OUT.parent / ("controller-" + args.run_name)
     if args.local_deps:
-        if not args.match_v365:
-            parser.error("--local-deps requires --match-v365")
+        if not args.match_target:
+            parser.error("--local-deps requires --match-target")
         with (HERE / "controller-local-toolchain-lock.json").open(encoding="utf-8") as f:
             support = json.load(f)
         args.ndk = REPO / support["ndk"]["root"]
@@ -136,7 +136,7 @@ def main() -> None:
                 raise ValueError(f"Locked local tool file mismatch: {tool}")
         if file_digest(args.quest_system) != "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf":
             raise ValueError("Locked project Quest stock system image mismatch")
-    if args.match_v365 and not args.run_name:
+    if args.match_target and not args.run_name:
         OUT = OUT.with_name("controller-local-exact" if args.local_deps else "controller-exact")
 
     ndk = args.ndk.resolve(strict=True)
@@ -174,7 +174,7 @@ def main() -> None:
             with ZipFile(args.vndk_apex) as apex:
                 payload = apex.read("apex_payload.img")
             stage_libs(Volume(io.BufferedReader(io.BytesIO(payload))), File, "/lib64/", VNDK_LIBS, work)
-        diagnostic_prefix = HISTORICAL_TEXT_PREFIX if args.match_v365 else "/vrx-build"
+        diagnostic_prefix = HISTORICAL_TEXT_PREFIX if args.match_target else "/vrx-build"
         flags = [
             "--target=aarch64-linux-android32", "-std=c++20", "-O2",
             "-Wall", "-Wextra", "-Werror", "-fno-rtti", "-nostdinc++", "-nostdlib++",
@@ -200,7 +200,7 @@ def main() -> None:
         if "ELF64" not in elf or "AArch64" not in elf:
             raise ValueError("Unexpected controller target architecture")
         data = built.read_bytes()
-        if args.match_v365 and digest(data) != EXPECTED_BIN:
+        if args.match_target and digest(data) != EXPECTED_BIN:
             raise ValueError(f"Historical digest mismatch: {digest(data)}")
         with target.open("xb") as output:
             output.write(data)

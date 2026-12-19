@@ -1,4 +1,4 @@
-"""Assemble SYSTEM_B by replaying V152 followed by V161 on the independently built V2 base."""
+"""Assemble SYSTEM_B from the rebuilt base, services JAR and compiled ART files."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ ROOT = HERE.parents[2]
 OUT = ROOT / "out"
 TOOLS = ROOT / "toolchain/local/ext4"
 EXT4 = ROOT / "toolchain/local/python-ext4"
-sys.path[:0] = [str(HERE.parent / "system_v2"), str(HERE.parent / "system_art"), str(EXT4)]
-import build_system_v2 as base
+sys.path[:0] = [str(HERE.parent / "system_base"), str(HERE.parent / "system_art"), str(EXT4)]
+import build_system_base as base
 import build_art
 from art_inputs import JAR, ORIGINAL_JAR, SYSTEM, EXT, TARGETS, digest, require
 from ext4 import Volume
@@ -150,7 +150,7 @@ def replay(work: Path, image: Path, commands: list[str], label: str, expected: s
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--system-v2", type=Path, required=True)
+    parser.add_argument("--system-base", type=Path, required=True)
     parser.add_argument("--jar", type=Path, required=True)
     parser.add_argument("--art-runs", nargs="+", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -164,10 +164,10 @@ def main() -> int:
     files = checked_art(args.art_runs)
     component(args.jar, "system_services_jar", "exact_v152_services_jar_rebuilt", JAR)
     files["services.jar"] = args.jar
-    v2 = component(args.system_v2, "system_v2", "exact_probe_usb_v2_system_rebuilt", base.TARGET_V2_SHA)
-    require(type(v2["e2fsck_exit"]) is int and v2["e2fsck_exit"] == 0, "Invalid V2 filesystem")
+    system_base = component(args.system_base, "system_base", "exact_system_base_rebuilt", base.TARGET_BASE_SHA)
+    require(type(system_base["e2fsck_exit"]) is int and system_base["e2fsck_exit"] == 0, "Invalid SYSTEM base filesystem")
     validate_stock()
-    with args.system_v2.open("rb") as stream:
+    with args.system_base.open("rb") as stream:
         volume = Volume(stream)
         attrs = {key: base.inode_attrs(volume, name) for key, name in PATHS.items()}
         require(digest(volume.inode_at(WATCHDOG).open().read()) == WATCHDOG_SHA, "Watchdog mismatch")
@@ -178,19 +178,19 @@ def main() -> int:
     with tempfile.TemporaryDirectory(dir=dest.parent) as folder:
         work = Path(folder)
         image = work / "system.img"
-        shutil.copyfile(args.system_v2, image)
+        shutil.copyfile(args.system_base, image)
         for key, file in files.items():
             shutil.copyfile(file, work / key)
             (work / (key + ".security.selinux")).write_bytes(attrs[key][3]["security.selinux"])
         stage152 = replay(work, image, script152, "V152", V152)
         stage161 = replay(work, image, script161, "V161", V161)
-        require(image.stat().st_size == base.TARGET_V2_BYTES, "SYSTEM partition size")
+        require(image.stat().st_size == base.TARGET_BASE_BYTES, "SYSTEM partition size")
         report = {
             "partition": "system_b", "candidate_sha256": stage161["image_sha256"],
             "candidate_bytes": image.stat().st_size, "stages": {"V152": stage152, "V161": stage161},
-            "v2": args.system_v2.parent.name, "services_jar": args.jar.parent.name,
+            "system_base": args.system_base.parent.name, "services_jar": args.jar.parent.name,
             "art_runs": [path.name for path in args.art_runs], "e2fsck_exit": stage161["e2fsck_exit"],
-            "input_sha256": v2["candidate_sha256"],
+            "input_sha256": system_base["candidate_sha256"],
             "replacement_sha256": {name: TARGETS[name] for name in ART_ORDER} | {"services.jar": JAR},
             "historical_binary_used_as_build_input": False,
             "device_access": False, "readback_used_as_build_input": False, "deployable": False,

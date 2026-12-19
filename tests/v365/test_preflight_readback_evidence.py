@@ -12,7 +12,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from preflight_readback_evidence import PINS, summarize
-from v365_preflight import inspect
+from check_package_inputs import inspect
 
 
 class ReadbackEvidenceTests(unittest.TestCase):

@@ -12,7 +12,7 @@ import uuid
 
 # Reuse the main driver's path/link guard and fresh output writer.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import build_v365_offline as driver
+import build_offline_components as driver
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -145,7 +145,7 @@ def recipes(tag: str) -> dict:
             f"out/stock-{tag}/result.json", "stock_partitions_staged",
         ),
         "existing": (
-            "tools/build_v365_offline.py", ["--mode", "components", "--run-name", f"run-{tag}"],
+            "tools/build_offline_components.py", ["--mode", "components", "--run-name", f"run-{tag}"],
             f"out/independent_build/run-{tag}/result.json", "components_built_not_release",
         ),
         "camera": (

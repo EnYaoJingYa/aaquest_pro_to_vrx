@@ -16,7 +16,7 @@ import build_gateway as gateway
 
 PIN = "7355d76c25c7eb1a8ab3d4d0c755ad5c9e6d89dfded32b4e2451fab5cdb2f717"
 DEX = "9772914a60a7237e6ef3dcc86a5f9917ece33ceeb89ac3c86e31517de6b4363d"
-LANE = "pose-gateway-v32"
+LANE = "pose-gateway"
 
 
 class GatewayTests(unittest.TestCase):
@@ -80,7 +80,7 @@ def verify_pair(first: str, second: str) -> None:
         checks.assertEqual(apk.stat().st_size, 1213002)
         checks.assertLess(receipt.stat().st_size, 65536)
         row = json.loads(receipt.read_bytes())
-        checks.assertEqual(row["status"], "exact_pose_gateway_v32_rebuilt")
+        checks.assertEqual(row["status"], "exact_pose_gateway_rebuilt")
         checks.assertEqual(row["sources"], sources)
         checks.assertEqual((row["artifact"], row["sha256"], row["bytes"]), (apk.name, PIN, 1213002))
         checks.assertEqual(gateway.digest(apk), PIN)

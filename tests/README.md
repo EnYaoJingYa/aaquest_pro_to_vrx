@@ -16,7 +16,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | 帧生命周期 | [相机行为测试](camera_core_behavior/run.py) 加 `--sdk-root <主机工具目录> --run-id camera-behavior-01` | 用合成帧检查原队列、YUV、时间戳和帧槽 |
 | 缺失符号 | [相机链接检查](camera_core_link/run.py) 加 `--run-id camera-link-01` | 重编 13 个对象，再分组严格链接。返回 2 时按 `verification.json` 查缺失符号及请求方，详见[相机局部诊断](../src/system-ext/README.md) |
 | 双眼画面 | [视口与合成帧](display_geometry_offline/viewport_contract.py) | 默认检查左右眼、旋转、镜像、接缝及混帧。加 `--existing-product-builds` 核对历史候选，供体宽度 3600，目标 4560 |
-| 光学网格 | [V287 数学测试](odm_optics_math_v287/test_optics_math.py) | 只检查视场角换算和网格序列化。双眼清晰度由佩戴者判断 |
+| 光学网格 | [数学测试](odm_optics_math_v287/test_optics_math.py) | 只检查视场角换算和网格序列化。双眼清晰度由佩戴者判断 |
 | 手柄 | [原始输入和位姿](../src/README.md) · [OpenXR 回调](xr_controller_callbacks/run.ps1) | 合成输入检查左右手路由、状态、回调失败后清空、有效震动参数转发和无效参数拒绝 |
 
 回调测试在 Windows 主机编译空间桥和头部客户端，命令为 `pwsh -NoProfile -File tests/xr_controller_callbacks/run.ps1 -SdkRoot <主机工具目录>`。主机工具需包含 Clang 19.1.5、MSVC 14.44.35207 和 Windows SDK 10.0.22621.0。此测试不会运行 Android 程序。
@@ -40,8 +40,21 @@ $py = '.\toolchain\local\python310\python.exe'
 & $py -I -B tests/product_staging_20261218/test_stage_product_fixture.py
 ```
 
-## 历史工具适用范围
+## 专项工具
 
-[V365 验证工具](v365/README.md)与[旧组件驱动](v365_driver/README.md)只用于追溯。旧的 `tools/build_vrx_recovery.py --run-name <新名称>` 将结果写入 `out/recovery_runs/<运行名>/result.json`。默认模式返回 2 表示整套恢复未完成，1 表示分支失败。使用 `--mode components --lanes camera controller space` 时，0 只表示所选组件通过。
+| 入口 | 范围 |
+| --- | --- |
+| [check_package_inputs.py](../tools/check_package_inputs.py) | `components` 只核对输入，`full` 扩展到整包所需证据 |
+| [build_offline_components.py](../tools/build_offline_components.py) | `--mode components --run-name check-a` 在隔离目录检查组件 |
+| [build_vrx_recovery.py](../tools/build_vrx_recovery.py) | `--mode components --lanes camera controller space --run-name check-b` 选择回归类别 |
+| [活动槽核对](v365/ACTIVE_SLOT.md) | 使用独立采集的活动槽和布局证据 |
+| [GPT 头](v365/check_vrx_gpt_ordinary_headers.py) | 检查六个 LUN 的标准 GPT 头 |
+| [构建元数据](v365/verify_build_metadata.py) | 核对依赖声明 |
+| [整包候选](v365/verify_full_offline_candidate.py) | 需要 super 和直用分区，`--physical-stage` 只检查直用输出 |
 
-旧的 `tests/v365/verify_full_offline_candidate.py` 要求 super 与直用分区，`--physical-stage` 只核对原厂直用输出。五张 B 槽镜像请走[当前统一入口](../README.md)。
+组件回归退出 0 只表示所选范围通过。以上工具不属于五张 B 槽镜像的交付步骤。整图统一由 [vrx.ps1 verify](../README.md) 核验。
+
+```powershell
+& $py -I -B -m unittest discover -s tests/v365
+& $py -I -B -m unittest discover -s tests/v365_driver
+```

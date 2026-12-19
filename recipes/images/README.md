@@ -1,13 +1,13 @@
 # 镜像配方与组件核对
 
-平时从[工程入口](../../README.md)统一构建。分区说明记录正式输入、命令和整体验收。本页用于定位单个组件或复查早期验证结果。下列命令均在工程根目录执行，使用新的运行名。
+平时从[工程入口](../../README.md)统一构建。分区说明记录正式输入、命令和整体验收。本页用于定位组件或单独排查配方。下列命令均在工程根目录执行，使用新的运行名。
 
 | 分区 | 整图配方 | 需要单独排查的环节 |
 | --- | --- | --- |
-| SYSTEM | [离线装配](../../docs/SYSTEM_B_USAGE.md) | [V2 底板](../../docs/SYSTEM_V2_USAGE.md)、[ART](../../docs/SYSTEM_ART_USAGE.md)、下方的两文件核对 |
-| SYSTEM_EXT | [离线装配与验收](../../docs/SYSTEM_EXT_B_USAGE.md) | [60 个成员](../../docs/SYSTEM_EXT_B_MEMBERS.md)、[历史版本和旧文件](../../docs/SYSTEM_EXT_HISTORY.md) |
-| PRODUCT | [构建与核验](../../docs/PRODUCT_B_USAGE.md) | [写入顺序与隔离验证](product/README.md)，包括坐标宽度 4560 及移除眼动和面捕两项声明 |
-| VENDOR | [构建与核验](../../docs/VENDOR_B_USAGE.md) | [分阶段规则](vendor_b/README.md)、[59 个硬件文件与差分](../../tests/vendor/README.md) |
+| SYSTEM | [离线装配](../../docs/SYSTEM_B_USAGE.md) | [底板](../../docs/SYSTEM_B_USAGE.md#base)、[ART](../../docs/SYSTEM_B_USAGE.md#art)、下方的两文件核对 |
+| SYSTEM_EXT | [离线装配与验收](../../docs/SYSTEM_EXT_B_USAGE.md) | [60 个成员](../../docs/SYSTEM_EXT_B_USAGE.md#members)、[相机和 IMU](../../docs/SYSTEM_EXT_B_CAMERA_USAGE.md) |
+| PRODUCT | [构建与核验](../../docs/PRODUCT_B_USAGE.md) | [写入规则](product/build_product.py)，包括坐标宽度 4560 及移除眼动和面捕两项声明 |
+| VENDOR | [构建与核验](../../docs/VENDOR_B_USAGE.md) | [分阶段规则](vendor_b/build_vendor_b.py)、[59 个硬件文件与差分](../../tests/vendor/README.md) |
 | ODM | [整图及 XR APEX](../../docs/ODM_B_USAGE.md) | [时钟接口](odm_clocks_manifest/manifest.py)、[传感器和控制器](../../src/README.md) |
 
 ## SYSTEM 两文件核对
@@ -25,7 +25,7 @@ $py = '.\toolchain\local\python310\python.exe'
 & $py -I -B recipes/images/system_overlay/build_system_overlay.py verify --run-name overlay-01
 ```
 
-早期的 [ext4 预检](system_ext4_preflight/preflight_system_ext4.py)和[容量推算](system_ext4_preflight/CAPACITY.md)只检查工具能力与两文件空间。实际预检退出 1 表示仍待确认，退出 2 表示输入或环境不可用。`--self-test` 仅测分类逻辑。
+[ext4 预检](system_ext4_preflight/preflight_system_ext4.py)只检查工具能力与两文件空间。扣除文件系统外的 4,561 块，模型余量为 365 块，实际分配仍需整图核对。实际预检退出 1 表示仍待确认，退出 2 表示输入或环境不可用。`--self-test` 仅测分类逻辑。
 
 ## VRX 原厂与改动项
 

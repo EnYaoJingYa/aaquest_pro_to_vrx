@@ -11,10 +11,10 @@
 使用 Python 3.10 或更新版本，以及本地可信的 ext4 1.3.1 Python 包和它的依赖（已有的 `tools/python-ext4` 目录可由参数指定）。脚本不会安装依赖或者访问网络。镜像须为已解包的 raw ext4 文件，不接受 sparse、super 或设备节点。
 
 ```powershell
-python -B tests/vendor/check_vendor_baseline.py <原厂vendor_b.img> --ext4-root <本地python-ext4目录>
+.\toolchain\local\python310\python.exe -B tests/vendor/check_vendor_baseline.py <原厂vendor_b.img> --ext4-root <本地python-ext4目录>
 ```
 
-可选 `--candidate <候选vendor.img>`。这只核对候选镜像中的同一组 59 个文件；**不**证明整张候选镜像与 V365 相同，也不是构建、功能或实机验收。原厂整张校验始终执行，无法用这个选项跳过。
+可选 `--candidate <候选vendor.img>`。这只核对候选镜像中的同一组 59 个文件。整图、功能和实机核验单独进行。原厂整张校验始终执行，无法用这个选项跳过。
 
 退出码：0 通过，1 校验不符，2 输入、清单或读取错误。stdout 输出 JSON。基线散列来自项目中现有的 VRX 1154 原厂提取件，不是制造商签名认证。
 
@@ -31,11 +31,11 @@ python -B tests/vendor/check_vendor_baseline.py <原厂vendor_b.img> --ext4-root
 仅用于用户批准的 VRX 1154 原厂 raw `super.img`，参数传本地普通文件。脚本读两份 geometry 和每个 metadata index 的主备头及表；按 AOSP/liblp 格式核对散列、表界、分组容量、逻辑块对齐、同一份元数据内物理 extent 的边界和重叠。只读固定上限的元数据区域，不读任何分区载荷，不访问设备。仅支持和文件长度一致的单一 backing device，不处理 sparse 或压缩归档。
 
 ```powershell
-python -B tests/vendor/partition_scope.py <原厂raw-super.img>
-python -B -m unittest discover -s tests/vendor -p test_partition_scope.py
+.\toolchain\local\python310\python.exe -B tests/vendor/partition_scope.py <原厂raw-super.img>
+.\toolchain\local\python310\python.exe -B -m unittest discover -s tests/vendor -p test_partition_scope.py
 ```
 
-输出只代表原厂参考：`scope=stock_reference_super_metadata_only`。保留元数据中的原始索引、分组、名称和属性；不推定活动槽，不把 COW 视为正式配置，不生成 V365 布局。成功返回 0，格式、读取、容量或一致性不符返回 1。散列仅检查元数据完整性，不进行 OEM 签名或镜像验收。
+输出只代表原厂参考：`scope=stock_reference_super_metadata_only`。保留元数据中的原始索引、分组、名称和属性；不推定活动槽，不把 COW 视为正式配置，不生成目标布局。成功返回 0，格式、读取、容量或一致性不符返回 1。散列仅检查元数据完整性，不进行 OEM 签名或镜像验收。
 
 格式参考：[AOSP liblp 格式](https://android.googlesource.com/platform/system/core/+/refs/heads/main/fs_mgr/liblp/include/liblp/metadata_format.h)、[读取逻辑](https://android.googlesource.com/platform/system/core/+/refs/heads/main/fs_mgr/liblp/reader.cpp)和[偏移计算](https://github.com/aosp-mirror/platform_system_core/blob/master/fs_mgr/liblp/utility.cpp)。
 

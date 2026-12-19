@@ -1,6 +1,6 @@
 # 以现机活动槽为准的离线核对
 
-历史 V365 安装包不是这一关的参考。此工具只读此前独立采集的证据和本地候选文件；不连设备、不采集数据、不改构建输出。
+此工具只读此前独立采集的证据和本地候选文件；不连设备、不采集数据、不改构建输出。
 
     python -B tests/v365/test_verify_active_slot.py
     python -B tests/v365/verify_active_slot.py --reference out/reference/active-slot.json --inventory out/reference/scope.json --candidate-layout out/build/super-layout.json --artifacts-dir out/images --preserved-dir out/known-preserved --device-label vrx-local-1 --slot _b

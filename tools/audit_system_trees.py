@@ -20,7 +20,7 @@ from verify_active_slot import _read_json
 from verify_odm_b_readback import EXPECTED_BYTES, READBACK, TABLE_SHA, require, stream_sha
 from verify_slot_sizes import DEFAULT_RECEIPT, LIVE_TYPE
 
-V2 = "ad596d8e1056a292d38934cef95167c3d3f0b514b1261703db9fbe4710924fb4"
+SYSTEM_BASE_SHA = "ad596d8e1056a292d38934cef95167c3d3f0b514b1261703db9fbe4710924fb4"
 STOCK_EXT = "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"
 TIMES = ("atime", "ctime", "mtime", "crtime")
 
@@ -217,20 +217,20 @@ def main() -> int:
     """Audit original inputs or compare a new candidate without writing any partition."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("partition", choices=["system_b", "system_ext_b"])
-    parser.add_argument("--system-v2", type=Path)
+    parser.add_argument("--system-base", type=Path)
     parser.add_argument("--candidate", type=Path)
     parser.add_argument("--check-baseline", action="store_true",
                         help="Verify the complete recorded stock-to-manual delta")
     args = parser.parse_args()
     if args.candidate and args.check_baseline:
-        parser.error("Baseline checks require original stock or rebuilt V2")
+        parser.error("Baseline checks require original stock or rebuilt SYSTEM base")
     if args.partition == "system_b":
-        path, pin = args.system_v2, V2
+        path, pin = args.system_base, SYSTEM_BASE_SHA
     else:
         path, pin = ROOT / "inputs/blobs/quest_pro_v74/quest_system_ext.img", STOCK_EXT
     path = args.candidate or path
     if not path:
-        parser.error("Provide the independently rebuilt --system-v2 or --candidate")
+        parser.error("Provide the independently rebuilt --system-base or --candidate")
     sha, length = stream_sha(path)
     require(bool(args.candidate) or sha == pin, "Unexpected source")
     with READBACK.open("rb") as backup, path.open("rb") as source:

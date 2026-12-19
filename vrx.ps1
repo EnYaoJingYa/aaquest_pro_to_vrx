@@ -2,8 +2,12 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('list','check','build','test','verify')]
+    [ValidateSet('list','scripts','plan','check','build','test','verify')]
     [string]$Action = 'list',
+    [ValidateNotNullOrEmpty()]
+    [string[]]$Target,
+    [string]$Search,
+    [switch]$Json,
     [string]$RunName,
     [string]$SecondRunName,
     [switch]$Full
@@ -12,7 +16,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $python = Join-Path $PSScriptRoot 'toolchain\local\python310\python.exe'
 $sdk = Join-Path $PSScriptRoot 'toolchain\local\android-sdk'
-$names = @('product','vendor-b','odm-b','system-b','system-ext-b')
+$images = @('product-b','vendor-b','odm-b','system-b','system-ext-b')
 $envNames = @('LIBUNICORN_PATH','VRX_ANDROID_SDK','TEMP','TMP','PYTHONHOME','PYTHONPATH','PYTHONDONTWRITEBYTECODE')
 $saved = @{}
 foreach ($key in $envNames) { $saved[$key] = [Environment]::GetEnvironmentVariable($key,'Process') }
@@ -20,23 +24,69 @@ foreach ($key in $envNames) { $saved[$key] = [Environment]::GetEnvironmentVariab
 function Invoke-VrxLocalPython {
     param([string[]]$Arguments)
     & $python -I -B @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "Offline step failed with exit code $LASTEXITCODE ($($Arguments[0]))" }
+    if ($LASTEXITCODE -ne 0) { throw "脚本 $($Arguments[0]) 退出码 $LASTEXITCODE" }
+}
+
+function Show-VrxIndex {
+    param([string[]]$Arguments)
+    $lines = & $python -I -B @Arguments
+    if ($LASTEXITCODE -ne 0) { throw ($lines -join ' ') }
+    $rows = @($lines | ConvertFrom-Json)
+    if ($Search) {
+        $rows = @($rows | Where-Object {
+            ($_.PSObject.Properties.Value -join ' ').Contains($Search, [StringComparison]::OrdinalIgnoreCase)
+        })
+    }
+    if (!$rows.Count) { throw "未找到匹配项 $Search" }
+    if ($Json) {
+        ConvertTo-Json -InputObject $rows -Depth 5
+        return
+    }
+    foreach ($row in $rows) {
+        if ($Action -eq 'scripts') {
+            '{0}  {1}' -f $row.script, $row.usage
+        } else {
+            $deps = if ($row.depends_on.Count) { '  依赖 ' + ($row.depends_on -join ', ') } else { '' }
+            '{0,-27} {1}{2}' -f $row.lane, $row.description, $deps
+        }
+    }
 }
 
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    if (!(Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Local Python missing. See docs/LOCAL_PYTHON.md.' }
-    if ($PSScriptRoot -match '[^\x20-\x7E]') { throw 'Use an ASCII project path.' }
-    if ($Full -and $Action -ne 'check') { throw 'Use -Full only with check.' }
+    if (!(Test-Path -LiteralPath $python -PathType Leaf)) { throw '缺少项目 Python，请查阅 docs/LOCAL_PYTHON.md' }
+    if ($PSScriptRoot -match '[^\x20-\x7E]') { throw '工程路径须为 ASCII' }
+    if ($Full -and $Action -ne 'check') { throw '-Full 仅用于 check' }
+    if ($Search -and $Action -notin 'list','scripts') { throw '-Search 仅用于 list 或 scripts' }
+    if ($Json -and $Action -notin 'list','scripts','plan') { throw '-Json 仅用于 list、scripts 或 plan' }
+    if ($RunName -and $Action -notin 'build','verify') { throw '-RunName 仅用于 build 或 verify' }
+    if ($SecondRunName -and $Action -ne 'verify') { throw '-SecondRunName 仅用于 verify' }
+    if ($Target -and $Action -notin 'plan','build','verify') { throw '-Target 仅用于 plan、build 或 verify' }
+    if (!$Target) { $Target = $images }
+    foreach ($name in $Target) {
+        if ($name -cnotmatch '^[a-z0-9][a-z0-9-]*$') { throw "无效目标 $name" }
+        if ($Action -eq 'verify' -and $name -cnotin $images) { throw "verify 仅支持整图目标 $images" }
+    }
+    if (($Target | Sort-Object -Unique | Measure-Object).Count -ne $Target.Count) { throw '目标不能重复' }
+    foreach ($tag in @($RunName,$SecondRunName)) {
+        if ($tag -and $tag -cnotmatch '^[a-z0-9][a-z0-9-]{0,20}$') { throw "无效运行名 $tag" }
+    }
+    if ($Action -eq 'build' -and ($Target -contains 'camera-backend' -or $Target -contains 'camera-service')) {
+        throw '独立私有头文件需要直接调用 build_sources.py 并指定 --private-camera-root。常规构建请用 camera-from-persist。'
+    }
     $env:LIBUNICORN_PATH = $null
     $env:PYTHONHOME = $null
     $env:PYTHONPATH = $null
     $env:PYTHONDONTWRITEBYTECODE = '1'
     $env:VRX_ANDROID_SDK = $sdk
-    $env:TEMP = [IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot 'out\temp')).FullName
-    $env:TMP = $env:TEMP
+    if ($Action -in 'check','test','build') {
+        $env:TEMP = [IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot 'out\temp')).FullName
+        $env:TMP = $env:TEMP
+    }
     switch ($Action) {
-        'list' { Invoke-VrxLocalPython @('tools/build_sources.py','--list') }
+        'list' { Show-VrxIndex @('tools/build_sources.py','--list') }
+        'scripts' { Show-VrxIndex @('tools/build_sources.py','--scripts') }
+        'plan' { Show-VrxIndex (@('tools/build_sources.py','--plan','--lanes') + $Target) }
         'check' {
             Invoke-VrxLocalPython @('tools/stage_python_runtime.py','--verify')
             Invoke-VrxLocalPython @('tools/stage_android_sdk.py')
@@ -54,16 +104,14 @@ try {
             }
         }
         'build' {
-            if (!$RunName) { throw 'Supply -RunName with a fresh build name.' }
-            Invoke-VrxLocalPython (@('tools/build_sources.py','--lanes') + $names + @('--sdk-root',$sdk,'--run-name',$RunName))
+            if (!$RunName) { throw '请用 -RunName 提供未用过的运行名' }
+            Invoke-VrxLocalPython (@('tools/build_sources.py','--lanes') + $Target + @('--sdk-root',$sdk,'--run-name',$RunName))
         }
         'verify' {
-            if (!$RunName -or !$SecondRunName -or $RunName -eq $SecondRunName) { throw 'Two different build names required.' }
-            foreach ($tag in @($RunName,$SecondRunName)) {
-                if ($tag -cnotmatch '^[a-z0-9][a-z0-9_-]*$') { throw 'Invalid run name.' }
-            }
-            foreach ($folder in @('product','vendor_b','odm_b','system_b','system_ext_b')) {
-                $partition = if ($folder -eq 'product') {'product_b'} else {$folder}
+            if (!$RunName -or !$SecondRunName -or $RunName -eq $SecondRunName) { throw '请指定两次不同的运行名 -RunName 和 -SecondRunName' }
+            foreach ($name in $Target) {
+                $partition = $name.Replace('-', '_')
+                $folder = if ($partition -eq 'product_b') {'product'} else {$partition}
                 Invoke-VrxLocalPython @('tools/verify_b_image_pair.py',$partition,"out/$folder/source-$RunName","out/$folder/source-$SecondRunName")
             }
         }

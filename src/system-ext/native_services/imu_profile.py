@@ -14,7 +14,7 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
-from generate_v365_camera_head_pose_header import factory_central_pupil_frame, read_factory_head_calibration
+from generate_camera_head_pose_header import factory_central_pupil_frame, read_factory_head_calibration
 
 FACTORY_CAMERA_SHA256 = "bb8aa96a892541990168866808c95fdd8aaa17930d2876501d6953283b6ada3f"
 FACTORY_CONFIG_SHA256 = "32083a4105dbd6fd5fdb29aad997da9773c0756c7405b212085b2c822344cb29"

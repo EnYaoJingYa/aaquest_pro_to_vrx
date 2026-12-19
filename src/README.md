@@ -9,8 +9,8 @@
 | [位姿编解码](controller-pose-core/build_pose_codec.py) | 版本 5 的 184 字节网关数据、152 字节身体位姿、手别、epoch、时效边界、四元数和异常输入 |
 | [输入检查](controller-input-functional/run_input_checks.py) | 46 项主机断言，覆盖左右手映射、扳机和握把、迟到释放、回绕、断线重连及旧记录丢弃 |
 | [网关核心](controller-gateway-core/build_gateway_core.py) | API 32 AArch64 测试库，核对对齐、预测、时钟、按键、触觉数据以及导出符号和链接依赖 |
-| [通道检查](controller-channel-core/verify.py) | V32 的纯 Java 部分，在主机上用合成输入检查。Android 共享内存、IPC 和服务不在测试范围内 |
-| [运行时 APK](../docs/POSE_GATEWAY_V32.md) | 从 Java 和 C++ 源码构建 PoseGateway，使用本机签名，装配时核对同轮回执 |
+| [通道检查](controller-channel-core/verify.py) | 网关的纯 Java 部分，在主机上用合成输入检查。Android 共享内存、IPC 和服务不在测试范围内 |
+| [运行时 APK](../docs/POSE_GATEWAY.md) | 从 Java 和 C++ 源码构建 PoseGateway，使用本机签名，装配时核对同轮回执 |
 
 ```powershell
 $py = '.\toolchain\local\python310\python.exe'
@@ -32,10 +32,10 @@ $jdk = (Resolve-Path '.\toolchain\local\android-sdk\jdk17tmp\jdk-17.0.20.1+1\bin
 | --- | --- |
 | [时钟](odm/clocks/build_clocks.py) | 读取驱动频率表并返回对应模式。配方从原厂分区和固定 VNDK 链接输入编译 HIDL 服务，不调节温控 |
 | [会话诊断](odm/controller-session/build_controller_session.py) | 构建 QVR 控制器会话程序。目标 ELF 为 593,008 字节，原厂 QVR 库在设备运行时使用 |
-| [QVR 追踪和相机](odm/qvr-pose-probe/README.md) | 构建头部追踪、相机和坐标桥，保留 OpenXR 头文件来源及校准生成依据 |
-| [SSC 温度服务](odm/ssc-imu-temperature/build_ssc_imu_temperature.py) | V181 与 IMU 共用 AIDL V1，需以 `-ffile-prefix-map` 还原 ELF 中的历史路径字符串 |
+| [QVR 追踪和相机](odm/qvr-pose-probe/build_qvr_pose_probe.py) | 使用工程内 OpenXR 头和 persist 校准构建头部追踪、相机和坐标桥，目标 ELF 为 682,432 字节 |
+| [SSC 温度服务](odm/ssc-imu-temperature/build_ssc_imu_temperature.py) | 与 IMU 共用 AIDL V1，需以 `-ffile-prefix-map` 还原 ELF 中的历史路径字符串 |
 | [SYSTEM_EXT](system-ext/README.md) | 相机、MR、VINTF 和 IMU 的正式构建与局部验证 |
 | [空间桥及恢复实验](system_recovery/README.md) | 原厂 UI 子集、空间换代、传感器算法和主机回归 |
 | [显示检查](system_vendor_rebuild/build_display_check.py) | 单独生成显示诊断 ELF，不写入系统分区 |
 
-历史组件的摘要仅供复核具体来源，整图验收以 [B 槽核验记录](../docs/B_SLOT_VERIFICATION_STATUS.md)为准。
+通过 `.\vrx.ps1 scripts -Search controller` 查看所有手柄脚本。整图验收以 [B 槽核验记录](../docs/B_SLOT_VERIFICATION_STATUS.md)为准。

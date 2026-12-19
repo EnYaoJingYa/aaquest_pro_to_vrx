@@ -64,7 +64,7 @@ class AuditTests(unittest.TestCase):
     def test_stock_and_readback_identity(self):
         data = json.loads((ROOT / "tests/v365/system_tree_delta.lock.json").read_text("utf-8"))["partitions"]
         pins = json.loads((ROOT / "tests/v365/readback_b_base_receipt.json").read_text("utf-8"))["partitions"]
-        for key, source in (("system_b", audit.V2), ("system_ext_b", audit.STOCK_EXT)):
+        for key, source in (("system_b", audit.SYSTEM_BASE_SHA), ("system_ext_b", audit.STOCK_EXT)):
             self.assertEqual(data[key]["input_sha256"], source)
             ref = data[key]["reference"]
             self.assertEqual(ref["sha256"], pins[key]["base_sha256"])

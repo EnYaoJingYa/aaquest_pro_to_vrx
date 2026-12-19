@@ -1,14 +1,13 @@
-"""Rebuild the exact probe_usb_v2 SYSTEM base from locked Quest and VRX inputs.
+"""Rebuild the exact SYSTEM base from locked Quest and VRX inputs.
 
 This is an intermediate SYSTEM_B milestone, not the complete 2026-12-18
-SYSTEM_B image.  It replays only the source-defined V2 rules:
-  * expand the Quest system ext4 filesystem to the pinned V2 geometry;
+SYSTEM_B image.  It replays only the source-defined base rules:
+  * expand the Quest system ext4 filesystem to the pinned geometry;
   * relax the private Quest Composer requirement and add standard Composer 2.3;
   * append ro.apex.updatable=true and enable authenticated USB ADB;
   * install the pinned portable VNDK v30 APEX.
 
-The V152 ART products and V161 watchdogd.rc removal are intentionally outside
-this recipe; a later full SYSTEM_B writer must compose them.
+The SYSTEM_B writer assembles the ART products and removes watchdogd.rc.
 """
 from __future__ import annotations
 
@@ -35,8 +34,8 @@ VRX_SYSTEM_EXT_SHA = "dac890fb750122be346524f3c38d4ed89ed963a7bf3ba01d9921057bc1
 VRX_SYSTEM_EXT_BYTES = 2040688640
 VNDK_SHA = "cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a"
 VNDK_BYTES = 114774647
-TARGET_V2_SHA = "ad596d8e1056a292d38934cef95167c3d3f0b514b1261703db9fbe4710924fb4"
-TARGET_V2_BYTES = 1291124736
+TARGET_BASE_SHA = "ad596d8e1056a292d38934cef95167c3d3f0b514b1261703db9fbe4710924fb4"
+TARGET_BASE_BYTES = 1291124736
 MATRIX_SHA = "1b84502b151dbc33121db0cd03158e593deabdf342aa6c3ed00cd3cbf78bd4cd"
 SYSTEM_PROP_SHA = "8b1145b02f0b7dd2b5036193c1acce6fc41189eb220aeaecd106528c562a603b"
 ADB_KEY_SHA = "8fc84871e744be02c1c5e1e970ce8b1eac7649623c5425c98e06485cd6a08677"
@@ -136,9 +135,9 @@ def verify_pins(
 
 def verified_output(directory: Path) -> Path:
     project = Path(__file__).resolve().parents[3]
-    allowed = project / "out" / "system_v2"
+    allowed = project / "out" / "system_base"
     candidate = directory.absolute()
-    require(candidate != allowed and allowed in candidate.parents, "Output must be a fresh child of out/system_v2")
+    require(candidate != allowed and allowed in candidate.parents, "Output must be a fresh child of out/system_base")
     for item in [candidate, *candidate.parents]:
         if item == project.parent:
             break
@@ -147,7 +146,7 @@ def verified_output(directory: Path) -> Path:
             attributes = getattr(item.stat(), "st_file_attributes", 0)
             require(not (attributes & 0x400), f"Reparse-point output component is forbidden: {item}")
     require(not candidate.exists(), f"Refusing to overwrite an existing output: {candidate}")
-    require(allowed.resolve() in candidate.resolve().parents, "Resolved output escaped out/system_v2")
+    require(allowed.resolve() in candidate.resolve().parents, "Resolved output escaped out/system_base")
     return candidate
 
 
@@ -258,7 +257,7 @@ def debugfs_commands(
     actual = digest_bytes(("\n".join(legacy) + "\n").encode("ascii"))
     require(
         actual == LEGACY_COMMAND_LINES_SHA,
-        f"Reconstructed V2 debugfs command sequence differs from the historical script: {actual}",
+        f"Reconstructed SYSTEM base debugfs command sequence differs from the historical script: {actual}",
     )
     return [f"set_current_time {INODE_TIME}", *legacy, f"set_current_time {SUPERBLOCK_TIME}"]
 
@@ -351,18 +350,18 @@ def main() -> int:
     from ext4 import Volume
 
     output.mkdir(parents=True)
-    candidate = output / "system.v2.img"
+    candidate = output / "system.base.img"
     report: dict[str, Any] = {
         "status": "running",
-        "scope": "probe_usb_v2 SYSTEM intermediate only; not complete SYSTEM_B",
+        "scope": "SYSTEM intermediate only; not complete SYSTEM_B",
         "deployable": False,
         "full_package_created": False,
         "runtime_validated": False,
         "readback_used_as_build_input": False,
         "input_sha256": QUEST_SYSTEM_SHA,
         "vndk_sha256": VNDK_SHA,
-        "target_v2_sha256": TARGET_V2_SHA,
-        "target_v2_bytes": TARGET_V2_BYTES,
+        "target_base_sha256": TARGET_BASE_SHA,
+        "target_base_bytes": TARGET_BASE_BYTES,
         "bookkeeping_times_utc": {
             "inode_writes": "2026-11-16T14:09:54Z",
             "superblock_close": "2026-11-16T14:09:55Z",
@@ -413,7 +412,7 @@ def main() -> int:
         rc = run_tool([str(toolchain / "e2fsck.exe"), "-fn", str(candidate)], output / "fsck-source.txt")
         require(rc == 0, f"Copied Quest filesystem is not clean: {rc}")
         with candidate.open("r+b") as stream:
-            stream.truncate(TARGET_V2_BYTES)
+            stream.truncate(TARGET_BASE_BYTES)
         rc = run_tool(
             [str(toolchain / "resize2fs.exe"), candidate.name],
             output / "resize2fs.log",
@@ -421,7 +420,7 @@ def main() -> int:
             extra_env={"E2FSPROGS_FAKE_TIME": str(INODE_EPOCH)},
         )
         require(rc == 0, f"resize2fs failed: {rc}")
-        require(candidate.stat().st_size == TARGET_V2_BYTES, "Expanded image length differs")
+        require(candidate.stat().st_size == TARGET_BASE_BYTES, "Expanded image length differs")
 
         (output / "matrix.xml").write_bytes(matrix)
         (output / "matrix.xml.security.selinux").write_bytes(matrix_attrs[3]["security.selinux"])
@@ -440,13 +439,13 @@ def main() -> int:
             output / "debugfs.log",
             cwd=output,
         )
-        require(rc == 0, f"V2 debugfs failed: {rc}")
-        require(sha256(candidate) == TARGET_V2_SHA, "V2 SYSTEM image identity differs")
+        require(rc == 0, f"SYSTEM base debugfs failed: {rc}")
+        require(sha256(candidate) == TARGET_BASE_SHA, "SYSTEM base image identity differs")
         rc = run_tool([str(toolchain / "e2fsck.exe"), "-fn", str(candidate)], output / "fsck-candidate.txt")
         report["e2fsck_exit"] = rc
         require(rc == 0, f"Candidate filesystem not clean: e2fsck exit {rc}")
         report.update({
-            "status": "exact_probe_usb_v2_system_rebuilt",
+            "status": "exact_system_base_rebuilt",
             "candidate_sha256": sha256(candidate),
             "candidate_bytes": candidate.stat().st_size,
             "matrix_sha256": MATRIX_SHA,
@@ -454,8 +453,8 @@ def main() -> int:
             "adb_key_sha256": ADB_KEY_SHA,
             "vndk_library_inventory": inventory,
             "remaining_gap": (
-                "Only the probe_usb_v2 SYSTEM base is rebuilt. Complete SYSTEM_B also needs "
-                "V152 services.jar and target-compiled ART/ODEZ artifacts, then V161 watchdogd.rc removal."
+                "Only the SYSTEM base is rebuilt. Complete SYSTEM_B also needs "
+                "services.jar, compiled ART/ODEX files and removal of watchdogd.rc."
             ),
         })
         exit_code = 0

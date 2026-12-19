@@ -44,16 +44,6 @@ def publish_camera(tag: str) -> None:
     staging._owner_acl(dest, [dest / "receipt.json"])
 
 
-def approved_pose(path: Path) -> Path:
-    """Validate the single approved local APK before starting expensive compilation."""
-    # Normalize a relative CLI path without resolving reparse points before the local checks.
-    full = Path(os.path.abspath(path))
-    valid, error = staging._local_pose_prebuilt_binding(str(full), True)
-    if not valid:
-        raise ValueError(f"Expected the exact approved PoseGateway APK ({error})")
-    return full
-
-
 @dataclass(frozen=True)
 class Lane:
     lane_id: str
@@ -65,54 +55,54 @@ class Lane:
 
 def lanes() -> dict[str, Lane]:
     rows = (
-        Lane("camera-profile", "core", "Generate SYSTEM_EXT camera profile", "src/system-ext/camera_profile/build_profile.py"),
-        Lane("camera-init-rc", "core", "Generate camera service init declaration", "src/system-ext/camera_init_rc/build_init_rc.py"),
-        Lane("system-ext-vintf", "core", "Generate SYSTEM_EXT framework VINTF", "src/system-ext/system_ext_vintf/build_vintf.py"),
-        Lane("odm-clocks-manifest", "core", "Generate ODM clocks VINTF manifest", "recipes/images/odm_clocks_manifest/manifest.py"),
-        Lane("odm-clocks", "core", "Compile ODM clocks HAL", "src/odm/clocks/build_clocks.py"),
-        Lane("odm-controller-session", "core", "Compile ODM controller-session helper", "src/odm/controller-session/build_controller_session.py"),
-        Lane("odm-head-helper", "core", "Compile ODM VRX controller/head helper", "src/odm/build_head_helper.py"),
-        Lane("odm-xr-apex", "sdk", "Rebuild exact final ODM Quest XR APEX from source rules", "recipes/images/odm_apex/build_xr_apex.py"),
-        Lane("odm-b", "sdk", "Rebuild exact 2026-12-18 B-slot ODM_B image", "recipes/images/odm_b/build_odm_b.py"),
-        Lane("controller-scaffold", "core", "Compile SYSTEM_EXT V365 controller scaffold", "src/system-ext/build_controller.py"),
-        Lane("imu-rc", "core", "Generate IMU service init declaration", "src/system_recovery/imu_service_rc_v238/build_service_rc.py"),
-        Lane("camera-catalog", "core", "Compile camera world-tracking catalog", "src/system_recovery/camera_catalog/build_catalog.py"),
-        Lane("camera-core", "core", "Compile recovered camera core objects", "src/system-ext/camera_core_recovery/build_core.py"),
-        Lane("controller-gateway-core", "core", "Link offline controller gateway core", "src/controller-gateway-core/build_gateway_core.py"),
-        Lane("controller-pose-android", "core", "Compile controller pose codec AArch64 object", "src/controller-pose-core/build_pose_codec.py"),
-        Lane("display-check", "core", "Compile installed-display diagnostic ELF", "src/system_vendor_rebuild/build_display_check.py"),
-        Lane("space-bridge-local", "core", "Link local VRX space bridge", "src/system_recovery/build_space_bridge_local.py"),
-        Lane("product", "core", "Build PRODUCT candidate from Quest stock", "recipes/images/product/build_product.py"),
-        Lane("vendor-b", "core", "Rebuild exact VENDOR_B base from locked stock and source rules", "recipes/images/vendor_b/build_vendor_b.py"),
-        Lane("system-v2", "core", "Rebuild exact probe_usb_v2 SYSTEM intermediate", "recipes/images/system_v2/build_system_v2.py"),
-        Lane("system-services-jar", "sdk", "Rebuild exact V152 services.jar source patch", "recipes/images/system_services_jar/build_services_jar.py"),
-        Lane("system-art", "sdk", "Compile V149 with stock ARM64 dex2oat64 offline",
+        Lane("camera-profile", "core", "生成相机 profile", "src/system-ext/camera_profile/build_profile.py"),
+        Lane("camera-init-rc", "core", "生成相机服务启动声明", "src/system-ext/camera_init_rc/build_init_rc.py"),
+        Lane("system-ext-vintf", "core", "生成框架 VINTF 清单", "src/system-ext/system_ext_vintf/build_vintf.py"),
+        Lane("odm-clocks-manifest", "core", "生成 ODM 时钟接口声明", "recipes/images/odm_clocks_manifest/manifest.py"),
+        Lane("odm-clocks", "core", "编译时钟查询 HAL", "src/odm/clocks/build_clocks.py"),
+        Lane("odm-controller-session", "core", "编译手柄会话诊断程序", "src/odm/controller-session/build_controller_session.py"),
+        Lane("odm-head-helper", "core", "编译手柄与头部追踪辅助程序", "src/odm/build_head_helper.py"),
+        Lane("odm-xr-apex", "sdk", "从原厂分区重建 XR APEX", "recipes/images/odm_apex/build_xr_apex.py"),
+        Lane("odm-b", "sdk", "构建 ODM B 槽镜像", "recipes/images/odm_b/build_odm_b.py"),
+        Lane("controller-scaffold", "core", "编译手柄服务框架", "src/system-ext/build_controller.py"),
+        Lane("imu-rc", "core", "生成 IMU 服务启动声明", "src/system_recovery/imu_service_rc_v238/build_service_rc.py"),
+        Lane("camera-catalog", "core", "生成相机世界追踪目录", "src/system_recovery/camera_catalog/build_catalog.py"),
+        Lane("camera-core", "core", "编译相机核心对象", "src/system-ext/camera_core_recovery/build_core.py"),
+        Lane("controller-gateway-core", "core", "链接离线手柄网关核心", "src/controller-gateway-core/build_gateway_core.py"),
+        Lane("controller-pose-android", "core", "编译手柄位姿编解码对象", "src/controller-pose-core/build_pose_codec.py"),
+        Lane("display-check", "core", "编译显示诊断工具", "src/system_vendor_rebuild/build_display_check.py"),
+        Lane("space-bridge-local", "core", "链接空间坐标桥", "src/system_recovery/build_space_bridge_local.py"),
+        Lane("product-b", "core", "构建 PRODUCT B 槽镜像", "recipes/images/product/build_product.py"),
+        Lane("vendor-b", "core", "构建 VENDOR B 槽镜像", "recipes/images/vendor_b/build_vendor_b.py"),
+        Lane("system-base", "core", "准备 SYSTEM 原厂底板", "recipes/images/system_base/build_system_base.py"),
+        Lane("system-services-jar", "sdk", "生成修改后的 services.jar", "recipes/images/system_services_jar/build_services_jar.py"),
+        Lane("system-art", "sdk", "用原厂 ARM64 编译器生成 ART 文件",
              "recipes/images/system_art/build_art.py", ("system-services-jar",)),
-        Lane("system-b", "sdk", "Apply V152 and V161 to the verified V2 image",
-             "recipes/images/system_b/build_system_b.py", ("system-v2", "system-services-jar", "system-art")),
-        Lane("system-vndk", "core", "Build SYSTEM VNDK component", "recipes/images/system_vndk/build_system_vndk.py"),
-        Lane("system-composer", "core", "Build SYSTEM composer manifest", "recipes/images/system_composer/build_system_composer.py"),
-        Lane("system-overlay", "core", "Build SYSTEM_B two-file overlay", "recipes/images/system_overlay/build_system_overlay.py"),
-        Lane("vendor-multimedia", "core", "Build original-only vendor multimedia archive", "recipes/images/vendor_multimedia/build_vendor_multimedia.py"),
-        Lane("vendor-volume-tables", "core", "Build original-only vendor volume XML", "recipes/images/vendor_volume_tables/volume_tables.py"),
-        Lane("camera-backend-independent", "core", "Compile independent camera backend objects", "src/system-ext/camera_backend_build2/build_backend.py"),
-        Lane("mrengine", "sdk", "Rebuild libmrengine patch chain from stock + source", "src/system-ext/mrengine/build_mrengine.py"),
-        Lane("system-ext-native", "sdk", "Build SYSTEM_EXT hardware services and factory members", "src/system-ext/native_services/build_native.py"),
-        Lane("system-ext-tracking", "sdk", "Build SYSTEM_EXT tracking and boot optics adaptations", "src/system-ext/tracking/build_tracking.py"),
-        Lane("system-ext-config", "core", "Build SYSTEM_EXT init, hardware and service declarations", "src/system-ext/config/build_config.py"),
-        Lane("system-ext-xrcb", "sdk", "Build XRCB resource overlay with the local Android debug key", "src/system-ext/xrcb_overlay/build_xrcb_overlay.py"),
-        Lane("imu-library", "sdk", "Compile SYSTEM_EXT IMU shared library", "src/system_recovery/imu_v336/build.py"),
-        Lane("imu-service", "sdk", "Compile SYSTEM_EXT IMU service executable", "src/system_recovery/imu_v336_service/build.py"),
-        Lane("camera-backend", "private", "Full private-calibrated camera backend", "src/system-ext/camera_backend_build2/build_backend.py"),
-        Lane("camera-service", "private", "Full private-calibrated camera service", "src/system-ext/camera_service_build2/build_service.py", ("camera-backend",)),
-        Lane("camera-from-persist", "private", "Rebuild both camera members from locked factory images", "src/system-ext/camera_backend_build2/build_factory_pair.py"),
-        Lane("pose-gateway-v32", "sdk", "Compile and sign the exact V32 controller gateway from source",
+        Lane("system-b", "sdk", "构建 SYSTEM B 槽镜像",
+             "recipes/images/system_b/build_system_b.py", ("system-base", "system-services-jar", "system-art")),
+        Lane("system-vndk", "core", "核对并准备 VNDK APEX", "recipes/images/system_vndk/build_system_vndk.py"),
+        Lane("system-composer", "core", "生成 Composer 兼容矩阵", "recipes/images/system_composer/build_system_composer.py"),
+        Lane("system-overlay", "core", "生成 SYSTEM 两文件对照包", "recipes/images/system_overlay/build_system_overlay.py"),
+        Lane("vendor-multimedia", "core", "核对原厂影音资源", "recipes/images/vendor_multimedia/build_vendor_multimedia.py"),
+        Lane("vendor-volume-tables", "core", "核对原厂音量表", "recipes/images/vendor_volume_tables/volume_tables.py"),
+        Lane("camera-backend-independent", "core", "编译相机后端独立对象", "src/system-ext/camera_backend_build2/build_backend.py"),
+        Lane("mrengine", "sdk", "从原厂库和汇编补丁重建 MR 引擎", "src/system-ext/mrengine/build_mrengine.py"),
+        Lane("system-ext-native", "sdk", "编译硬件服务和工厂派生成员", "src/system-ext/native_services/build_native.py"),
+        Lane("system-ext-tracking", "sdk", "编译追踪与启动光学适配", "src/system-ext/tracking/build_tracking.py"),
+        Lane("system-ext-config", "core", "生成硬件和服务配置", "src/system-ext/config/build_config.py"),
+        Lane("system-ext-xrcb", "sdk", "生成并签名 XRCB 资源覆盖包", "src/system-ext/xrcb_overlay/build_xrcb_overlay.py"),
+        Lane("imu-library", "sdk", "编译 IMU 库", "src/system_recovery/imu_v336/build.py"),
+        Lane("imu-service", "sdk", "编译 IMU 服务", "src/system_recovery/imu_v336_service/build.py"),
+        Lane("camera-backend", "private", "用授权私有头文件编译相机后端", "src/system-ext/camera_backend_build2/build_backend.py"),
+        Lane("camera-service", "private", "用授权私有头文件编译相机服务", "src/system-ext/camera_service_build2/build_service.py", ("camera-backend",)),
+        Lane("camera-from-persist", "private", "用原厂 persist 编译相机后端及服务", "src/system-ext/camera_backend_build2/build_factory_pair.py"),
+        Lane("pose-gateway", "sdk", "从源码编译并签名 PoseGateway",
              "src/system-ext/pose_gateway_v32/build_gateway.py"),
-        Lane("system-ext-b", "assembly", "Assemble SYSTEM_EXT_B from verified source outputs",
+        Lane("system-ext-b", "assembly", "构建 SYSTEM_EXT B 槽镜像",
              "recipes/images/system_ext_b/build_system_ext_b.py",
              ("camera-profile", "camera-init-rc", "system-ext-vintf", "controller-scaffold", "imu-rc",
               "mrengine", "system-ext-native", "system-ext-tracking", "system-ext-xrcb", "system-ext-config",
-              "imu-library", "imu-service", "system-art", "camera-from-persist", "pose-gateway-v32")),
+              "imu-library", "imu-service", "system-art", "camera-from-persist", "pose-gateway")),
     )
     return {row.lane_id: row for row in rows}
 
@@ -183,7 +173,7 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             "--output", str(ROOT / "out/odm_b" / f"source-{tag}"),
         ], 2400
     if lane_id == "controller-scaffold":
-        return [*base, "--match-v365", "--local-deps", "--run-name", tag], 900
+        return [*base, "--match-target", "--local-deps", "--run-name", tag], 900
     if lane_id == "imu-rc":
         return [*base, "--run-id", f"rc-{tag}"], 120
     if lane_id == "camera-catalog":
@@ -198,7 +188,7 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         return [*base, "--run-name", f"display-check-{tag}"], 600
     if lane_id == "space-bridge-local":
         return [*base, "--run-name", f"space-bridge-{tag}"], 600
-    if lane_id == "product":
+    if lane_id == "product-b":
         return [
             *base,
             "--source", "inputs/blobs/quest_pro_v74/quest_product.img",
@@ -215,7 +205,7 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             "--ext4-module", "toolchain/local/python-ext4",
             "--output", str(ROOT / "out/vendor_b" / f"source-{tag}"),
         ], 1800
-    if lane_id == "system-v2":
+    if lane_id == "system-base":
         return [
             *base,
             "--quest-system", "inputs/blobs/quest_pro_v74/quest_system.img",
@@ -224,7 +214,7 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             "--vndk-apex", "inputs/blobs/android_12l_gsi/gsi_vndk_v30.apex",
             "--toolchain", "toolchain/local/ext4",
             "--ext4-module", "toolchain/local/python-ext4",
-            "--output", str(ROOT / "out/system_v2" / f"source-{tag}"),
+            "--output", str(ROOT / "out/system_base" / f"source-{tag}"),
         ], 1800
     if lane_id == "system-services-jar":
         if sdk_root is None:
@@ -241,9 +231,9 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         art = ROOT / "out/system_art" / f"source-{tag}"
         if lane_id == "system-art":
             return [sys.executable, "-I", "-B", "-u", script, "--jar", str(jar), "--output", str(art)], 23000
-        v2 = ROOT / "out/system_v2" / f"source-{tag}" / "system.v2.img"
+        system_base = ROOT / "out/system_base" / f"source-{tag}" / "system.base.img"
         return [
-            *base, "--system-v2", str(v2), "--jar", str(jar), "--art-runs", str(art),
+            *base, "--system-base", str(system_base), "--jar", str(jar), "--art-runs", str(art),
             "--output", str(ROOT / "out/system_b" / f"source-{tag}"),
         ], 1800
     if lane_id == "system-vndk":
@@ -260,7 +250,7 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         return [*base, "--compile-independent", "--run-id", f"independent-{tag}"], 900
     if lane_id == "system-ext-config":
         return [*base, "--output-dir", str(run_root / lane_id)], 300
-    if lane_id in ("mrengine", "system-ext-native", "system-ext-tracking", "system-ext-xrcb", "pose-gateway-v32"):
+    if lane_id in ("mrengine", "system-ext-native", "system-ext-tracking", "system-ext-xrcb", "pose-gateway"):
         if sdk_root is None:
             raise ValueError(f"--sdk-root is required for the {lane_id} lane")
         return [*base, "--sdk-root", str(sdk_root), "--output-dir", str(run_root / lane_id)], 1200
@@ -370,9 +360,57 @@ def selected_lanes(args, registry: dict[str, Lane]) -> list[str]:
     return [name for name in registry if name in required]
 
 
+def script_catalog(registry: dict[str, Lane]) -> list[dict[str, str]]:
+    """Index project sources only. Never import or execute the scripts being listed."""
+    entries: dict[str, list[str]] = {}
+    for lane in registry.values():
+        entries.setdefault(lane.script, []).append(f"{lane.lane_id}（{lane.description}）")
+    # Optional descriptions from the operator's guide. Treat all cells as text.
+    notes = {}
+    guide = ROOT / "docs/SCRIPTS.md"
+    if guide.is_file():
+        for line in guide.read_text("utf-8").splitlines():
+            match = re.fullmatch(r"\| \[.+?\]\(\.\./((?:tools|src|recipes|tests)/[\w./-]+)\) \| (.+?) \| (.+?) \|", line)
+            if match:
+                name, purpose, example = match.groups()
+                notes[name] = f"{purpose}  {example}".replace("`", "")
+    paths = [ROOT / "vrx.ps1"]
+    for name in ("tools", "recipes", "src", "tests"):
+        for folder, dirs, files in os.walk(ROOT / name):
+            dirs[:] = [d for d in dirs if d not in {"__pycache__", ".git", "out", "local"}]
+            paths.extend(Path(folder) / f for f in files if f.endswith((".py", ".ps1", ".sh")))
+    rows = []
+    for path in sorted(paths):
+        key = path.relative_to(ROOT).as_posix()
+        if key in entries:
+            usage = "构建目标 " + " / ".join(entries[key])
+        elif key == "vrx.ps1":
+            usage = "工程入口，见 README.md"
+        elif key in notes:
+            usage = notes[key]
+        elif path.name.startswith("test_") and path.suffix == ".py":
+            usage = f"测试  -m unittest discover -s {path.parent.relative_to(ROOT).as_posix()} -p {path.name}"
+        else:
+            usage = "尚未登记用法，请查阅脚本源码"
+        rows.append({"script": key, "usage": usage})
+    return rows
+
+
+def describe(rows: list[Lane]) -> None:
+    """Report the exact build registry or its ordered dependency closure."""
+    print(json.dumps([
+        {"lane": row.lane_id, "group": row.group, "description": row.description,
+         "script": row.script, "depends_on": list(row.depends_on)}
+        for row in rows
+    ], indent=2))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--list", action="store_true", help="List lanes and exit")
+    view = parser.add_mutually_exclusive_group()
+    view.add_argument("--list", action="store_true", help="List build targets and exit")
+    view.add_argument("--scripts", action="store_true", help="List project scripts without executing them")
+    view.add_argument("--plan", action="store_true", help="Show selected targets in build order without running them")
     parser.add_argument("--all", action="store_true",
                         help="Build all core and SDK lanes (plus private when included)")
     parser.add_argument("--group", choices=("core", "sdk", "private"))
@@ -387,17 +425,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     registry = lanes()
+    if args.scripts:
+        print(json.dumps(script_catalog(registry), indent=2))
+        return 0
     if args.list:
-        print(json.dumps([
-            {
-                "lane": lane.lane_id,
-                "group": lane.group,
-                "description": lane.description,
-                "script": lane.script,
-                "depends_on": list(lane.depends_on),
-            }
-            for lane in registry.values()
-        ], indent=2))
+        describe(list(registry.values()))
         return 0
     try:
         tag = args.run_name or ("src-" + uuid.uuid4().hex[:8])
@@ -409,6 +441,11 @@ def main(argv: list[str] | None = None) -> int:
             if len(args.lanes) != len(set(args.lanes)):
                 raise ValueError("Duplicate lanes are not allowed")
         selected = selected_lanes(args, registry)
+        if args.plan:
+            describe([registry[name] for name in selected])
+            return 0
+        if "camera-backend" in selected and args.private_camera_root is None:
+            raise ValueError("Use camera-from-persist or supply --private-camera-root for manual headers")
         local_sdk = ROOT / "toolchain/local/android-sdk"
         if not args.sdk_root and local_sdk.is_dir():
             args.sdk_root = local_sdk

@@ -210,22 +210,22 @@ class SourceRunTests(unittest.TestCase):
     """Require disjoint component runs across the two receipts only."""
 
     def test_system_each_source_must_change(self) -> None:
-        first = {"v2": "source-a", "services_jar": "source-a", "art_runs": ["services-a", "ethernet-a"]}
-        second = {"v2": "source-b", "services_jar": "source-b", "art_runs": ["services-b", "ethernet-b"]}
+        first = {"system_base": "source-a", "services_jar": "source-a", "art_runs": ["services-a", "ethernet-a"]}
+        second = {"system_base": "source-b", "services_jar": "source-b", "art_runs": ["services-b", "ethernet-b"]}
         verifier._check_source_runs("system_b", first, second)
         for key in first:
             with self.subTest(field=key), self.assertRaisesRegex(ValueError, f"reused {key} "):
                 verifier._check_source_runs("system_b", first, second | {key: first[key]})
 
     def test_system_partial_or_reordered_art_overlap(self) -> None:
-        first = {"v2": "a", "services_jar": "a", "art_runs": ["services-a", "ethernet-a"]}
+        first = {"system_base": "a", "services_jar": "a", "art_runs": ["services-a", "ethernet-a"]}
         for runs in (["ethernet-a", "services-a"], ["ethernet-b", "SERVICES-A"]):
-            second = {"v2": "b", "services_jar": "b", "art_runs": runs}
+            second = {"system_base": "b", "services_jar": "b", "art_runs": runs}
             with self.subTest(runs=runs), self.assertRaisesRegex(ValueError, "reused art_runs .*services-a"):
                 verifier._check_source_runs("system_b", first, second)
 
     def test_system_ext_each_source_must_change(self) -> None:
-        first = dict.fromkeys(("run", "earlier", "camera", "art"), "source-a")
+        first = dict.fromkeys(("run", "earlier", "camera", "art", "pose_run"), "source-a")
         second = dict.fromkeys(first, "source-b")
         verifier._check_source_runs("system_ext_b", first, second)
         for key in first:
@@ -301,7 +301,7 @@ class ReceiptTests(unittest.TestCase):
         from recipes.images.system_b import build_system_b as system
 
         row = {
-            "input_sha256": audit.V2, "art_runs": ["art"], "v2": "base", "services_jar": "jar",
+            "input_sha256": audit.SYSTEM_BASE_SHA, "art_runs": ["art"], "system_base": "base", "services_jar": "jar",
             "replacement_sha256": {k: system.TARGETS[k] for k in system.ART_ORDER} | {"services.jar": system.JAR},
             "stages": {k: {"image_sha256": h, "debugfs_exit": 0, "e2fsck_exit": 0}
                        for k, h in (("V152", system.V152), ("V161", system.V161))},
@@ -320,7 +320,8 @@ class ReceiptTests(unittest.TestCase):
             "base_stages": [{"version": s.version, "sha256": s.image_sha, "e2fsck": 0, "debugfs": 0}
                             for s in ext.replay_base.STAGES],
         }
-        self.check("system_ext_b", row)
+        with self.assertRaisesRegex(ValueError, "source_file_count"):
+            self.check("system_ext_b", row)
         source = row | {"prebuilt": {}, "source_file_count": 60, "pose_run": "pose-a",
                         "pose_sha256": ext.sources.POSE_PIN}
         with patch.object(ext.sources, "gateway") as check:
@@ -328,10 +329,8 @@ class ReceiptTests(unittest.TestCase):
             check.assert_called_once_with("pose-a")
             with self.assertRaisesRegex(ValueError, "prebuilt"):
                 self.check("system_ext_b", source | {"prebuilt": row["prebuilt"]})
-        with self.assertRaisesRegex(ValueError, "Mixed gateway"):
-            verifier._check_source_runs("system_ext_b", row, source)
-        with self.assertRaisesRegex(ValueError, "reused pose_run"):
-            verifier._check_source_runs("system_ext_b", source, source)
+        with self.assertRaisesRegex(ValueError, "Missing PoseGateway"):
+            self.check("system_ext_b", source | {"pose_run": None})
         with self.assertRaisesRegex(ValueError, "layout"):
             self.check("system_ext_b", row | {"layout": "0" * 64})
 

@@ -22,6 +22,40 @@ SPEC.loader.exec_module(build_sources)
 
 
 class SourceBuildTests(unittest.TestCase):
+    def test_plan_expands_dependencies_without_writing(self) -> None:
+        with tempfile.TemporaryDirectory(dir=ROOT) as folder, patch.object(build_sources, "ROOT", Path(folder)):
+            stdout = io.StringIO()
+            with patch.object(build_sources.subprocess, "run") as run, redirect_stdout(stdout):
+                rc = build_sources.main(["--plan", "--lanes", "system-ext-b", "system-b"])
+            self.assertEqual(rc, 0)
+            run.assert_not_called()
+            self.assertFalse(list(Path(folder).iterdir()))
+            ordered = []
+            for row in json.loads(stdout.getvalue()):
+                self.assertTrue(set(row["depends_on"]).issubset(ordered))
+                self.assertNotIn(row["lane"], ordered)
+                ordered.append(row["lane"])
+            for name in ("system-base", "pose-gateway", "camera-from-persist", "system-b", "system-ext-b"):
+                self.assertIn(name, ordered)
+
+    def test_plan_rejects_bad_selections(self) -> None:
+        for names in (["unknown"], ["system-b", "system-b"], ["system-ext-b", "camera-service"]):
+            with self.subTest(names=names), redirect_stdout(io.StringIO()):
+                self.assertEqual(build_sources.main(["--plan", "--lanes", *names]), 2)
+
+    def test_source_catalog_covers_registered_recipes(self) -> None:
+        registry = build_sources.lanes()
+        catalog = build_sources.script_catalog(registry)
+        by_name = {row["script"]: row["usage"] for row in catalog}
+        self.assertEqual(len(catalog), len(by_name))
+        self.assertIn("vrx.ps1", by_name)
+        for lane in registry.values():
+            self.assertIn(lane.lane_id, by_name[lane.script])
+        self.assertIn("直接执行", by_name["src/system_recovery/imu_startup_rate/test_startup_rate.py"])
+        for key, usage in by_name.items():
+            self.assertNotIn("尚未登记", usage, key)
+            self.assertIn(key.split("/")[0], ("vrx.ps1", "tools", "src", "recipes", "tests"))
+
     def test_run_receipt_and_failed_build(self) -> None:
         with tempfile.TemporaryDirectory(dir=ROOT) as folder, patch.object(build_sources, "ROOT", Path(folder)):
             script = Path(folder) / build_sources.lanes()["camera-profile"].script
@@ -74,20 +108,20 @@ class SourceBuildTests(unittest.TestCase):
             lanes = ["system-b"]
 
         self.assertEqual(build_sources.selected_lanes(Args(), build_sources.lanes()),
-                         ["system-v2", "system-services-jar", "system-art", "system-b"])
+                         ["system-base", "system-services-jar", "system-art", "system-b"])
         art, _ = build_sources.command_for("system-art", "test", ROOT, None, None)
         writer, _ = build_sources.command_for("system-b", "test", ROOT, None, None)
         self.assertEqual(art[art.index("--output") + 1], writer[writer.index("--art-runs") + 1])
         self.assertEqual(art[art.index("--jar") + 1], writer[writer.index("--jar") + 1])
         self.assertNotIn("--component", art)
-        self.assertEqual(Path(writer[writer.index("--system-v2") + 1]),
-                         ROOT / "out/system_v2/source-test/system.v2.img")
+        self.assertEqual(Path(writer[writer.index("--system-base") + 1]),
+                         ROOT / "out/system_base/source-test/system.base.img")
 
     def test_five_b_partition_dependencies(self) -> None:
         class Args:
             all = False
             group = None
-            lanes = ["product", "vendor-b", "odm-b", "system-b", "system-ext-b"]
+            lanes = ["product-b", "vendor-b", "odm-b", "system-b", "system-ext-b"]
             private_camera_root = None
 
         registry = build_sources.lanes()
@@ -98,11 +132,11 @@ class SourceBuildTests(unittest.TestCase):
         for name in required:
             for dep in registry[name].depends_on:
                 self.assertLess(required.index(dep), required.index(name))
-        self.assertEqual(required.count("pose-gateway-v32"), 1)
+        self.assertEqual(required.count("pose-gateway"), 1)
         writer, _ = build_sources.command_for("system-ext-b", "test", ROOT, ROOT, None)
         self.assertNotIn("--pose-apk", writer)
-        gateway, _ = build_sources.command_for("pose-gateway-v32", "test", ROOT, ROOT, None)
-        self.assertEqual(Path(gateway[gateway.index("--output-dir") + 1]), ROOT / "pose-gateway-v32")
+        gateway, _ = build_sources.command_for("pose-gateway", "test", ROOT, ROOT, None)
+        self.assertEqual(Path(gateway[gateway.index("--output-dir") + 1]), ROOT / "pose-gateway")
         self.assertEqual(Path(writer[writer.index("--art") + 1]), ROOT / "out/system_art/source-test")
         for arg in ("--camera", "--run", "--earlier", "--pose-run"):
             self.assertEqual(writer[writer.index(arg) + 1], "test")
@@ -113,13 +147,10 @@ class SourceBuildTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_sources.selected_lanes(args, registry)
 
-    def test_pose_binding_before_compile(self) -> None:
-        with self.assertRaisesRegex(ValueError, "PoseGateway"):
-            build_sources.approved_pose(Path("out/reference/pose-gateway.apk"))
-        with patch.object(build_sources.staging, "_local_pose_prebuilt_binding", return_value=(True, None)) as check:
-            approved = build_sources.approved_pose(Path("inputs/blobs/approved/test.apk"))
-            self.assertTrue(approved.is_absolute())
-            check.assert_called_once_with(str(approved), True)
+    def test_pose_gateway_built_from_current_sources(self) -> None:
+        command, _ = build_sources.command_for("pose-gateway", "test", ROOT, ROOT, None)
+        self.assertTrue(any(arg.endswith("build_gateway.py") for arg in command))
+        self.assertFalse(any(arg.endswith(".apk") for arg in command))
 
     def test_run_tag_validation(self) -> None:
         build_sources.validate_tag("verify-1")

@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("v365_driver", ROOT / "tools/build_v365_offline.py")
+spec = importlib.util.spec_from_file_location("v365_driver", ROOT / "tools/build_offline_components.py")
 driver = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(driver)
 
