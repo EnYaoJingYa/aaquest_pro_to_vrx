@@ -1,6 +1,6 @@
 # SYSTEM_EXT_B 最终构建与验收
 
-本文定义新镜像的验收口径，不是构建或放行回执。组件与装配输入的预检见 [SYSTEM_EXT_B 装配校验](SYSTEM_EXT_B_STAGING_VALIDATION.md)。
+本文定义镜像的验收口径。最新结果见[分区验收记录](B_SLOT_VERIFICATION_STATUS.md)。早期[预检](SYSTEM_EXT_B_STAGING_VALIDATION.md)及 `manifests/system-ext-b-staging.json` 只覆盖当时的部分组件。完整写入计划见 [layout.lock.json](../recipes/images/system_ext_b/layout.lock.json)，构建入口和两组产物的核对方法见[成员记录](SYSTEM_EXT_B_MEMBERS.md)。
 
 ## 基准及现成 APK 的纳入规则
 
@@ -23,5 +23,5 @@
 
 ## 使用现成 APK 后的手柄功能验收
 
-- **离线身份核对不代表手柄功能通过。** 预构建 APK 按原字节纳入后，仍须验证它和原生 scaffold 的正常加载、配对、位姿、按键、摇杆与震动链路。此次只确认了输入身份，未装配、签名、运行或部署 APK。
+- **实机验证独立进行。** 预构建 APK 按原字节装配，不重新签名。仍须验证它和原生 scaffold 的正常加载、配对、位姿、按键、摇杆与震动链路。
 - **后续如获准实机验收，** 先确认没有用户数据区的残留版本掩盖 APK 缺席，再分别记录左右手柄的位姿、扳机、握压、按键、摇杆轴、震动和断线重连。未验的项目明确标记；本轮未操作设备。

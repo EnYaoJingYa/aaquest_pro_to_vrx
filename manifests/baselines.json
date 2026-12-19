@@ -2,16 +2,23 @@
   "vrx_hardware": {
     "build": "1154",
     "reference": "GeekFlashTool_Readback_20261116195558772",
-    "sha256_status": "not_locked",
+    "sha256_status": "individual_factory_partitions_locked",
     "local_slot": "inputs/blobs/vrx_1154/"
   },
   "quest_donor": {
     "build": "Quest Pro v74",
     "reference": "50658080129300330",
-    "sha256_status": "not_locked",
+    "sha256_status": "individual_factory_partitions_locked",
     "local_slot": "inputs/blobs/quest_pro_v74/"
   },
   "quest3_role": "reference_only",
-  "on_device_layout_status": "not_captured",
-  "build_status": "not_rebuilt"
+  "partition_lock": "manifests/local-inputs.lock.json",
+  "b_reference": {
+    "manual_readback": "GeekFlashTool_Readback_20261218033102366",
+    "role": "verification_only",
+    "scope": "linear_B_base_without_COW",
+    "partition_pins": "tests/v365/readback_b_base_receipt.json",
+    "baseline_tree_delta": "tests/v365/system_tree_delta.lock.json"
+  },
+  "build_evidence": "docs/B_SLOT_VERIFICATION_STATUS.md"
 }

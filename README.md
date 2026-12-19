@@ -1,38 +1,44 @@
-# ThinkReality VRX → Quest Pro v74
+# Quest Pro v74 移植到 ThinkReality VRX
 
-本仓库收拢 Quest Pro v74 到 ThinkReality VRX 的系统适配源码、镜像配方、
-锁定清单和验收工具。Git 只管理源码、配方、测试和必要锁；原厂输入放在
-`inputs/blobs/`，所有编译输出固定写入被忽略的 `out/`。
+这个工程从锁定的 Quest Pro v74、VRX 1154 和配套工具重新生成 B 槽五张逻辑镜像。当前范围见[分区验收记录](docs/B_SLOT_VERIFICATION_STATUS.md)。手动回读只供独立验收使用。
 
-统一源码构建入口：
+## 离线构建
+
+在 Windows 工程根目录运行。使用本机已锁定的 Python 3.10、Unicorn 2.1.3、Android SDK、NDK 27.3.13750724 和 Build Tools 35.0.0。每次运行使用一个新名字。两次完整构建应使用两个不同名字。
 
 ```powershell
-python -B tools/build_sources.py --list
-python -B tools/build_sources.py --all `
-  --run-name build-20261219-a1 `
-  --sdk-root 'E:\Gao_Ji\Ni_Xiang\android-sdk'
+$sdk = 'E:\Gao_Ji\Ni_Xiang\android-sdk'
+$pose = 'inputs/blobs/approved/offline_vrx_controller_pose_gateway_v32_20261217/candidate.v32-ring-window/pose-gateway.apk'
+python -I -B tools/build_sources.py --lanes product vendor-b odm-b system-b system-ext-b `
+  --run-name rebuild-01 --sdk-root $sdk --pose-apk $pose
 ```
 
-`--all` 覆盖所有非私有源码 lane，包括 PRODUCT、VENDOR_B、ODM_B、
-SYSTEM/ODM 组件配方、
-ODM 时钟/手柄/头显 helper、控制器脚手架、IMU 库与服务、相机目录、相机
-核心对象、系统文本资产、`libmrengine.so` 源码补丁链和空间桥。
+| B 槽分区 | 输出位置 |
+| --- | --- |
+| [PRODUCT](docs/PRODUCT_B_USAGE.md) | `out/product/source-rebuild-01/product.candidate.img` |
+| [VENDOR](docs/VENDOR_B_USAGE.md) | `out/vendor_b/source-rebuild-01/vendor.candidate.img` |
+| [ODM](docs/ODM_B_USAGE.md) | `out/odm_b/source-rebuild-01/odm.img` |
+| [SYSTEM](docs/SYSTEM_B_USAGE.md) | `out/system_b/source-rebuild-01/system_b.img` |
+| [SYSTEM_EXT](docs/SYSTEM_EXT_B_USAGE.md) | `out/system_ext_b/source-rebuild-01/system_ext_b.img` |
 
-涉及本机授权相机校准文件的两个 lane 不进入默认 `--all`；需要时显式传入
-`--include-private-camera --private-camera-root <owner-only-directory>`。
-这些校准文件不会写入 Git，也不会被统一入口打印。
+`--lanes` 会按依赖顺序构建。两张系统镜像共用当次从原厂 APEX 运行的 ARM64 ART 编译器和源码修改的 JAR。相机从本机授权的锁定 persist 生成校准，私有组合产物在工程同级的限权目录 `aaquest_camera_<运行名>`。唯一单独批准的现成改版输入是原字节的 `PoseGateway.apk`，仅允许该文件的指定大小和哈希。原厂输入按[基线](manifests/baselines.json)、[本地输入锁](manifests/local-inputs.lock.json)和各分区配方校验。
 
-- `manifests/baselines.json`：VRX 1154 原厂硬件基线和 Quest Pro v74 供体。
-- `manifests/images-v365.json`：历史包五张镜像的校验值与来源类别，仅作对照。
-- `src/`：按 SYSTEM、SYSTEM_EXT、ODM、控制器、IMU、相机和空间桥收拢的源码。
-- `recipes/`：从锁定原厂输入生成镜像或组件的规则。
-- `tests/`：合成测试、源码锁和离线验收工具。
-- `docs/`：当前构建边界与验收记录。
+`python -I -B tools/build_sources.py --list` 可查看全部构建项。默认 `--all` 只运行非私有项。单独选取 `system-ext-b` 会自动使用工厂相机配方。源码、规则、测试、锁和文档由 Git 管理。`inputs/blobs/`、`toolchain/local/`、`out/`、授权输入、密钥、私有校准、编译对象与日志均不提交。只复制 Git 仓库无法取得本地原厂输入。
 
-镜像字节一致、两次独立构建一致和实机功能一致是不同验收层级。当前
-`PRODUCT_B`、`VENDOR_B`、`ODM_B` 已有整图源码闭环，`SYSTEM_B` 与
-`SYSTEM_EXT_B` 仍需补完整装配/离线编译边界；因此还没有完整可刷 B 槽镜像，
-也没有实机功能全通过的结论。
+统一入口在 ART 编译期间会显示每分钟的进度。全部步骤成功后，`out/source_build/<运行名>/result.json` 记录本次选中的构建项、各入口脚本的 SHA-256 和退出码。镜像目录内的独立回执仍用于核验来源与镜像内容。
 
-厂商二进制只按授权放在 `inputs/blobs/`；不把密钥、设备专属数据、厂商
-镜像、编译对象、日志或 `out/` 产物提交到这个 Git。
+## 只读验收
+
+对两份独立构建的同一分区运行验证器。例如下列命令验证 SYSTEM_EXT 的整树、共享块、文件系统及完整分区字节。
+
+```powershell
+python -I -B tools/verify_b_image_pair.py system_ext_b out/system_ext_b/source-rebuild-01 out/system_ext_b/source-rebuild-02
+```
+
+参考是 2026-12-18 手动回读的 B 槽线性基础层。核验不合并 COW，不读用户分区，不向设备部署。五张镜像的离线结果与双眼显示、透视、6DoF、手势和联想手柄实测分别记录。本工程不自动生成刷机包。
+
+## 源码追溯
+
+- [V149 的离线 ART 编译](docs/SYSTEM_ART_USAGE.md)说明如何在 Windows 使用原厂编译器生成两张系统镜像需要的 8 个文件。
+- [SYSTEM_EXT 成员](docs/SYSTEM_EXT_B_MEMBERS.md)记录源码和原厂文件来源。[装配历史](docs/SYSTEM_EXT_HISTORY.md)解释各阶段依据和真实父版本。
+- [ODM XR APEX](docs/ODM_XR_APEX_USAGE.md)记录原厂基础、各版本修改和最终身份。五个分区的双份验收命令集中在[分区验收记录](docs/B_SLOT_VERIFICATION_STATUS.md)。

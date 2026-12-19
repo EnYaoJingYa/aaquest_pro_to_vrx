@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,18 @@ import uuid
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import validate_system_ext_b_staging as staging
+
+
+def approved_pose(path: Path) -> Path:
+    """Validate the single approved local APK before starting expensive compilation."""
+    # Normalize a relative CLI path without resolving reparse points before the local checks.
+    full = Path(os.path.abspath(path))
+    valid, error = staging._local_pose_prebuilt_binding(str(full), True)
+    if not valid:
+        raise ValueError(f"Expected the exact approved PoseGateway APK ({error})")
+    return full
 
 
 @dataclass(frozen=True)
@@ -53,6 +66,10 @@ def lanes() -> dict[str, Lane]:
         Lane("vendor-b", "core", "Rebuild exact VENDOR_B base from locked stock and source rules", "recipes/images/vendor_b/build_vendor_b.py"),
         Lane("system-v2", "core", "Rebuild exact probe_usb_v2 SYSTEM intermediate", "recipes/images/system_v2/build_system_v2.py"),
         Lane("system-services-jar", "sdk", "Rebuild exact V152 services.jar source patch", "recipes/images/system_services_jar/build_services_jar.py"),
+        Lane("system-art", "sdk", "Compile V149 with stock ARM64 dex2oat64 offline",
+             "recipes/images/system_art/build_art.py", ("system-services-jar",)),
+        Lane("system-b", "sdk", "Apply V152 and V161 to the verified V2 image",
+             "recipes/images/system_b/build_system_b.py", ("system-v2", "system-services-jar", "system-art")),
         Lane("system-vndk", "core", "Build SYSTEM VNDK component", "recipes/images/system_vndk/build_system_vndk.py"),
         Lane("system-composer", "core", "Build SYSTEM composer manifest", "recipes/images/system_composer/build_system_composer.py"),
         Lane("system-overlay", "core", "Build SYSTEM_B two-file overlay", "recipes/images/system_overlay/build_system_overlay.py"),
@@ -69,6 +86,11 @@ def lanes() -> dict[str, Lane]:
         Lane("camera-backend", "private", "Full private-calibrated camera backend", "src/system-ext/camera_backend_build2/build_backend.py"),
         Lane("camera-service", "private", "Full private-calibrated camera service", "src/system-ext/camera_service_build2/build_service.py", ("camera-backend",)),
         Lane("camera-from-persist", "private", "Rebuild both camera members from locked factory images", "src/system-ext/camera_backend_build2/build_factory_pair.py"),
+        Lane("system-ext-b", "assembly", "Assemble SYSTEM_EXT_B from verified source outputs",
+             "recipes/images/system_ext_b/build_system_ext_b.py",
+             ("camera-profile", "camera-init-rc", "system-ext-vintf", "controller-scaffold", "imu-rc",
+              "mrengine", "system-ext-native", "system-ext-tracking", "system-ext-xrcb", "system-ext-config",
+              "imu-library", "imu-service", "system-art", "camera-from-persist")),
     )
     return {row.lane_id: row for row in rows}
 
@@ -82,7 +104,7 @@ def require_path(relative: str, kind: str = "file") -> Path:
 
 
 def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
-                private_root: Path | None) -> tuple[list[str], int]:
+                private_root: Path | None, pose_apk: Path | None = None) -> tuple[list[str], int]:
     script = lanes()[lane_id].script
     base = [sys.executable, "-B", script]
     if lane_id == "camera-profile":
@@ -192,6 +214,16 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             "--ext4-module", "toolchain/local/python-ext4",
             "--output", str(ROOT / "out/system_services_jar" / f"source-{tag}"),
         ], 300
+    if lane_id in ("system-art", "system-b"):
+        jar = ROOT / "out/system_services_jar" / f"source-{tag}" / "services.jar"
+        art = ROOT / "out/system_art" / f"source-{tag}"
+        if lane_id == "system-art":
+            return [sys.executable, "-I", "-B", "-u", script, "--jar", str(jar), "--output", str(art)], 23000
+        v2 = ROOT / "out/system_v2" / f"source-{tag}" / "system.v2.img"
+        return [
+            *base, "--system-v2", str(v2), "--jar", str(jar), "--art-runs", str(art),
+            "--output", str(ROOT / "out/system_b" / f"source-{tag}"),
+        ], 1800
     if lane_id == "system-vndk":
         return [*base, "build", "--run-name", tag], 300
     if lane_id == "system-composer":
@@ -220,6 +252,14 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         return [*base, "--sdk-root", str(sdk_root), "--run-id", f"service-{tag}"], 1200
     if lane_id == "camera-from-persist":
         return [*base, "--run-name", tag], 1800
+    if lane_id == "system-ext-b":
+        if sdk_root is None or pose_apk is None or private_root is not None:
+            raise ValueError("SYSTEM_EXT_B needs --sdk-root, --pose-apk and the factory camera build")
+        return [
+            *base, "--sdk-root", str(sdk_root), "--run", tag, "--earlier", tag, "--camera", tag,
+            "--art", str(ROOT / "out/system_art" / f"source-{tag}"), "--pose-apk", str(pose_apk),
+            "--output", str(ROOT / "out/system_ext_b" / f"source-{tag}"),
+        ], 3600
     if lane_id == "camera-backend":
         if private_root is None:
             raise ValueError("--private-camera-root is required for the camera-backend lane")
@@ -273,6 +313,8 @@ def selected_lanes(args, registry: dict[str, Lane]) -> list[str]:
             selected.extend(
                 name for name, lane in registry.items() if lane.group == "private"
             )
+            if getattr(args, "pose_apk", None):
+                selected.append("system-ext-b")
     elif args.group:
         selected = [
             name for name, lane in registry.items() if lane.group == args.group
@@ -288,7 +330,7 @@ def selected_lanes(args, registry: dict[str, Lane]) -> list[str]:
         skip = ({"camera-from-persist"} if getattr(args, "private_camera_root", None)
                 else {"camera-backend", "camera-service"})
         selected = [name for name in selected if name not in skip]
-    if "camera-from-persist" in selected and (
+    if ("camera-from-persist" in selected or "system-ext-b" in selected) and (
             {"camera-backend", "camera-service"} & set(selected) or getattr(args, "private_camera_root", None)):
         raise ValueError("Choose either the factory build or a manual camera binding")
     if not selected:
@@ -318,6 +360,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="Android SDK containing NDK 27.3.13750724 and Build Tools 35.0.0")
     parser.add_argument("--private-camera-root", type=Path,
                         help="Owner-only directory containing the authorized private camera headers and pins")
+    parser.add_argument("--pose-apk", type=Path, help="Approved PoseGateway APK for system-ext-b only")
     parser.add_argument("--include-private-camera", action="store_true",
                         help="Include the camera pair from locked persist or supplied private binding")
     args = parser.parse_args(argv)
@@ -345,6 +388,12 @@ def main(argv: list[str] | None = None) -> int:
             if len(args.lanes) != len(set(args.lanes)):
                 raise ValueError("Duplicate lanes are not allowed")
         selected = selected_lanes(args, registry)
+        if "system-ext-b" in selected:
+            if not args.pose_apk or not args.sdk_root:
+                raise ValueError("system-ext-b needs --pose-apk FILE and --sdk-root")
+            args.pose_apk = approved_pose(args.pose_apk)
+        elif args.pose_apk:
+            raise ValueError("--pose-apk needs --lanes system-ext-b or --all --include-private-camera")
         sdk_root = args.sdk_root.resolve() if args.sdk_root else None
         private_root = (
             args.private_camera_root.resolve() if args.private_camera_root else None
@@ -361,21 +410,25 @@ def main(argv: list[str] | None = None) -> int:
             lane = registry[name]
             print(f"[{len(results) + 1}/{len(selected)}] {name}: {lane.description}", flush=True)
             command, timeout = command_for(
-                name, tag, run_root, sdk_root, private_root
+                name, tag, run_root, sdk_root, private_root, args.pose_apk
             )
+            script_sha256 = hashlib.sha256((ROOT / lane.script).read_bytes()).hexdigest()
             completed = subprocess.run(
                 command,
                 cwd=ROOT,
                 env=environment,
                 stdin=subprocess.DEVNULL,
-                capture_output=True,
+                # The ARM64 compiler can take over an hour. Forward its heartbeat.
+                stdout=None if name == "system-art" else subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 timeout=timeout,
                 check=False,
             )
-            row = {"lane": name, "exit_code": completed.returncode}
+            row = {"lane": name, "script": lane.script, "script_sha256": script_sha256,
+                   "exit_code": completed.returncode}
             if completed.returncode != 0:
                 row["error"] = "lane_failed"
                 results.append(row)
@@ -383,13 +436,15 @@ def main(argv: list[str] | None = None) -> int:
                     "status": "source_build_failed",
                     "failed_lane": name,
                     "exit_code": completed.returncode,
-                    "stdout_tail": completed.stdout[-4000:],
+                    "stdout_tail": (completed.stdout or "")[-4000:],
                     "stderr_tail": completed.stderr[-4000:],
                     "results": results,
                 }, ensure_ascii=False))
                 return 1
+            if hashlib.sha256((ROOT / lane.script).read_bytes()).hexdigest() != script_sha256:
+                raise ValueError(f"Build script changed during execution: {lane.script}")
             results.append(row)
-        print(json.dumps({
+        receipt = json.dumps({
             "status": "source_build_passed",
             "run_name": tag,
             "lanes": results,
@@ -397,7 +452,10 @@ def main(argv: list[str] | None = None) -> int:
             "device_access": False,
             "readback_used_as_input": False,
             "full_package_created": False,
-        }, ensure_ascii=False))
+        }, ensure_ascii=False)
+        with (run_root / "result.json").open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write(receipt + "\n")
+        print(receipt)
         return 0
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(json.dumps({

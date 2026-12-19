@@ -19,8 +19,14 @@
 - `out/product/product-exact-b-test/result.json`
 - 独立比较：`candidate_vs_manual_b_base.differing_bytes = 0`，退出码 `0`
 
-这只验收 **PRODUCT_B 基础镜像字节一致**。它不是 COW 合并态、A 槽、五分区
-整包或实机功能验收。
+第二次在全新目录通过统一入口生成。下面是这次构建和双份只读验收的命令，重新构建时须更换运行名。
+
+```powershell
+python -I -B tools/build_sources.py --lanes product --run-name exact-b-second
+python -I -B tools/verify_b_image_pair.py product_b out/product/product-exact-b-test out/product/source-exact-b-second
+```
+
+两份输出互比并各自与手动回读逐字节一致。两次全树核对均覆盖 206 条路径及 33 组共享块，`e2fsck -fn` 均退出 0。结论限于 PRODUCT_B 线性基础层。
 
 ## 源码规则与历史来源
 

@@ -1,16 +1,49 @@
-# B 槽构建与验收状态
+# B 槽构建与验收记录
 
-这里的 B 是用户 2026-12-18 手动备份中可确认的逻辑分区基础层。以下只列已核实的小范围结果；A 槽、COW 合并后的运行态和真机功能不在这一页的验收范围内。用户区不进构建，手动回读只用于比对，不是构建输入。
+截至 2026-12-19，**5 张 B 槽逻辑分区全部通过双份离线构建和整图验收**。每组共 3,947,589,632 字节。10 份镜像均与对应的手动回读基础层逐字节一致。离线结果不涵盖设备运行状态。
 
-| 对象 | 实际已通过 | 仍未通过 |
-| --- | --- | --- |
-| `SYSTEM_B` | 从锁定 Quest Pro v74 和 VNDK v30 重建的 [V2 底板](SYSTEM_V2_USAGE.md) 与历史 V2 字节一致且通过 `e2fsck -fn`。V152 的 `services.jar` 已按两条 DEX 规则重建。V2 与手动 B 的整树差分只有 6 个旧文件变化和 1 个删除，共享引用相同。 | 本分区的 `services.art/odex/vdex` 和 `ethernet-service.odex` 需离线复编。`ethernet-service.vdex` 仅时间字段变化。待装配 V152、V161 的删除规则并验收整图。 |
-| `PRODUCT_B` | 已从锁定 Quest Pro v74 `quest_product.img` 和源码规则重建完整基础镜像，339,931,136 字节，SHA-256 `6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d`；与 2026-12-18 手动回读的 B 基础层整张比较为 **0 字节差异**，`e2fsck -fn` 退出 `0`。见[细项与比对层次](PRODUCT_B_USAGE.md)。 | 仅验收 `PRODUCT_B` 基础镜像；不代表 COW 合并态、A 槽、五分区整包或实机功能通过。 |
-| `SYSTEM_EXT_B` | [源码和整树核对](SYSTEM_EXT_B_MEMBERS.md)覆盖 59 个新增或内容变化的普通文件。48 项经两次独立构建与回读逐字节核对，含从锁定 persist 生成校准的相机后端和服务。另复核 8 项已有工程产物和唯一授权的 PoseGateway APK，共 57 项。 | 还缺 `oculus-system-services.art/odex` 的离线复编，同名 VDEX 只有时间差异。尚缺最终装配、两次独立整图构建和文件系统验收。 |
-| `ODM_B` | 已从锁定 VRX 1154 原厂 ODM、Quest 原厂输入和收编源码完整重建 83,886,080 字节 `odm_b.img`，SHA-256 `eeebc0c84703662648f1e67e7ac2425f333fd6e42d08563193d597f798422fb5`，整张逐字节命中 2026-12-18 手动 B 基础层；两次独立源码构建一致，`e2fsck -fn` 退出 `0`。时钟 HAL、QVR pose/camera probe、SSC IMU temperature、controller session/helper、最终 72,380,744 字节 XR APEX、SELinux/init/VINTF/build.prop 和 Composer/DSP 成员均已按历史主链装配。见 [`ODM_B_USAGE.md`](ODM_B_USAGE.md) 与 [`ODM_XR_APEX_USAGE.md`](ODM_XR_APEX_USAGE.md)。 | 仅验收 2026-12-18 B 槽 `ODM_B` 基础镜像；不代表 COW 合并态、A 槽、`super.img`、完整 A/B 刷卡包或实机功能通过。 |
-| `VENDOR_B` | 已从锁定 VRX 1154 原厂 `vrx_vendor_b.img` 与源码规则顺序重建四段，四个阶段哈希全部对上历史构建；最终镜像 874,868,736 字节，SHA-256 `03a0a759e7373c14ba8507f06a355cf2a0f3a9f52b9ad93021cac39cb5ed15eb`，整树差分仅 11 条登记路径，每阶段及最终 `e2fsck -fn` 退出 `0`。见[用法与验收](VENDOR_B_USAGE.md)。 | 仅验收 `VENDOR_B` 基础镜像；不代表 COW 合并态、A 槽、A/B/super、五分区整包或实机功能通过。原四个普通多媒体成员仍是独立细项证据。 |
+工程从[锁定的原厂输入](../manifests/baselines.json)和 Git 中的源码、配方生成镜像。Quest Pro v74 对应 `50658080129300330`，VRX 1154 对应 `GeekFlashTool_Readback_20261116195558772`。唯一获准的现成改版输入是 [PoseGateway.apk](SYSTEM_EXT_B_RELEASE_ACCEPTANCE.md)。私有校准由本机已锁定的原厂输入生成。原厂镜像、校准、签名密钥、编译输出与验收用回读均保留在 Git 之外。
 
-## VENDOR_B：已直接核对的普通成员
+## 整图结果
+
+[独立验证器](../tools/verify_b_image_pair.py)读取 2026-12-18 手动备份 `GeekFlashTool_Readback_20261218033102366`，核验[分区表及范围身份](../tests/v365/readback_b_base_receipt.json)，按逻辑顺序只读取所选 B 分区的线性基础层。下表每行均代表两份输出互比、各自与手动回读逐字节比对、完整 SHA-256、全树和共享块归属检查通过。字节比较覆盖空闲区域和分区尾部。路径数和共享组数均按每份镜像统计。
+
+| 分区 | 每份字节数 | 路径数 | 共享块组 | 两份各自与回读差异 | 两次 `e2fsck -fn` 退出码 |
+| --- | ---: | ---: | ---: | --- | --- |
+| [SYSTEM_B](SYSTEM_B_USAGE.md) | 1,291,124,736 | 2,930 | 9,878 | 0 / 0 字节 | 0 / 0 |
+| [SYSTEM_EXT_B](SYSTEM_EXT_B_USAGE.md) | 1,357,778,944 | 1,258 | 1,708 | 0 / 0 字节 | 0 / 0 |
+| [PRODUCT_B](PRODUCT_B_USAGE.md) | 339,931,136 | 206 | 33 | 0 / 0 字节 | 0 / 0 |
+| [VENDOR_B](VENDOR_B_USAGE.md) | 874,868,736 | 3,152 | 2,930 | 0 / 0 字节 | 0 / 0 |
+| [ODM_B](ODM_B_USAGE.md) | 83,886,080 | 67 | 0 | 0 / 0 字节 | 0 / 0 |
+
+| 分区 | 两份构建和手动回读共同的 SHA-256 |
+| --- | --- |
+| SYSTEM_B | `375c8a9351ea6107a2d8fbbb6a0ebafd88853fd99ea6cdd191d994acc5b94884` |
+| SYSTEM_EXT_B | `ab1fcbb19d96de4d52d656e2183a2771a9d9e29e47c61896bf0d7c41d96241f4` |
+| PRODUCT_B | `6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d` |
+| VENDOR_B | `03a0a759e7373c14ba8507f06a355cf2a0f3a9f52b9ad93021cac39cb5ed15eb` |
+| ODM_B | `eeebc0c84703662648f1e67e7ac2425f333fd6e42d08563193d597f798422fb5` |
+
+## 双份验收命令
+
+在[工程根目录](../README.md)运行。每个参数对应一次实际生成镜像的独立目录，内含镜像和 `result.json`。本次分阶段构建，装配时使用对应组已通过的源码产物。统一入口可用两个新运行名另行从头构建，核对时同步替换下列目录。每条命令应退出 0 且返回 `status=verified`。
+
+```powershell
+python -I -B tools/verify_b_image_pair.py system_b out/system_b/source-a1 out/system_b/source-a2
+python -I -B tools/verify_b_image_pair.py system_ext_b out/system_ext_b/source-a1 out/system_ext_b/source-a2
+python -I -B tools/verify_b_image_pair.py product_b out/product/product-exact-b-test out/product/source-exact-b-second
+python -I -B tools/verify_b_image_pair.py vendor_b out/vendor_b/exact-b-a2 out/vendor_b/source-vendor-b-exact-a3
+python -I -B tools/verify_b_image_pair.py odm_b out/odm_b/build-a1 out/odm_b/build-a2
+```
+
+## 来源与范围
+
+- [SYSTEM_B](SYSTEM_B_USAGE.md) 从 [V2](SYSTEM_V2_USAGE.md) 出发，安装 [V149 编译结果](SYSTEM_ART_USAGE.md)中的 5 个文件及源码修改的 `services.jar`，再执行 V161 记录的删除。两份回执中 V152 和 V161 均通过阶段哈希、`debugfs` 和 `e2fsck` 核验。手动回读包含 SYSTEM 的 COW 条目，本次未读取该条目的数据。
+- [SYSTEM_EXT_B](SYSTEM_EXT_B_MEMBERS.md) 逐组核对 59 个源码或原厂派生成员和 1 个授权 APK。为恢复空闲页布局，另从源码重新生成 10 个旧成员。[历史链](SYSTEM_EXT_HISTORY.md)覆盖 146 份构建回执。V365 记录只用来追溯原有操作。
+- PRODUCT 的旧候选曾差 49 字节。补入 V2 USB 规则和有回执的写入时间后，两份正式输出均与回读一致。VENDOR 的四次阶段哈希及 11 条改动路径均已核实。ODM 含 [XR APEX](ODM_XR_APEX_USAGE.md) 及设备服务的源码重建。
+- 本次没有使用手动回读或历史镜像参与构建。没有合并 COW、制作完整 `super.img`、构建 A 槽或刷机包。未连接设备。双眼显示、透视、6DoF、手势以及联想手柄配对、位姿、按键、摇杆、震动和重连均待另行实测。
+
+## 附录 · VENDOR_B 早期普通成员核对
 
 从[原厂派生归档的构建产物](../out/vendor-multimedia-vendor-media-unified-a1/result.json)逐个选取下列成员，与[手动 B 基础层](../tests/v365/readback_b_base_receipt.json)的同名文件核对。四次只读校验均退出 `0`。
 
@@ -21,6 +54,4 @@
 | `etc/media_codecs_kona_vendor.xml` | 26,983 | `0644` | `ac2d31841ca5df396745509c22ed590a0bbb6a2890f50adcf739b823e730ace2` |
 | `etc/audio_policy_volumes.xml` | 13,561 | `0644` | `6732440a6237e80159e71cd4b861d94b9aed6908070a43786f9e216bfbb3f2c7` |
 
-每次只读当次目标文件与定位所需的 B 槽元数据。前三项沿用原有 2 MiB 上限；音量曲线这一项单独获准核对，实际共读取 223,303 字节（包括目标文件的 13,561 字节），低于 8 MiB 上限。未整扫分区，也未将结果外推至其他归档成员、A 槽、COW 合并层或设备功能。
-
-目前五张 B 基础镜像中有三张已完成整图重建。剩余两张按[整树差分锁](../tests/v365/system_tree_delta.lock.json)核对。整图验收和用户实机测试分开记录。
+在这组早期组件核对中，每次只读当次目标文件与定位所需的 B 槽元数据。前三项沿用原有 2 MiB 上限；音量曲线这一项单独获准核对，实际共读取 223,303 字节（包括目标文件的 13,561 字节），低于 8 MiB 上限。未整扫分区，也未将结果外推至其他归档成员、A 槽、COW 合并层或设备功能。

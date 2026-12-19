@@ -50,7 +50,7 @@ V2 配方执行的规则与历史 `build_boot_probe.py` / `debugfs.txt` 对应�
 `14:09:54`/`14:09:55`。配方显式通过 `E2FSPROGS_FAKE_TIME=1794838194` 和
 `set_current_time` 固定这些秒数，不依赖当前主机时间。
 
-## 尚未完成的完整 `SYSTEM_B`
+## 从 V2 到完整 `SYSTEM_B` 的构建步骤
 
 历史链后续还有两段：
 
@@ -62,14 +62,13 @@ V2 配方执行的规则与历史 `build_boot_probe.py` / `debugfs.txt` 对应�
    V152 将 `services.art/odex/vdex` 与 `ethernet-service.odex/vdex` 共 5 份装入 SYSTEM，
    将 `oculus-system-services.art/odex/vdex` 共 3 份装入 SYSTEM_EXT。
    [整树核对](SYSTEM_EXT_B_MEMBERS.md)确认其中 6 份内容变化，另 2 份 VDEX 只变动时间字段。
-   仍缺目标 Android 12L ART 编译器和 boot image 的可复跑离线环境。历史 ART 文件不作构建输入。
+   [离线 ART 配方](../recipes/images/system_art/build_art.py)从原厂 SYSTEM 读取目标编译器和 boot image，在本机复现 V149 编译命令。历史 ART 文件不作构建输入。
 2. **V161**：在 V152 上删除 `/system/etc/init/watchdogd.rc`
    （历史文件 SHA-256
    `97e7d440eba1e9b18046b7dfdd22190c65edebd167af6a8a2de2401fe7a41a91`）。
-   这是单条确定性删除规则，但必须等 V152 可重建后才能完成整张 `SYSTEM_B`。
+   [SYSTEM_B 装配配方](../recipes/images/system_b/build_system_b.py)校验 V152 整图后执行此删除，并再次检查文件系统和整图哈希。
 
-因此当前只确认 V2 底板字节一致和 VNDK/兼容矩阵组件一致；完整
-`SYSTEM_B`、共享块语义和最终 `375c8a93…` 整图重建仍未关闭。
+V2 回执仅覆盖底板。后续阶段另见 [ART 编译记录](SYSTEM_ART_USAGE.md)、[SYSTEM_B 装配](SYSTEM_B_USAGE.md)和[整图验收状态](B_SLOT_VERIFICATION_STATUS.md)。
 
 ## 运行
 

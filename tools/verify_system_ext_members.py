@@ -19,7 +19,7 @@ import build_native
 import build_tracking
 import build_xrcb_overlay
 from audit_system_trees import READBACK, reference, require
-from build_sources import validate_tag
+from build_sources import approved_pose, validate_tag
 
 LANES = {
     "system-ext-native": build_native.OUTPUTS,
@@ -95,6 +95,15 @@ def private_camera(tag: str) -> dict[str, Path]:
     return pair.locations(root, tag)
 
 
+def art_members(run: Path) -> dict[str, Path]:
+    """Require the full OAT trio from one independent V149 compiler run."""
+    sys.path.insert(0, str(ROOT / "recipes/images/system_b"))
+    import build_system_b
+
+    files = build_system_b.checked_art([run], "system_ext_b")
+    return {"framework/oat/arm64/" + name: path for name, path in files.items()}
+
+
 def compare(volume, members: dict[str, Path]) -> None:
     """Compare content directly, without trusting a target hash from the build."""
     for name, path in members.items():
@@ -106,7 +115,10 @@ def compare(volume, members: dict[str, Path]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs=2)
-    parser.add_argument("--earlier-run")
+    earlier_group = parser.add_mutually_exclusive_group()
+    earlier_group.add_argument("--earlier-run")
+    earlier_group.add_argument("--earlier-runs", nargs=2, help="Two source builds of the earlier eight files")
+    parser.add_argument("--art-runs", type=Path, nargs=2, help="Two out/system_art builds with Oculus services")
     parser.add_argument("--camera-runs", nargs=2, help="Two separate camera-from-persist build tags")
     parser.add_argument("--pose-apk", type=Path)
     args = parser.parse_args()
@@ -121,14 +133,21 @@ def main() -> int:
             camera = private_camera(tag)
             require(not inventory.keys() & camera.keys(), "Camera pair overlaps another lane")
             inventory.update(camera)
+    for tags, lookup in ((args.earlier_runs, earlier), (args.art_runs, art_members)):
+        if not tags:
+            continue
+        for inventory, tag in zip((a, b), tags, strict=True):
+            group = lookup(tag)
+            require(not inventory.keys() & group.keys(), "Overlapping source groups")
+            inventory.update(group)
+    require(a.keys() == b.keys(), "Different inventories")
     for name in a:
         require(not a[name].samefile(b[name]), f"Shared output: {name}")
         require(a[name].read_bytes() == b[name].read_bytes(), f"Run mismatch: {name}")
     extras = earlier(args.earlier_run) if args.earlier_run else {}
     if args.pose_apk:
-        require(args.pose_apk.stat().st_size == 1213002 and build_native.sha_file(args.pose_apk) == POSE_PIN,
-                "Unexpected PoseGateway APK")
-        extras[POSE] = args.pose_apk
+        extras[POSE] = approved_pose(args.pose_apk)
+        require(build_native.sha_file(extras[POSE]) == POSE_PIN, "Unexpected PoseGateway APK")
     require(not a.keys() & extras.keys(), "Overlapping member sets")
     with READBACK.open("rb") as stream:
         volume, anchor = reference(stream, "system_ext_b")
@@ -139,6 +158,8 @@ def main() -> int:
         "partition": "system_ext_b", "reference": anchor, "runs": args.runs,
         "matches_both_runs_and_readback": len(a),
         "camera_runs": args.camera_runs,
+        "art_runs": [p.name for p in args.art_runs] if args.art_runs else None,
+        "earlier_runs": args.earlier_runs,
         "earlier_run": args.earlier_run, "earlier_matches": len(extras) - int(POSE in extras),
         "approved_prebuilt_checked": POSE in extras, "distinct_paths": len(a) + len(extras),
         "complete_image_verified": False, "device_access": False,

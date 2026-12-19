@@ -56,6 +56,24 @@ class Window(io.RawIOBase):
         return count
 
 
+def compare_bytes(source: BinaryIO, backup: BinaryIO, anchor: dict) -> dict:
+    """Compare the complete linear base, including filesystem slack and the footer."""
+    size = anchor["bytes"]
+    target = Window(backup, anchor["offset"], size)
+    require(source.seek(0, 2) == size, "Partition size mismatch")
+    source.seek(0)
+    offset = 0
+    first = None
+    while offset < size:
+        length = min(4 * 1024 * 1024, size - offset)
+        left, right = source.read(length), target.read(length)
+        require(len(left) == len(right) == length, "Truncated comparison")
+        if left != right and first is None:
+            first = offset + next(i for i, (a, b) in enumerate(zip(left, right)) if a != b)
+        offset += length
+    return {"bytes_compared": offset, "matches_bytes": first is None, "first_difference": first}
+
+
 def blocks(volume: Volume) -> int:
     """Count ext4 blocks, excluding the partition footer."""
     sb = volume.superblock
@@ -229,13 +247,15 @@ def main() -> int:
             "input_tree": {k: v for k, v in actual.items() if k not in ("entries", "owners")},
             "reference_tree": {k: v for k, v in expected.items() if k not in ("entries", "owners")},
         }
+        if args.candidate:
+            report.update(compare_bytes(source, backup, anchor))
     if args.check_baseline:
         lock = _read_json(ROOT / "tests/v365/system_tree_delta.lock.json")["partitions"][args.partition]
         require(all(report[key] == lock[key] for key in ("input_sha256", "reference", "input_tree",
                                                         "reference_tree", "diff")), "Baseline delta changed")
         report["baseline_verified"] = True
     print(json.dumps(report, indent=2))
-    return int(bool(args.candidate) and (not equal or sha != anchor["sha256"]))
+    return int(bool(args.candidate) and (not equal or sha != anchor["sha256"] or not report["matches_bytes"]))
 
 
 if __name__ == "__main__":

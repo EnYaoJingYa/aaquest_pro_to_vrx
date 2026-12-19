@@ -29,6 +29,6 @@ SYSTEM 构建。当前工程已从上述历史记录追回并由
 `classes2.dex`，修改 `0x3bd206` 与 `0x3bd786` 两处，重新计算 SHA-1/Adler-32，
 再经固定版本 `dexdump`/`zipalign` 生成 16,897,337 字节、SHA-256
 `ac182810ce727511e7cdeb4614ce72e3c9e60ea80121a883e019a6e4a22e31b5`
-的 JAR。历史衍生 JAR 和 `out/reference-services-…` 仍不作为构建输入。六份匹配的
-ART/ODEZ 产物仍需目标 Android 12L ART 编译器，未纳入本次离线闭环。设置和重置
-路径的原厂授权保留情况也没有独立实机否定用例。
+的 JAR。历史衍生 JAR 和 `out/reference-services-…` 仍不作为构建输入。
+
+完整清单包括 8 个 ART、ODEX、VDEX 文件，其中 6 个有内容变化，2 个 VDEX 只有安装时间变化。现用原厂 Android 12L 编译器在 Windows 离线生成，详见 [V149 离线 ART 编译](SYSTEM_ART_USAGE.md)及[整图验收状态](B_SLOT_VERIFICATION_STATUS.md)。设置和重置路径的原厂授权保留情况没有独立实机否定用例。

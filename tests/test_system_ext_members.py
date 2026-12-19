@@ -21,6 +21,20 @@ import imu_profile
 
 
 class AuditTests(unittest.TestCase):
+    def test_compare_only_the_linear_base(self):
+        stream = io.BytesIO(b"otherFOOTERcow")
+        anchor = {"bytes": 6, "offset": 5}
+        result = audit.compare_bytes(io.BytesIO(b"FOOTER"), stream, anchor)
+        self.assertEqual(result, {"matches_bytes": True, "bytes_compared": 6, "first_difference": None})
+        self.assertEqual(stream.tell(), 11)
+        result = audit.compare_bytes(io.BytesIO(b"FOOTEX"), stream, anchor)
+        self.assertFalse(result["matches_bytes"])
+        self.assertEqual(result["first_difference"], 5)
+        with self.assertRaises(ValueError):
+            audit.compare_bytes(io.BytesIO(b"FOOTER"), io.BytesIO(b"short"), anchor)
+        with self.assertRaises(ValueError):
+            audit.compare_bytes(io.BytesIO(b"FOOTER!"), stream, anchor)
+
     def test_bounded_partition(self):
         window = audit.Window(io.BytesIO(b"preREALtail"), 3, 4)
         self.assertEqual(window.read(20), b"REAL")
