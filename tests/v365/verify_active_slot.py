@@ -11,7 +11,7 @@ from typing import Any
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from active_slot_coverage import partition_label, validate_geometry, validate_inventory
-from verify_images import _hash_file, _unique_object
+from verify_package_images import _hash_file, _unique_object
 
 EVIDENCE_TYPE = "independent_read_only_active_slot_measurements"
 SCOPES = ("raw_logical", "raw_payload_prefix", "filesystem")

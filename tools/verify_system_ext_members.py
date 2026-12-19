@@ -16,17 +16,17 @@ sys.path[:0] = [str(ROOT / "tools")] + [
     str(SRC / p) for p in ("config", "native_services", "tracking", "xrcb_overlay", "camera_backend_build2",
                           "pose_gateway_v32")
 ]
-import build_config
-import build_native
-import build_tracking
+import build_system_ext_config
+import build_system_ext_native
+import build_system_ext_tracking
 import build_xrcb_overlay
 from audit_system_trees import READBACK, reference, require
 from build_sources import validate_tag
 
 LANES = {
-    "system-ext-native": build_native.OUTPUTS,
-    "system-ext-tracking": build_tracking.TARGETS,
-    "system-ext-config": build_config.PINS,
+    "system-ext-native": build_system_ext_native.OUTPUTS,
+    "system-ext-tracking": build_system_ext_tracking.TARGETS,
+    "system-ext-config": build_system_ext_config.PINS,
     "system-ext-xrcb": build_xrcb_overlay.PINS,
 }
 POSE = "app/VrxPoseGatewayV7/PoseGateway.apk"
@@ -71,7 +71,7 @@ def earlier(tag: str) -> dict[str, Path]:
 
 def private_camera(tag: str) -> dict[str, Path]:
     """Validate the two same-run source receipts and owner-only files before comparison."""
-    import build_factory_pair as pair
+    import build_camera_factory_pair as pair
     import validate_system_ext_b_staging as staging
 
     from build_sources import camera_destination
@@ -96,7 +96,7 @@ def private_camera(tag: str) -> dict[str, Path]:
     sources = (Path(pair.__file__), Path(pair.backend.__file__), Path(pair.service.__file__),
                Path(pair.calibration.__file__), Path(pair.pose.__file__),
                pair.HERE / "build2-ordinary-lock.json", pair.HERE.parent / "controller-local-toolchain-lock.json")
-    current = {p.relative_to(ROOT).as_posix(): build_native.sha_file(p) for p in sources}
+    current = {p.relative_to(ROOT).as_posix(): build_system_ext_native.sha_file(p) for p in sources}
     require(data["sources"] == current, "Camera recipe or source lock changed")
     return pair.locations(root, tag)
 
@@ -112,7 +112,7 @@ def art_members(run: Path) -> dict[str, Path]:
 
 def gateway(tag: str) -> dict[str, Path]:
     """Accept only a fresh recipe output tied to the locked Java, C++ and tool sources."""
-    import build_gateway as pose
+    import build_pose_gateway as pose
 
     validate_tag(tag)
     folder = OUT / "source_build" / tag / "pose-gateway"

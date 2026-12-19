@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-import factory_inputs as factory
+import verify_factory_inputs as factory
 from collect_research import chunks
 from reference_files import LOCAL, directory, materialize, require
 

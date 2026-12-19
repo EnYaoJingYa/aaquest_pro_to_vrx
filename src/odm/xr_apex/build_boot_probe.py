@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from audit_boot import Volume, file_bytes, list_dir
-from stage_inputs import HERE, copy_extent, protobuf, sha256
+from stage_xr_inputs import HERE, copy_extent, protobuf, sha256
 
 
 MATRIX = "/system/etc/vintf/compatibility_matrix.device.xml"

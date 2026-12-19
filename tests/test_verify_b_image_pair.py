@@ -318,7 +318,7 @@ class ReceiptTests(unittest.TestCase):
             "layout": ext.LAYOUT, "source_file_count": 59, "superseded_built": sorted(ext.OLD), "debugfs_exit": 0,
             "prebuilt": {ext.sources.POSE: ext.sources.POSE_PIN}, "run": "r", "earlier": "e", "camera": "c", "art": "a",
             "base_stages": [{"version": s.version, "sha256": s.image_sha, "e2fsck": 0, "debugfs": 0}
-                            for s in ext.replay_base.STAGES],
+                            for s in ext.replay_system_ext_base.STAGES],
         }
         with self.assertRaisesRegex(ValueError, "source_file_count"):
             self.check("system_ext_b", row)

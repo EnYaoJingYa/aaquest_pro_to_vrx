@@ -21,7 +21,7 @@ from audit_boot import (
 )
 from build_boot_probe import run
 from build_vrx_performance_profile import NDK, PAGE, PF_R, PF_X, PHDR, PT_LOAD, ProgramHeader, aligned
-from stage_inputs import HERE
+from stage_xr_inputs import HERE
 
 
 MESH_MAGIC = 0x56347807

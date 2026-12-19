@@ -26,7 +26,7 @@ from build_xr_runtime_rom import (
     sign_apex,
     write_files,
 )
-from stage_inputs import HERE, sha256
+from stage_xr_inputs import HERE, sha256
 from vrx_subsampled_shader import adapt_subsampled_shader
 
 

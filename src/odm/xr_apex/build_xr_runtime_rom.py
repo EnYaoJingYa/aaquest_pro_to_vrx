@@ -14,7 +14,7 @@ from zipfile import ZIP_STORED, ZipFile
 from audit_boot import Volume, file_bytes
 from build_boot_probe import install_commands, metadata, run
 from build_xr_odm_probe import APEX, APEX_SHA256, _metadata_commands, _tree, recreate_filesystem
-from stage_inputs import HERE, sha256
+from stage_xr_inputs import HERE, sha256
 
 
 PROJECT = Path(__file__).resolve().parents[3]

@@ -74,7 +74,7 @@ def main() -> int:
         from measure_readback_b_base import _choose, _digest_extents, _slots
         from verify_slot_sizes import DEFAULT_RECEIPT, LIVE_TYPE
         from verify_active_slot import _read_json
-        from partition_scope import inspect_stock_metadata
+        from check_vendor_partition_scope import inspect_stock_metadata
 
         receipt = _read_json(DEFAULT_RECEIPT)["live"]
         require(receipt["evidence_type"] == LIVE_TYPE and receipt["active_slot"] == "_b",

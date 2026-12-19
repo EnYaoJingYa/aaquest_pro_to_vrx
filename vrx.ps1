@@ -92,7 +92,7 @@ try {
             Invoke-VrxLocalPython @('tools/stage_android_sdk.py')
             Invoke-VrxLocalPython @('tools/index_reference.py','--no-html')
             if ($Full) {
-                Invoke-VrxLocalPython @('tools/factory_inputs.py')
+                Invoke-VrxLocalPython @('tools/verify_factory_inputs.py')
                 Invoke-VrxLocalPython @('tools/stage_manual_reference.py')
                 Invoke-VrxLocalPython @('tools/index_reference.py','--no-html','--check-files')
                 & (Join-Path $PSScriptRoot 'tools\archive_device_keystores.ps1')

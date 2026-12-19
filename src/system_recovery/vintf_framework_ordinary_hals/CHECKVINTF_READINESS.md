@@ -19,8 +19,8 @@
 所有文件描述都是 `{"path": "相对路径", "bytes": 实际整数字节数, "sha256": "真实的64位小写十六进制摘要", "candidate_id": "同一个 bundle-id"}`。只接受普通文件。不接受路径别名、重解析点、同一路径两次登记或别的候选版本；不要放占位内容。
 
 ```powershell
-.\toolchain\local\python310\python.exe -I -B src/system_recovery/vintf_framework_ordinary_hals/checkvintf_input_readiness.py --bundle-id review-01
-.\toolchain\local\python310\python.exe -I -B src/system_recovery/vintf_framework_ordinary_hals/test_checkvintf_input_readiness.py
+.\toolchain\local\python310\python.exe -I -B src/system_recovery/vintf_framework_ordinary_hals/check_vintf_inputs.py --bundle-id review-01
+.\toolchain\local\python310\python.exe -I -B src/system_recovery/vintf_framework_ordinary_hals/test_check_vintf_inputs.py
 ```
 
 ## Linux 来源记录（不能代替宿主可用性）

@@ -7,7 +7,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
-from vendor_recovery_delta import BoundedReader
+from audit_vendor_delta import BoundedReader
 
 _RECIPE = Path(__file__).resolve().parents[2] / "recipes/images/vendor_multimedia/build_vendor_multimedia.py"
 _SPEC = spec_from_file_location("vendor_multimedia_guard_fixture", _RECIPE)

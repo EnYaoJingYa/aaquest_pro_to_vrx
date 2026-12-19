@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "manifests/system-ext-b-staging.json"
 STOCK_LOCK = "manifests/local-inputs.lock.json"
 BASELINE = "inputs/blobs/quest_pro_v74/quest_system_ext.img"
-IMU_RUNNER = "src/system_recovery/imu_v336/build.py"
+IMU_RUNNER = "src/system_recovery/imu_v336/build_imu_library.py"
 IMU_PRODUCT = "libvrx_meta_imu.so"
 REL_PART = re.compile(r"[A-Za-z0-9._+@-]+\Z")
 HEX = re.compile(r"[0-9a-f]{64}\Z")
@@ -210,7 +210,7 @@ def _imu_init_rc_source(root,row,asset,rec):
     source_rec=run+"receipt.json"
     manual_rec=run+"independent-b-slot-proof.json"
     member="etc/init/vrx-meta-imu-service.rc"
-    runner="src/system_recovery/imu_service_rc_v238/build_service_rc.py"
+    runner="src/system_recovery/imu_service_rc_v238/generate_imu_service_rc.py"
     runner_pin="33e3f1467b25759b558a42172b29eb9e54ff5f08733f47bba73b8542d05b4e44"
     lineage="711de673a2ff5407546995545321f9642a7fc72df9a1ccff0ef2b1cc92bce51d"
     source_pin="09b5c0514a29569f69e5d31b45f2f4b42835fd874110dee651e09c3c9cce6a6e"
@@ -282,7 +282,7 @@ def _ordinary_source(root,row,target):
             return _imu_service_source(root,row,asset,rec)
         except (InvalidInput,OSError,ValueError,UnicodeError):
             return False,("ordinary_source_unavailable_or_invalid",)
-    if row.get("source_runner")=="src/system-ext/build_controller.py" and target=="bin/vrx-controller-scaffold":
+    if row.get("source_runner")=="src/system-ext/build_controller_scaffold.py" and target=="bin/vrx-controller-scaffold":
         try:
             return _controller_source(root,row,asset,rec)
         except (InvalidInput,OSError,ValueError,UnicodeError):

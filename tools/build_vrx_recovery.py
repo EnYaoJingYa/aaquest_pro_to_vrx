@@ -16,7 +16,7 @@ import build_offline_components as driver
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SYSTEM_EXT4_PREFLIGHT = "recipes/images/system_ext4_preflight/preflight_system_ext4.py"
+SYSTEM_EXT4_PREFLIGHT = "recipes/images/system_ext4_preflight/check_system_ext4_capacity.py"
 PREFLIGHT_BLOCK = "capability_verification_required"
 MAX_PREFLIGHT_RECEIPT = 128 * 1024
 VENDOR_VOLUME_LANE = "vendor-volume-tables"
@@ -110,16 +110,16 @@ def recipes(tag: str) -> dict:
             None, "stock_only_liblp_metadata_record_not_a_flash_image",
         ),
         "imu-packet": (
-            "src/system_recovery/imu_packet/build.py", ["--run-name", f"imu-packet-{tag}"],
+            "src/system_recovery/imu_packet/build_imu_packet.py", ["--run-name", f"imu-packet-{tag}"],
             f"out/system_recovery/imu-packet-{tag}/result.json",
             "serializer_rebuilt_and_synthetic_contract_passed",
         ),
         "color-timing": (
-            "src/system_recovery/color_timing/build_color_clock.py", ["--run-id", tag],
+            "src/system_recovery/color_timing/build_camera_color_clock.py", ["--run-id", tag],
             f"out/system_recovery/color_timing/{tag}/receipt.json", "isolated_color_timing_leaf_compiled",
         ),
         "camera-catalog": (
-            "src/system_recovery/camera_catalog/build_catalog.py", ["--run-id", tag],
+            "src/system_recovery/camera_catalog/generate_camera_catalog.py", ["--run-id", tag],
             f"out/system_recovery/camera_catalog/{tag}/receipt.json",
             "stock_catalog_rebuilt_exact_historical_component",
         ),
@@ -136,7 +136,7 @@ def recipes(tag: str) -> dict:
             f"out/system_vndk/{tag}/build.json", "system_b_stock_vndk_staged",
         ),
         "odm-clocks-manifest": (
-            "recipes/images/odm_clocks_manifest/manifest.py",
+            "recipes/images/odm_clocks_manifest/generate_odm_clocks_manifest.py",
             ["build", "--run-dir", str(ROOT / "out" / f"odm-clocks-{tag}")],
             None, "ordinary_xml_built",
         ),
@@ -149,11 +149,11 @@ def recipes(tag: str) -> dict:
             f"out/independent_build/run-{tag}/result.json", "components_built_not_release",
         ),
         "camera": (
-            "src/system-ext/camera_core_recovery/build_core.py", ["--run-id", tag],
+            "src/system-ext/camera_core_recovery/build_camera_core.py", ["--run-id", tag],
             f"out/camera_core_recovery/{tag}/result.json", "camera_core_objects_compiled_only",
         ),
         "camera-link": (
-            "tests/camera_core_link/run.py", ["--run-id", tag],
+            "tests/camera_core_link/check_camera_link.py", ["--run-id", tag],
             f"out/camera_core_link/{tag}/verification.json",
             {
                 0: "core_strict_link_passed_not_full_backend",
@@ -161,13 +161,13 @@ def recipes(tag: str) -> dict:
             },
         ),
         "camera-qvr-pure": (
-            "src/system-ext/camera_qvr_pure/build_and_relink.py",
+            "src/system-ext/camera_qvr_pure/relink_camera_qvr.py",
             ["--base-run", tag, "--run-id", tag],
             f"out/camera_qvr_pure/{tag}/verification.json",
             {2: "three_pure_helpers_linked_nine_qvr_control_symbols_still_missing"},
         ),
         "controller": (
-            "src/controller-pose-core/build_pose_codec.py", ["--android-only", "--run-name", tag],
+            "src/controller-pose-core/build_controller_pose_codec.py", ["--android-only", "--run-name", tag],
             f"out/controller-pose-core/{tag}/verification.json", "android_object_built_host_not_run",
         ),
         "vendor-stock": (
@@ -181,12 +181,12 @@ def recipes(tag: str) -> dict:
             "stock_system_ext_ui_subset_built",
         ),
         "controller-gateway": (
-            "src/controller-gateway-core/build_gateway_core.py", ["--run-name", tag],
+            "src/controller-gateway-core/build_controller_gateway_core.py", ["--run-name", tag],
             f"out/controller-gateway-core/{tag}/verification.json",
             "android_link_and_elf_audit_passed",
         ),
         "space": (
-            "src/system_recovery/build_space_bridge_local.py", ["--run-name", f"space-bridge-{tag}"],
+            "src/system_recovery/build_local_space_bridge.py", ["--run-name", f"space-bridge-{tag}"],
             f"out/system_recovery/space-bridge-{tag}/verification.json", "compiled_candidate_not_deployed",
         ),
     }
@@ -196,7 +196,7 @@ def optional_recipes(tag: str) -> dict:
     """List component lanes available only by explicit selection."""
     return {
         VENDOR_VOLUME_LANE: (
-            "recipes/images/vendor_volume_tables/volume_tables.py",
+            "recipes/images/vendor_volume_tables/extract_vendor_volume_tables.py",
             ["build", "--run-dir", str(ROOT / "out" / f"vendor-volume-tables-{tag}")],
             None, VENDOR_VOLUME_STATUS,
         ),

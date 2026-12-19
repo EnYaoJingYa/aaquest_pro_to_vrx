@@ -17,10 +17,10 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tests" / "vendor"))
-from partition_scope import inspect_stock_metadata
+from check_vendor_partition_scope import inspect_stock_metadata
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_readback_b_base import _digest_extents, _fingerprint
-from super_slot_coverage import compare_ranges
+from check_super_slot_coverage import compare_ranges
 from verify_active_slot import _read_json
 from verify_build_metadata import _identity, _regular_path
 

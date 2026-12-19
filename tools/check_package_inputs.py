@@ -16,7 +16,7 @@ from active_slot_coverage import REQUIRED_SYSTEM_FLOOR, validate_inventory
 from preflight_readback_evidence import summarize as summarize_offline_readback
 from verify_active_slot import EVIDENCE_TYPE, _read_json, load_reference
 from verify_build_metadata import ORIGINAL_ROOTS, SOURCE_EXTENSIONS, SOURCE_ROOTS, _identity, _path_map, _regular_path, _relative
-from verify_images import _hash_file
+from verify_package_images import _hash_file
 
 RECIPE_REGISTRY = "manifests/full-build-recipes.json"
 DEPS = "manifests/dependencies-v365.json"
@@ -122,7 +122,7 @@ def _read_recipes(
             relative = _relative(row["path"])
             if (not relative.startswith(f"recipes/images/{name}/")
                     or Path(relative).suffix.lower() not in {".py", ".ps1", ".sh"}
-                    or relative == "recipes/images/product/build_product.py"):
+                    or relative == "recipes/images/product/build_product_b.py"):
                 raise ValueError("Not a reviewed full-partition recipe path; bounded prototype excluded")
             identity = _identity(row)
             digest, length, stable = _hash_file(_regular_path(root, relative))

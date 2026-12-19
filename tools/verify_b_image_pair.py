@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
 import audit_system_trees as audit
 from recipes.images.odm_b import build_odm_b as odm
-from recipes.images.product import build_product as product
+from recipes.images.product import build_product_b as product
 from recipes.images.vendor_b import build_vendor_b as vendor
 from verify_active_slot import _read_json
 from verify_build_metadata import _regular_path
@@ -110,7 +110,7 @@ def _check_system_ext(row: dict) -> None:
     require(isinstance(row.get("pose_run"), str), "Missing PoseGateway source run")
     ext.sources.validate_tag(row["pose_run"])
     ext.sources.gateway(row["pose_run"])
-    for stage, pin in zip(row["base_stages"], ext.replay_base.STAGES, strict=True):
+    for stage, pin in zip(row["base_stages"], ext.replay_system_ext_base.STAGES, strict=True):
         _expect(stage, version=pin.version, sha256=pin.image_sha, debugfs=0, e2fsck=0)
     require(all(isinstance(row[k], str) and row[k] for k in ("run", "earlier", "camera", "art")),
             "Missing SYSTEM_EXT source runs")

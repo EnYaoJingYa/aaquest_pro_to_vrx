@@ -592,7 +592,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         run_component(
             [
-                sys.executable, "-I", "-B", "src/odm/build_head_helper.py",
+                sys.executable, "-I", "-B", "src/odm/build_controller_head_helper.py",
                 "--llvm-bin", str(ROOT / "toolchain/local/controller-r27d/toolchains/llvm/prebuilt/windows-x86_64/bin"),
                 "--headers", str(args.headers),
                 "--vndk", str(args.vndk_apex),

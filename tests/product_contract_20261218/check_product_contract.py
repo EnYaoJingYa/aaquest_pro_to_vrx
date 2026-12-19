@@ -17,7 +17,7 @@ sys.dont_write_bytecode = True
 PROJECT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT / "tests" / "v365"))
 sys.path.insert(0, str(PROJECT / "recipes" / "images" / "product"))
-from build_product import CRC_EXTENSION_SHA, EXT4_PY_SHA, ext4_fingerprint, sha256
+from build_product_b import CRC_EXTENSION_SHA, EXT4_PY_SHA, ext4_fingerprint, sha256
 from verify_build_metadata import _regular_path
 
 DEFAULT_CANDIDATE = (

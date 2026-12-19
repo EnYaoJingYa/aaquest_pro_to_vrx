@@ -19,7 +19,7 @@ MANIFEST = "manifest.json"
 APEX_RECIPE = ("recipes/images/system_vndk/build_system_vndk.py",
                "8b823f71fc481f2bea4b1894c9456fb185c451101d4d0b6dfe820c69cd3d42fc")
 XML_RECIPE = ("recipes/images/system_composer/build_system_composer.py",
-              "5355fe42945dbbe6c0e21f5e7d1cd8ddb492b54ccf2fe0a171f96125e2894bf0")
+              "8e07b8f58b4df8c2f12706c254c6981623bdb1dd0ea4bfe600e03a937004438e")
 APEX = "system/apex/com.android.vndk.v30.apex"
 XML = "system/etc/vintf/compatibility_matrix.device.xml"
 PATHS = (APEX, XML)

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from verify_active_slot import EVIDENCE_TYPE, FS_FORMAT, main, verify_active_slot
-from verify_images import PARTITIONS
+from verify_package_images import PARTITIONS
 
 HERE = Path(__file__).resolve().parent
 DEVICE = "vrx-test-only"

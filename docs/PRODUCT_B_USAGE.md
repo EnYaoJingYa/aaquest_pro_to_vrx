@@ -7,7 +7,7 @@
 .\vrx.ps1 verify -Target product-b -RunName product-first -SecondRunName product-second
 ```
 
-[构建脚本](../recipes/images/product/build_product.py)从 `inputs/blobs/quest_pro_v74/quest_product.img` 读取原厂 PRODUCT。每次输出 `out/product/source-<运行名>/product.candidate.img`。
+[构建脚本](../recipes/images/product/build_product_b.py)从 `inputs/blobs/quest_pro_v74/quest_product.img` 读取原厂 PRODUCT。每次输出 `out/product/source-<运行名>/product.candidate.img`。
 
 ## 改动范围
 

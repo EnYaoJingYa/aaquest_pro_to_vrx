@@ -19,7 +19,7 @@ for area in ("vendor", "v365", "product_recovery_20261218", "product_contract_20
 from check_product_contract import (CRC_EXTENSION_SHA, EXT4_PY_SHA, STOCK, check_assets,
                                     check_capabilities, ext4_fingerprint, sha256)
 from compare_product_layout import LogicalView
-from partition_scope import inspect_stock_metadata
+from check_vendor_partition_scope import inspect_stock_metadata
 from verify_build_metadata import _regular_path
 
 MAGIC = b"VRX-STAGE-NOT-FLASHABLE\0"

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / p) for p in ("tools", "tests/v365", "toolchain/local/python-ext4")]
 from ext4 import Volume
 from measure_readback_b_base import _choose, _digest_extents, _slots
-from partition_scope import inspect_stock_metadata
+from check_vendor_partition_scope import inspect_stock_metadata
 from verify_active_slot import _read_json
 from verify_odm_b_readback import EXPECTED_BYTES, READBACK, TABLE_SHA, require, stream_sha
 from verify_slot_sizes import DEFAULT_RECEIPT, LIVE_TYPE

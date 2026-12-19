@@ -14,7 +14,7 @@
 
 | 目标 | 用途 |
 | --- | --- |
-| [camera-from-persist](../src/system-ext/camera_backend_build2/build_factory_pair.py) | 从锁定的本机 persist 生成授权校准，编译后端库和相机服务 |
+| [camera-from-persist](../src/system-ext/camera_backend_build2/build_camera_factory_pair.py) | 从锁定的本机 persist 生成授权校准，编译后端库和相机服务 |
 | `camera-profile` | 生成通道和方向配置 |
 | `camera-init-rc` | 生成相机启动声明 |
 | `system-ext-vintf` | 生成框架 VINTF 接口清单 |

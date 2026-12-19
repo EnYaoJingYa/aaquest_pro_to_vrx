@@ -16,7 +16,7 @@ TOOLS = ROOT / "toolchain/local/ext4"
 EXT4 = ROOT / "toolchain/local/python-ext4"
 sys.path[:0] = [str(HERE.parent / "system_base"), str(HERE.parent / "system_art"), str(EXT4)]
 import build_system_base as base
-import build_art
+import build_system_art
 from art_inputs import JAR, ORIGINAL_JAR, SYSTEM, EXT, TARGETS, digest, require
 from ext4 import Volume
 
@@ -80,14 +80,14 @@ def checked_art(runs: list[Path], partition: str = "system_b") -> dict[str, Path
     for run in runs:
         report = json.loads(checked_output(run / "receipt.json", "system_art").read_text("utf-8"))
         require(report["quest_system"] == SYSTEM and report["quest_system_ext"] == EXT
-                and report["patched_jar"] == JAR and report["unicorn_dll"] == build_art.UNICORN_DLL
-                and report["sources"] == build_art.recipe_hashes(), "Compiler receipt identity mismatch")
+                and report["patched_jar"] == JAR and report["unicorn_dll"] == build_system_art.UNICORN_DLL
+                and report["sources"] == build_system_art.recipe_hashes(), "Compiler receipt identity mismatch")
         require(report["readback_used_as_input"] is False and report["historical_binary_used_as_build_input"] is False
                 and report["device_operations"] == [], "ART inputs unverified")
         declared = set()
         for key, command in report["commands"].items():
-            require(key in build_art.COMMANDS and isinstance(command, dict) and type(command.get("exit")) is int
-                    and command == {"exit": 0, "argv_sha256": build_art.COMMANDS[key]},
+            require(key in build_system_art.COMMANDS and isinstance(command, dict) and type(command.get("exit")) is int
+                    and command == {"exit": 0, "argv_sha256": build_system_art.COMMANDS[key]},
                     "Compiler command mismatch: " + key)
             declared.update(name for name in TARGETS if name.startswith(key + "."))
         require(declared and declared == report["members"].keys(), "Incomplete compiler outputs")

@@ -1,12 +1,12 @@
 # 手柄位姿网关 PoseGateway
 
-[构建脚本](../src/system-ext/pose_gateway_v32/build_gateway.py)从 Java 和 C++ 源码生成签名 APK。`system-ext-b` 会自动执行此步骤。下面的命令只验证网关组件。
+[构建脚本](../src/system-ext/pose_gateway_v32/build_pose_gateway.py)从 Java 和 C++ 源码生成签名 APK。`system-ext-b` 会自动执行此步骤。下面的命令只验证网关组件。
 
 ```powershell
 .\vrx.ps1 build -Target pose-gateway -RunName gateway-a
 .\vrx.ps1 build -Target pose-gateway -RunName gateway-b
 $py = '.\toolchain\local\python310\python.exe'
-& $py -I -B src/system-ext/pose_gateway_v32/test_build_gateway.py --pair gateway-a gateway-b
+& $py -I -B src/system-ext/pose_gateway_v32/test_build_pose_gateway.py --pair gateway-a gateway-b
 ```
 
 输出为 `out/source_build/<运行名>/pose-gateway/pose-gateway.apk`。镜像安装路径为 `/app/VrxPoseGatewayV7/PoseGateway.apk`。目标长度为 1,213,002 字节，SHA-256 为 `7355d76c25c7eb1a8ab3d4d0c755ad5c9e6d89dfded32b4e2451fab5cdb2f717`。

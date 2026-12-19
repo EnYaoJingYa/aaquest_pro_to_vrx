@@ -6,7 +6,7 @@ from struct import pack_into, unpack_from
 
 from build_boot_probe import run
 from build_vrx_performance_profile import NDK, append_executable
-from stage_inputs import HERE
+from stage_xr_inputs import HERE
 
 
 BASELINE_CLIENT_SHA256 = "612ada2d2a8cd58c878199134f597b0daebe5db7ce81ccb8e3b524e83ef9c40b"

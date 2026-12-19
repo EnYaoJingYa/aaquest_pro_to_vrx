@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from verify_build_metadata import verify_build_metadata
-from verify_images import PARTITIONS
+from verify_package_images import PARTITIONS
 
 HERE = Path(__file__).resolve().parent
 SOURCE = "recipes/images/build.py"
@@ -90,7 +90,7 @@ class BuildMetadataTests(unittest.TestCase):
         self.write_documents()
         script_dir = self.root / "tests" / "v365"
         script_dir.mkdir(parents=True)
-        for name in ("verify_build_metadata.py", "verify_images.py"):
+        for name in ("verify_build_metadata.py", "verify_package_images.py"):
             shutil.copyfile(HERE / name, script_dir / name)
         base_command = [
             sys.executable, "-E", "-B", "-s", str(script_dir / "verify_build_metadata.py"),

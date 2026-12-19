@@ -15,7 +15,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "toolchain/local/python-ext4")]
-import factory_inputs as factory
+import verify_factory_inputs as factory
 from ext4 import Volume
 from reference_files import DEVICES, LOCAL, component, directory, materialize, require
 

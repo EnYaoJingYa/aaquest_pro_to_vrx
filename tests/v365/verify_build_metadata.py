@@ -10,7 +10,7 @@ from typing import Any
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from verify_images import PARTITIONS, _hash_file, _unique_object, verify_images
+from verify_package_images import PARTITIONS, _hash_file, _unique_object, verify_images
 
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL_ROOTS = {

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import archive_vrx_firmware as vrx
 import collect_research as research
-import factory_inputs as factory
+import verify_factory_inputs as factory
 import materialize_quest_ota as ota
 from reference_files import DEVICES, LOCAL, digest, directory, ordinary, require
 

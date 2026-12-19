@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / "tests/vendor"), str(ROOT / "toolchain/local/python-ext4")]
 from ext4 import Volume
 from ext4.inode import File
-from vendor_recovery_delta import LENGTH, STOCK_SHA, digest_stream, fingerprint, require
+from audit_vendor_delta import LENGTH, STOCK_SHA, digest_stream, fingerprint, require
 
 STOCK = ROOT / "inputs/blobs/vrx_1154/vrx_vendor_b.img"
 ARCHIVE_NAME = "vendor_multimedia_original_only.tar"

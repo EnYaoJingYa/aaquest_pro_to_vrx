@@ -23,7 +23,7 @@ from build_vrx_quest_mesh import (
 )
 from build_xr_odm_probe import APEX, _tree
 from build_xr_runtime_rom import APK, AVB_TOOL, AVB_TOOL_SHA256, MIB, ROM_LIBRARY, grow_image, sign_apex, write_files
-from stage_inputs import HERE, sha256
+from stage_xr_inputs import HERE, sha256
 from vrx_subsampled_shader import preview_sampled_rgb
 
 

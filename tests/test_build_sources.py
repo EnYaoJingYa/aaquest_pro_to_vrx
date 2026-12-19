@@ -51,10 +51,24 @@ class SourceBuildTests(unittest.TestCase):
         self.assertIn("vrx.ps1", by_name)
         for lane in registry.values():
             self.assertIn(lane.lane_id, by_name[lane.script])
-        self.assertIn("直接执行", by_name["src/system_recovery/imu_startup_rate/test_startup_rate.py"])
+        self.assertIn("直接执行", by_name["src/system_recovery/imu_startup_rate/test_imu_startup_rate.py"])
         for key, usage in by_name.items():
             self.assertNotIn("尚未登记", usage, key)
             self.assertIn(key.split("/")[0], ("vrx.ps1", "tools", "src", "recipes", "tests"))
+
+    def test_script_names_are_distinct_and_descriptive(self) -> None:
+        catalog = build_sources.script_catalog(build_sources.lanes())
+        seen = {}
+        for row in catalog:
+            path = Path(row["script"])
+            with self.subTest(script=row["script"]):
+                self.assertNotIn(path.name.casefold(), seen, seen.get(path.name.casefold()))
+                seen[path.name.casefold()] = row["script"]
+                if path.name == "vrx.ps1":
+                    continue
+                self.assertRegex(path.name, r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)+\.(?:py|ps1|sh)$")
+                self.assertNotRegex(path.stem, r"(?:^|_)(?:v\d+|20\d{6})(?:_|$)")
+                self.assertNotIn(path.stem, {"test_build", "test_run", "test_verify", "test_driver"})
 
     def test_run_receipt_and_failed_build(self) -> None:
         with tempfile.TemporaryDirectory(dir=ROOT) as folder, patch.object(build_sources, "ROOT", Path(folder)):
@@ -149,7 +163,7 @@ class SourceBuildTests(unittest.TestCase):
 
     def test_pose_gateway_built_from_current_sources(self) -> None:
         command, _ = build_sources.command_for("pose-gateway", "test", ROOT, ROOT, None)
-        self.assertTrue(any(arg.endswith("build_gateway.py") for arg in command))
+        self.assertTrue(any(arg.endswith("build_pose_gateway.py") for arg in command))
         self.assertFalse(any(arg.endswith(".apk") for arg in command))
 
     def test_run_tag_validation(self) -> None:

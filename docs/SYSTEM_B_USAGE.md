@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | `system-base` | [build_system_base.py](../recipes/images/system_base/build_system_base.py) | `out/system_base/source-<运行名>/system.base.img` |
 | `system-services-jar` | [build_services_jar.py](../recipes/images/system_services_jar/build_services_jar.py) | 修改后的 `services.jar` |
-| `system-art` | [build_art.py](../recipes/images/system_art/build_art.py) | 框架和系统服务使用的八份 ART 文件 |
+| `system-art` | [build_system_art.py](../recipes/images/system_art/build_system_art.py) | 框架和系统服务使用的八份 ART 文件 |
 | `system-b` | [build_system_b.py](../recipes/images/system_b/build_system_b.py) | 写入 JAR、SYSTEM 使用的五个编译结果，移除 `/system/etc/init/watchdogd.rc` |
 
 <a id="base"></a>
@@ -50,7 +50,7 @@ Quest Pro 的 `quest_system.img` 提供 ext4 底板。Quest Vendor 和 VRX SYSTE
 1. [JAR 配方](../recipes/images/system_services_jar/build_services_jar.py)从 Quest Pro v74 原厂 SYSTEM 生成修改版 JAR。锁定大小 16,897,337 字节，SHA-256 为 `ac182810ce727511e7cdeb4614ce72e3c9e60ea80121a883e019a6e4a22e31b5`。
 2. [输入解析](../recipes/images/system_art/art_inputs.py)按整图摘要核验 Quest 的 SYSTEM 和 SYSTEM_EXT。在内存中展开 ART、runtime、i18n、statsd 原厂 APEX。单独验证 `dex2oat64`、`libart.so`、两份 boot image 和原始 JAR。由原厂 OAT 读取 boot classpath 与类加载顺序，按三个编译任务分别生成参数。
 3. [ARM64 运行环境](../recipes/images/system_art/art_guest.py)用 Windows 上的 Unicorn 2.1.3 运行原厂链接器和编译器，提供编译所需的内存、线程和文件操作。客体内的 `/data/local/tmp` 只在内存生效。编译过程不连接设备，不读取手动回读或历史改版 ART 文件。
-4. [编译入口](../recipes/images/system_art/build_art.py)校验编译器退出结果、OAT 的命令行摘要、编译策略、启动镜像校验值和类加载上下文，核对所有文件的完整 SHA-256 后才输出文件和 `receipt.json`。两张镜像的写入器还会核对当次脚本、工具身份和成员清单。
+4. [编译入口](../recipes/images/system_art/build_system_art.py)校验编译器退出结果、OAT 的命令行摘要、编译策略、启动镜像校验值和类加载上下文，核对所有文件的完整 SHA-256 后才输出文件和 `receipt.json`。两张镜像的写入器还会核对当次脚本、工具身份和成员清单。
 
 | 编译项 | 文件后缀 | 使用分区 |
 | --- | --- | --- |

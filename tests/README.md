@@ -13,13 +13,13 @@ $py = '.\toolchain\local\python310\python.exe'
 
 | 问题 | 从哪里查 | 结果能说明什么 |
 | --- | --- | --- |
-| 帧生命周期 | [相机行为测试](camera_core_behavior/run.py) 加 `--sdk-root <主机工具目录> --run-id camera-behavior-01` | 用合成帧检查原队列、YUV、时间戳和帧槽 |
-| 缺失符号 | [相机链接检查](camera_core_link/run.py) 加 `--run-id camera-link-01` | 重编 13 个对象，再分组严格链接。返回 2 时按 `verification.json` 查缺失符号及请求方，详见[相机局部诊断](../src/system-ext/README.md) |
-| 双眼画面 | [视口与合成帧](display_geometry_offline/viewport_contract.py) | 默认检查左右眼、旋转、镜像、接缝及混帧。加 `--existing-product-builds` 核对历史候选，供体宽度 3600，目标 4560 |
+| 帧生命周期 | [相机行为测试](camera_core_behavior/run_camera_behavior_test.py) 加 `--sdk-root <主机工具目录> --run-id camera-behavior-01` | 用合成帧检查原队列、YUV、时间戳和帧槽 |
+| 缺失符号 | [相机链接检查](camera_core_link/check_camera_link.py) 加 `--run-id camera-link-01` | 重编 13 个对象，再分组严格链接。返回 2 时按 `verification.json` 查缺失符号及请求方，详见[相机局部诊断](../src/system-ext/README.md) |
+| 双眼画面 | [视口与合成帧](display_geometry_offline/check_display_viewport.py) | 默认检查左右眼、旋转、镜像、接缝及混帧。加 `--existing-product-builds` 核对历史候选，供体宽度 3600，目标 4560 |
 | 光学网格 | [数学测试](odm_optics_math_v287/test_optics_math.py) | 只检查视场角换算和网格序列化。双眼清晰度由佩戴者判断 |
-| 手柄 | [原始输入和位姿](../src/README.md) · [OpenXR 回调](xr_controller_callbacks/run.ps1) | 合成输入检查左右手路由、状态、回调失败后清空、有效震动参数转发和无效参数拒绝 |
+| 手柄 | [原始输入和位姿](../src/README.md) · [OpenXR 回调](xr_controller_callbacks/run_controller_callback_test.ps1) | 合成输入检查左右手路由、状态、回调失败后清空、有效震动参数转发和无效参数拒绝 |
 
-回调测试在 Windows 主机编译空间桥和头部客户端，命令为 `pwsh -NoProfile -File tests/xr_controller_callbacks/run.ps1 -SdkRoot <主机工具目录>`。主机工具需包含 Clang 19.1.5、MSVC 14.44.35207 和 Windows SDK 10.0.22621.0。此测试不会运行 Android 程序。
+回调测试在 Windows 主机编译空间桥和头部客户端，命令为 `pwsh -NoProfile -File tests/xr_controller_callbacks/run_controller_callback_test.ps1 -SdkRoot <主机工具目录>`。主机工具需包含 Clang 19.1.5、MSVC 14.44.35207 和 Windows SDK 10.0.22621.0。此测试不会运行 Android 程序。
 
 ## 分区专项检查
 
@@ -34,7 +34,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | [布局重放](super_layout_recovery/replay_stock_super_metadata.py) | 对照锁定的原厂输入重放 1,168 字节的元数据。不能由此推断 A 槽内容，也不写 super.img |
 
 ```powershell
-& $py -I -B tests/product_contract_20261218/test_product_contract.py
+& $py -I -B tests/product_contract_20261218/test_check_product_contract.py
 & $py -I -B tests/product_recovery_20261218/test_compare_product_layout.py
 & $py -I -B tests/product_recovery_20261218/compare_product_layout.py --reviewed-b-table-sha256 b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb
 & $py -I -B tests/product_staging_20261218/test_stage_product_fixture.py

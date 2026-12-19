@@ -22,8 +22,8 @@ PowerShell 7 下 `./tools/archive_device_keystores.ps1` 仅核验本地四份副
 在工程根目录运行。校验读取两套 ZIP 的 payload 和 VRX 原始 super，核对 15 个动态分区的内容、20 份直用分区和 5 个从 VRX 原厂 VNDK 提取的链接库。校验 Quest 3 的本地分区副本使用下方第三条命令。
 
 ```powershell
-.\toolchain\local\python310\python.exe -I -B tools/factory_inputs.py
-.\toolchain\local\python310\python.exe -I -B tools/factory_inputs.py --restore-missing
+.\toolchain\local\python310\python.exe -I -B tools/verify_factory_inputs.py
+.\toolchain\local\python310\python.exe -I -B tools/verify_factory_inputs.py --restore-missing
 .\toolchain\local\python310\python.exe -I -B tools/materialize_quest_ota.py
 ```
 

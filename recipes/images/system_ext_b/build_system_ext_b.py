@@ -19,12 +19,12 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUT = ROOT / "out/system_ext_b"
 sys.path[:0] = [str(HERE), str(ROOT / "tools"), str(ROOT / "src/system-ext/camera_v286")]
-import replay_base
-import earlier_members
-import earlier_motion
-import build_earlier_camera as earlier_camera
+import replay_system_ext_base
+import build_system_ext_replay_members
+import build_system_ext_replay_motion
+import build_camera_replay_files as earlier_camera
 import verify_system_ext_members as sources
-from replay_base import Volume, base, TOOLS
+from replay_system_ext_base import Volume, base, TOOLS
 
 LAYOUT = "2e88edcb39c8dd4d730e10ce7ff228be626e02918360cb87f3f653ec8f74cd2a"
 TARGET = "ab1fcbb19d96de4d52d656e2183a2771a9d9e29e47c61896bf0d7c41d96241f4"
@@ -32,7 +32,7 @@ SIZE = 1357778944
 BS = 4096
 UPDATER = "/priv-app/OSUpdater/oat/arm64/OSUpdater.odex"
 SHARED = {5497, 246496, 246497, 246498}
-OLD = earlier_members.PINS | earlier_motion.TARGETS | earlier_camera.TARGETS
+OLD = build_system_ext_replay_members.PINS | build_system_ext_replay_motion.TARGETS | earlier_camera.TARGETS
 require = base.require
 
 
@@ -40,7 +40,7 @@ def plan() -> dict:
     raw = (HERE / "layout.lock.json").read_bytes()
     require(sha256(raw).hexdigest() == LAYOUT, "Layout recipe changed")
     data = json.loads(raw)
-    require(data["schema"] == 1 and data["base"] == replay_base.STAGES[-1].image_sha, "Unexpected baseline")
+    require(data["schema"] == 1 and data["base"] == replay_system_ext_base.STAGES[-1].image_sha, "Unexpected baseline")
     history = data["history"]
     require([s["step"] for s in history] == [1, 2, 3, 4, *range(7, 149)], "Wrong parent sequence")
     require(history[-1]["image"] == TARGET, "Wrong last stage")
@@ -73,9 +73,9 @@ def collect(args, data: dict) -> dict[str, Path]:
 def historical(sdk: Path, work: Path) -> dict[str, bytes]:
     """Only recompile old files whose allocations have observable effects in the final partition."""
     with tempfile.TemporaryDirectory(dir=work) as folder:
-        result = earlier_members.members(sdk, Path(folder))
-    for version in earlier_motion.TARGETS:
-        result[version] = earlier_motion.build(version, sdk)
+        result = build_system_ext_replay_members.members(sdk, Path(folder))
+    for version in build_system_ext_replay_motion.TARGETS:
+        result[version] = build_system_ext_replay_motion.build(version, sdk)
     print("Verified eight previous non-camera stages", flush=True)
     result.update(earlier_camera.build())
     require({k: sha256(v).hexdigest() for k, v in result.items()} == OLD, "Superseded member identity failure")
@@ -219,7 +219,7 @@ def schedule(work: Path, volume, info: dict, files: dict, previous: dict) -> lis
 
 
 def assemble(work: Path, info: dict, files: dict, previous: dict) -> tuple[Path, dict]:
-    image, stages = replay_base.replay(work)
+    image, stages = replay_system_ext_base.replay(work)
     with image.open("r+b") as stream:
         volume = Volume(stream)
         for path in info["inplace"]:

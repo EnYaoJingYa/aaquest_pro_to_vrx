@@ -15,8 +15,8 @@ from build_vendor_multimedia import (
     ARCHIVE_SHA, PATHS, ROOT, STOCK, checked_local_file, describe,
 )
 from ext4 import Volume
-from partition_scope import inspect_stock_metadata
-from vendor_recovery_delta import (
+from check_vendor_partition_scope import inspect_stock_metadata
+from audit_vendor_delta import (
     BoundedReader, LENGTH, STOCK_SHA, TABLE_SHA, TARGET_SHA,
     digest_stream, fingerprint, require,
 )

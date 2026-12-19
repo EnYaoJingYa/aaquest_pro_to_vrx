@@ -16,7 +16,7 @@ from typing import Any
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "vendor"))
-from partition_scope import METADATA_START, SECTOR_BYTES, TABLES, inspect_stock_metadata
+from check_vendor_partition_scope import METADATA_START, SECTOR_BYTES, TABLES, inspect_stock_metadata
 from stock_super_input import FORMAT, PROJECT_ORDINARY_BYTES, load_project_stock
 
 REGULAR = frozenset(("odm_b", "product_b", "system_b", "system_ext_b", "vendor_b"))

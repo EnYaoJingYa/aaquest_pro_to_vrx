@@ -17,8 +17,8 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tests/vendor"), str(ROOT / "toolchain/local/python-ext4")]
 
-from partition_scope import inspect_stock_metadata
-from vendor_recovery_delta import (
+from check_vendor_partition_scope import inspect_stock_metadata
+from audit_vendor_delta import (
     BoundedReader,
     LENGTH,
     STOCK_SHA,

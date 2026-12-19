@@ -31,8 +31,8 @@
 仅用于用户批准的 VRX 1154 原厂 raw `super.img`，参数传本地普通文件。脚本读两份 geometry 和每个 metadata index 的主备头及表；按 AOSP/liblp 格式核对散列、表界、分组容量、逻辑块对齐、同一份元数据内物理 extent 的边界和重叠。只读固定上限的元数据区域，不读任何分区载荷，不访问设备。仅支持和文件长度一致的单一 backing device，不处理 sparse 或压缩归档。
 
 ```powershell
-.\toolchain\local\python310\python.exe -B tests/vendor/partition_scope.py <原厂raw-super.img>
-.\toolchain\local\python310\python.exe -B -m unittest discover -s tests/vendor -p test_partition_scope.py
+.\toolchain\local\python310\python.exe -B tests/vendor/check_vendor_partition_scope.py <原厂raw-super.img>
+.\toolchain\local\python310\python.exe -B -m unittest discover -s tests/vendor -p test_check_vendor_partition_scope.py
 ```
 
 输出只代表原厂参考：`scope=stock_reference_super_metadata_only`。保留元数据中的原始索引、分组、名称和属性；不推定活动槽，不把 COW 视为正式配置，不生成目标布局。成功返回 0，格式、读取、容量或一致性不符返回 1。散列仅检查元数据完整性，不进行 OEM 签名或镜像验收。
@@ -41,7 +41,7 @@
 
 ## 早期差分证据
 
-运行 `python -B tests/vendor/vendor_recovery_delta.py` 只读比较工程内 VRX 1154 原厂 vendor 与用户手动回读中已锁定的 `vendor_b` 基础层。不是读取当前设备，也不是构建镜像。脚本先验证两者完整 vendor 范围 SHA-256 和 super 布局表，再逐目录比较。
+运行 `python -B tests/vendor/audit_vendor_delta.py` 只读比较工程内 VRX 1154 原厂 vendor 与用户手动回读中已锁定的 `vendor_b` 基础层。不是读取当前设备，也不是构建镜像。脚本先验证两者完整 vendor 范围 SHA-256 和 super 布局表，再逐目录比较。
 
 2026-12-18 实测：
 - 两侧都是 3151 个目录项，零新增、零删除。
@@ -58,6 +58,6 @@
 
 回执：`vendor_recovery_delta_20261218.json`。完整同内容文件名可重新运行脚本获取；回执仅存数量以避免冗长清单。
 
-合成测试：`python -B -m unittest discover -s tests/vendor -p test_vendor_recovery_delta.py -v`，10 项通过。
+合成测试：`python -B -m unittest discover -s tests/vendor -p test_audit_vendor_delta.py -v`，10 项通过。
 
 未生成 vendor.img，不构成完整刷机包验收。

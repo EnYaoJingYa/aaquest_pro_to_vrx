@@ -14,7 +14,7 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "vendor"))
-from partition_scope import inspect_stock_metadata
+from check_vendor_partition_scope import inspect_stock_metadata
 
 FORMAT = "project_pinned_ordinary_liblp_v1"
 INPUTS = HERE / "inputs"

@@ -11,7 +11,7 @@ import sys
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from stage_inputs import HERE, SYSTEM, protobuf
+from stage_xr_inputs import HERE, SYSTEM, protobuf
 
 sys.path.insert(0, str(HERE.parents[1] / "tools" / "python-ext4"))
 from ext4 import Directory, File, Volume

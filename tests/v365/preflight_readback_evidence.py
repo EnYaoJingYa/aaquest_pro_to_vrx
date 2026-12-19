@@ -9,7 +9,7 @@ from typing import Any
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify_build_metadata import _identity, _regular_path
-from verify_images import PARTITIONS, _unique_object
+from verify_package_images import PARTITIONS, _unique_object
 
 PINS = {
     "geometry": (

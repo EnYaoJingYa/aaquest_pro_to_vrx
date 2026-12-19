@@ -10,7 +10,7 @@ from zipfile import ZipFile
 from audit_boot import Directory, File, Volume, file_bytes, inode_at, list_dir
 from build_boot_probe import install_commands, metadata, run
 from ext4 import SymbolicLink
-from stage_inputs import HERE, copy_extent, protobuf, sha256
+from stage_xr_inputs import HERE, copy_extent, protobuf, sha256
 
 
 IMAGE_BYTES = 64 * 1024**2

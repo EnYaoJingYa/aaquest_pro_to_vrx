@@ -14,8 +14,8 @@ import zipfile
 
 ROOT = Path(__file__).absolute().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-import factory_inputs as factory
-from factory_inputs import require, raw
+import verify_factory_inputs as factory
+from verify_factory_inputs import require, raw
 
 LOCAL = ROOT / "reference/local"
 Q3 = "quest3_v74"

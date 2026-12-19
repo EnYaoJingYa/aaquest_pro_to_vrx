@@ -17,7 +17,7 @@ sys.dont_write_bytecode = True
 PROJECT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(PROJECT / "tests/vendor"), str(PROJECT / "recipes/images/product")]
 from check_vendor_baseline import _read_ext4_files, _validate_fixture
-from build_product import CRC_EXTENSION_SHA, EXT4_PY_SHA, TOOLS, ext4_fingerprint, sha256
+from build_product_b import CRC_EXTENSION_SHA, EXT4_PY_SHA, TOOLS, ext4_fingerprint, sha256
 
 # The former build extracted the B extent from a workspace-external whole super.
 # This same original partition is now fixed under the project and verified in full.

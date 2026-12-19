@@ -20,7 +20,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = "tests/v365_driver/reviewed-inputs.json"
-CATALOG_SHA256 = "2c2791bc521ce5b6fa58e7213a36e4dab1240e43500c59a1abcd0e2bd360a3e5"
+CATALOG_SHA256 = "12af5e4e202a47582bc6b22c63e90235c99180b0255b13e84ec868c31442289a"
 TARGETS = ("product", "clocks", "controller-session")
 REPARSE_POINT = 0x400
 ORIGINAL_IMAGES = {
@@ -31,8 +31,8 @@ ORIGINAL_IMAGES = {
 }
 BUILDS = {
     "product": {
-        "script": "recipes/images/product/build_product.py",
-        "script_sha256": "65f8957fede12fb9500daac5af8b9a167c23c58945e66291405561b5007f8520",
+        "script": "recipes/images/product/build_product_b.py",
+        "script_sha256": "8c050752cae5ca46b09e940738afbcc9280465487ddaa96c390b85ad90d69e43",
         "args": ["--source", "inputs/blobs/quest_pro_v74/quest_product.img", "--toolchain", "toolchain/local/ext4",
                  "--ext4-module", "toolchain/local/python-ext4", "--output", "out/product/driver"],
         "receipt": "out/product/driver/result.json", "artifact": "out/product/driver/product.candidate.img",

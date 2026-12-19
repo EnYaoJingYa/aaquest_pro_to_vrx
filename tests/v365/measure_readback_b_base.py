@@ -15,11 +15,11 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(PROJECT / "tests" / "vendor")]
-from partition_scope import inspect_stock_metadata
+from check_vendor_partition_scope import inspect_stock_metadata
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify_active_slot import _read_json
 from verify_build_metadata import _regular_path
-from verify_images import PARTITIONS, _hash_file
+from verify_package_images import PARTITIONS, _hash_file
 from verify_slot_sizes import DEFAULT_PRODUCT, DEFAULT_RECEIPT, LIVE_TYPE, _slots
 
 READBACK = "reference/local/acceptance/20261218/super.img"

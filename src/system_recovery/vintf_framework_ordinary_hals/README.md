@@ -17,5 +17,5 @@
 仅运行合成测试（不会打开原厂镜像或回读）：
 
 ```powershell
-.\toolchain\local\python310\python.exe -I -B src/system_recovery/vintf_framework_ordinary_hals/test_ordinary_framework_vintf.py
+.\toolchain\local\python310\python.exe -I -B src/system_recovery/vintf_framework_ordinary_hals/test_build_ordinary_framework_vintf.py
 ```
