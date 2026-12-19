@@ -29,6 +29,8 @@ class SourceBuildTests(unittest.TestCase):
             "mrengine",
             "camera-backend",
             "camera-service",
+            "odm-xr-apex",
+            "odm-b",
         ):
             self.assertIn(name, registry)
         self.assertEqual(registry["camera-service"].depends_on, ("camera-backend",))

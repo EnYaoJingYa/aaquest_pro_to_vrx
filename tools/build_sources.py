@@ -41,6 +41,7 @@ def lanes() -> dict[str, Lane]:
         Lane("odm-controller-session", "core", "Compile ODM controller-session helper", "src/odm/controller-session/build_controller_session.py"),
         Lane("odm-head-helper", "core", "Compile ODM VRX controller/head helper", "src/odm/build_head_helper.py"),
         Lane("odm-xr-apex", "sdk", "Rebuild exact final ODM Quest XR APEX from source rules", "recipes/images/odm_apex/build_xr_apex.py"),
+        Lane("odm-b", "sdk", "Rebuild exact 2026-12-18 B-slot ODM_B image", "recipes/images/odm_b/build_odm_b.py"),
         Lane("controller-scaffold", "core", "Compile SYSTEM_EXT V365 controller scaffold", "src/system-ext/build_controller.py"),
         Lane("imu-rc", "core", "Generate IMU service init declaration", "src/system_recovery/imu_service_rc_v238/build_service_rc.py"),
         Lane("camera-catalog", "core", "Compile camera world-tracking catalog", "src/system_recovery/camera_catalog/build_catalog.py"),
@@ -115,6 +116,24 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             "--sdk-root", str(sdk_root),
             "--output", str(ROOT / "out/odm_apex" / f"source-{tag}"),
         ], 1800
+    if lane_id == "odm-b":
+        if sdk_root is None:
+            raise ValueError("--sdk-root is required for the odm-b lane")
+        return [
+            *base,
+            "--source", "inputs/blobs/vrx_1154/vrx_odm_b.img",
+            "--quest-odm", "inputs/blobs/quest_pro_v74/quest_odm.img",
+            "--quest-vendor", "inputs/blobs/quest_pro_v74/quest_vendor.img",
+            "--quest-system", "inputs/blobs/quest_pro_v74/quest_system.img",
+            "--vrx-persist", "inputs/blobs/vrx_1154/vrx_persist.img",
+            "--vndk-apex", "inputs/blobs/android_12l_gsi/gsi_vndk_v30.apex",
+            "--headers", "inputs/blobs/toolchains/aosp_vndk31_headers_2df3781.tar.gz",
+            "--runtime-keys", "inputs/blobs/rom_runtime_dev_keys",
+            "--toolchain", "toolchain/local/ext4",
+            "--ext4-module", "toolchain/local/python-ext4",
+            "--sdk-root", str(sdk_root),
+            "--output", str(ROOT / "out/odm_b" / f"source-{tag}"),
+        ], 2400
     if lane_id == "controller-scaffold":
         return [*base, "--match-v365", "--local-deps", "--run-name", tag], 900
     if lane_id == "imu-rc":

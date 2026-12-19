@@ -1,1 +1,3 @@
 * -text
+src/odm/qvr-pose-probe/include/openxr/* -whitespace
+src/odm/ssc-imu-temperature/vrx_ssc_imu_temperature.cpp -whitespace

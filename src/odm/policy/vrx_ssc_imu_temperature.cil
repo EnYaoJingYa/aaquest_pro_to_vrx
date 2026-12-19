@@ -1,0 +1,28 @@
+(type vrx_ssc_imu_temperature)
+(roletype object_r vrx_ssc_imu_temperature)
+(typeattributeset domain (vrx_ssc_imu_temperature))
+
+(type vrx_ssc_imu_temperature_exec)
+(roletype object_r vrx_ssc_imu_temperature_exec)
+(typeattributeset file_type (vrx_ssc_imu_temperature_exec))
+(typeattributeset exec_type (vrx_ssc_imu_temperature_exec))
+(typeattributeset vendor_file_type (vrx_ssc_imu_temperature_exec))
+
+(allow init_30_0 vrx_ssc_imu_temperature_exec (file (read getattr map execute open)))
+(allow init_30_0 vrx_ssc_imu_temperature (process (transition siginh rlimitinh)))
+(allow vrx_ssc_imu_temperature vrx_ssc_imu_temperature_exec (file (read getattr map execute open entrypoint)))
+(allow vrx_ssc_imu_temperature init_30_0 (process (sigchld)))
+(typetransition init_30_0 vrx_ssc_imu_temperature_exec process vrx_ssc_imu_temperature)
+
+(allow vrx_ssc_imu_temperature vendor_file_30_0 (file (read getattr map execute open)))
+(allow vrx_ssc_imu_temperature vendor_sensors_prop (file (read getattr map open)))
+(allow vrx_ssc_imu_temperature self (qipcrtr_socket (ioctl read write create getattr bind connect getopt setopt shutdown)))
+(allowx vrx_ssc_imu_temperature self (ioctl qipcrtr_socket (((range 0xc300 0xc305)))))
+
+(type vrx_ssc_imu_temperature_socket)
+(roletype object_r vrx_ssc_imu_temperature_socket)
+(typeattributeset file_type (vrx_ssc_imu_temperature_socket))
+(typeattributeset dev_type (vrx_ssc_imu_temperature_socket))
+(allow init_30_0 vrx_ssc_imu_temperature_socket (sock_file (create getattr setattr unlink)))
+(allow init_30_0 vrx_ssc_imu_temperature (unix_stream_socket (create bind setopt)))
+(allow vrx_ssc_imu_temperature self (unix_stream_socket (listen accept read write getattr getopt setopt)))

@@ -470,6 +470,13 @@ def deterministic_sign_apex(
 ) -> Path:
     import zipfile
 
+    payload_bytes = payload_body.stat().st_size
+    if payload_bytes == 64 * 1024 * 1024:
+        partition_size = payload_bytes + 1024 * 1024
+    elif payload_bytes == 71303168:
+        partition_size = payload_bytes + 1024 * 1024
+    else:
+        raise RuntimeError(f"Unexpected APEX payload body length: {payload_bytes}")
     sign_dir.mkdir(exist_ok=False)
     payload = sign_dir / "apex_payload.img"
     shutil.copyfile(payload_body, payload)
@@ -499,7 +506,7 @@ def deterministic_sign_apex(
             payload,
             sign_dir,
             runtime_keys,
-            partition_size=71303168 + 1024 * 1024,
+            partition_size=partition_size,
         )
     finally:
         zipfile.time = old_zip_time
@@ -520,6 +527,14 @@ def main() -> int:
     ):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--through", choices=STAGE_ORDER, default="optics")
+    parser.add_argument(
+        "--layout-apexes",
+        action="store_true",
+        help=(
+            "Also sign the five layout-distinct payload prefixes (v10, perf, "
+            "scene, mesh, frame) under work/layout_apexes for full ODM_B assembly"
+        ),
+    )
     args = parser.parse_args()
     quest_odm = args.quest_odm.resolve()
     persist = args.vrx_persist.resolve()
@@ -533,6 +548,8 @@ def main() -> int:
     output.mkdir(parents=True)
     work = output / "work"
     work.mkdir()
+    layout_apex_dir = work / "layout_apexes"
+    layout_stages = {"v10", "perf", "scene", "mesh", "frame"}
     report: dict[str, Any] = {
         "status": "running",
         "scope": "Deterministic Quest XR APEX component only; not full ODM_B",
@@ -543,12 +560,30 @@ def main() -> int:
         "input_persist_sha256": VRX_PERSIST_SHA,
         "stages": [],
     }
+
+    def emit_layout_apex(stage: str, payload_path: Path) -> None:
+        if not args.layout_apexes or stage not in layout_stages:
+            return
+        layout_apex_dir.mkdir(parents=True, exist_ok=True)
+        signed = deterministic_sign_apex(
+            original_apex,
+            payload_path,
+            layout_apex_dir / stage,
+            runtime_keys,
+            modules["runtime"],
+        )
+        report.setdefault("layout_apexes", {})[stage] = {
+            "sha256": sha256(signed),
+            "bytes": signed.stat().st_size,
+        }
+
     exit_code = 1
     try:
         payload, original_apex, original_server, original_client = build_v10_payload(
             quest_odm, output, work, toolchain, modules
         )
         report["stages"].append({"stage": "v10", "body_sha256": body_sha(payload)})
+        emit_layout_apex("v10", payload)
         if args.through == "v10":
             report["status"] = "payload_ladder_prefix_verified"
             report["payload_body_sha256"] = body_sha(payload)
@@ -568,6 +603,7 @@ def main() -> int:
             install_replacements(payload, work, modules, replacements, stage, STAGE_EPOCH[stage], toolchain)
             require(body_sha(payload) == STAGE_BODY_SHA[stage], f"{stage} payload body identity differs")
             report["stages"].append({"stage": stage, "body_sha256": body_sha(payload)})
+            emit_layout_apex(stage, payload)
 
         def existing_attrs(path: str) -> tuple:
             attrs = std_attrs(path)

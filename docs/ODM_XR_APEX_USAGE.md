@@ -74,9 +74,11 @@ python -I -B tools/build_sources.py --lanes odm-xr-apex `
   --sdk-root 'E:\Gao_Ji\Ni_Xiang\android-sdk' --run-name odm-apex-check
 ```
 
-## 尚未闭环
+## 与整张 ODM_B 的关系
 
-此配方只闭合 `ODM_B` 内的 `com.meta.xr.apex`。整张 `odm_b.img` 还需要把
-时钟 HAL、controller helper/session、QVR pose probe、SSC IMU temperature、
-init RC、VINTF、SELinux 聚合策略与最终 APEX 按历史规则装配为 80 MiB ext4，
-再对 12 月 18 日 B 基础层做整图、`e2fsck` 和两次独立构建验收。
+此配方负责 `ODM_B` 内的 `com.meta.xr.apex` 组件。构建整张 80 MiB
+`odm_b.img` 时，ODM 配方会以 `--layout-apexes` 调用本配方，额外保留
+`v10`、`perf`、`scene`、`mesh`、`frame` 五个零块布局阶段，用于复现 ext4
+块分配顺序；这些中间阶段只写入被忽略的 `out/`，最终仍只保留一次签名的
+`optics` APEX。整张装配、两次独立构建、整图和 `e2fsck` 验收见
+[`ODM_B_USAGE.md`](ODM_B_USAGE.md)。
