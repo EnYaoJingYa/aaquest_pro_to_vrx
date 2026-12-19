@@ -98,12 +98,16 @@ class SourceBuildTests(unittest.TestCase):
         for name in required:
             for dep in registry[name].depends_on:
                 self.assertLess(required.index(dep), required.index(name))
-        writer, _ = build_sources.command_for("system-ext-b", "test", ROOT, ROOT, None, ROOT / "pose.apk")
+        self.assertEqual(required.count("pose-gateway-v32"), 1)
+        writer, _ = build_sources.command_for("system-ext-b", "test", ROOT, ROOT, None)
+        self.assertNotIn("--pose-apk", writer)
+        gateway, _ = build_sources.command_for("pose-gateway-v32", "test", ROOT, ROOT, None)
+        self.assertEqual(Path(gateway[gateway.index("--output-dir") + 1]), ROOT / "pose-gateway-v32")
         self.assertEqual(Path(writer[writer.index("--art") + 1]), ROOT / "out/system_art/source-test")
-        for arg in ("--camera", "--run", "--earlier"):
+        for arg in ("--camera", "--run", "--earlier", "--pose-run"):
             self.assertEqual(writer[writer.index(arg) + 1], "test")
         with self.assertRaises(ValueError):
-            build_sources.command_for("system-ext-b", "test", ROOT, ROOT, None)
+            build_sources.command_for("system-ext-b", "test", ROOT, None, None)
         args = Args()
         args.private_camera_root = ROOT
         with self.assertRaises(ValueError):

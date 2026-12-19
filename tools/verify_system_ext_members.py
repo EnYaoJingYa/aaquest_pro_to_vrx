@@ -7,12 +7,14 @@ import json
 import sys
 from hashlib import sha256
 from pathlib import Path
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src/system-ext"
 OUT = ROOT / "out"
 sys.path[:0] = [str(ROOT / "tools")] + [
-    str(SRC / p) for p in ("config", "native_services", "tracking", "xrcb_overlay", "camera_backend_build2")
+    str(SRC / p) for p in ("config", "native_services", "tracking", "xrcb_overlay", "camera_backend_build2",
+                          "pose_gateway_v32")
 ]
 import build_config
 import build_native
@@ -104,6 +106,32 @@ def art_members(run: Path) -> dict[str, Path]:
     return {"framework/oat/arm64/" + name: path for name, path in files.items()}
 
 
+def gateway(tag: str) -> dict[str, Path]:
+    """Accept only a fresh recipe output tied to the locked Java, C++ and tool sources."""
+    import build_gateway as pose
+
+    validate_tag(tag)
+    folder = OUT / "source_build" / tag / "pose-gateway-v32"
+    apk = folder / "pose-gateway.apk"
+    receipt = folder / "receipt.json"
+    for path in (apk, receipt):
+        require(path.resolve(strict=True) == path and path.is_file() and path.stat().st_nlink == 1,
+                "Unexpected PoseGateway output link")
+    report = json.loads(receipt.read_text("utf-8"))
+    require(report["status"] == "exact_pose_gateway_v32_rebuilt" and report["artifact"] == apk.name
+            and report["sha256"] == POSE_PIN == pose.TARGET == pose.digest(apk)
+            and report["bytes"] == apk.stat().st_size == 1213002
+            and report["package"] == "local.vrx.posegateway.v2" and report["version_code"] == 32
+            and report["sources"] == pose.source_hashes() and report["signature_verified"] is True
+            and report["historical_binary_used_as_build_input"] is False
+            and report["readback_used_as_build_input"] is False and report["device_access"] is False,
+            "Invalid PoseGateway V32 source receipt")
+    with ZipFile(apk) as archive:
+        require(report["members"] == {name: sha256(archive.read(name)).hexdigest() for name in pose.MEMBERS},
+                "PoseGateway DEX or native member mismatch")
+    return {POSE: apk}
+
+
 def compare(volume, members: dict[str, Path]) -> None:
     """Compare content directly, without trusting a target hash from the build."""
     for name, path in members.items():
@@ -120,7 +148,9 @@ def main() -> int:
     earlier_group.add_argument("--earlier-runs", nargs=2, help="Two source builds of the earlier eight files")
     parser.add_argument("--art-runs", type=Path, nargs=2, help="Two out/system_art builds with Oculus services")
     parser.add_argument("--camera-runs", nargs=2, help="Two separate camera-from-persist build tags")
-    parser.add_argument("--pose-apk", type=Path)
+    pose_group = parser.add_mutually_exclusive_group()
+    pose_group.add_argument("--pose-apk", type=Path, help="Historical prebuilt comparison only")
+    pose_group.add_argument("--pose-runs", nargs=2, help="Two source builds of PoseGateway V32")
     args = parser.parse_args()
     first, second = args.runs
     for tag in args.runs:
@@ -133,7 +163,7 @@ def main() -> int:
             camera = private_camera(tag)
             require(not inventory.keys() & camera.keys(), "Camera pair overlaps another lane")
             inventory.update(camera)
-    for tags, lookup in ((args.earlier_runs, earlier), (args.art_runs, art_members)):
+    for tags, lookup in ((args.earlier_runs, earlier), (args.art_runs, art_members), (args.pose_runs, gateway)):
         if not tags:
             continue
         for inventory, tag in zip((a, b), tags, strict=True):
@@ -157,7 +187,7 @@ def main() -> int:
     print(json.dumps({
         "partition": "system_ext_b", "reference": anchor, "runs": args.runs,
         "matches_both_runs_and_readback": len(a),
-        "camera_runs": args.camera_runs,
+        "camera_runs": args.camera_runs, "pose_runs": args.pose_runs,
         "art_runs": [p.name for p in args.art_runs] if args.art_runs else None,
         "earlier_runs": args.earlier_runs,
         "earlier_run": args.earlier_run, "earlier_matches": len(extras) - int(POSE in extras),

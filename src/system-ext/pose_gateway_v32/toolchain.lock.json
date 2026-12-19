@@ -1,0 +1,40 @@
+{
+  "sdk": {
+    "jdk17tmp/jdk-17.0.20.1+1/bin/java.exe": "6db7759259dc79800c5c6014f0ec68961a1fe69c36bb9b2a15a42c3b0c413f6a",
+    "jdk17tmp/jdk-17.0.20.1+1/bin/javac.exe": "50b7d8d069b58e10cd8cc6a36d647d8049144d0a0508da8a0a892b76610cc68b",
+    "jdk17tmp/jdk-17.0.20.1+1/bin/java.dll": "d7d5d37607404cca21e3a693f5c9bc6303dd09dfea7bf48b47a8ca2482588cdb",
+    "jdk17tmp/jdk-17.0.20.1+1/bin/server/jvm.dll": "3b5c369e93987be066edf3d649ea61c5383002ac81c0d0e9e8c9296bc4d37438",
+    "jdk17tmp/jdk-17.0.20.1+1/bin/jli.dll": "f5b689aa654fa31c3598fe5f297687f05da4a906278bc0063d0df2041d196e68",
+    "jdk17tmp/jdk-17.0.20.1+1/bin/zip.dll": "5f6180e12231a379d8459cadaa7db20fc0d25bdb35c4daf665ca119257d03add",
+    "jdk17tmp/jdk-17.0.20.1+1/bin/jimage.dll": "495425382e01ce41adf3f430195795c74fde1fe1443d2c2d2e538c86b65a6894",
+    "jdk17tmp/jdk-17.0.20.1+1/bin/nio.dll": "df9de67e4de11f70882c9abfecd1657a4593ef41b4a24a38cab823be683afc27",
+    "jdk17tmp/jdk-17.0.20.1+1/bin/verify.dll": "d534d6c9963a4d6cae3781afe80133e71fb4525a21b076da1a5fe33271d477ac",
+    "jdk17tmp/jdk-17.0.20.1+1/lib/modules": "4ec2dd4e84887f4c052410a306e79f7fc84533e76f47cc8405dbcc16028ffd4f",
+    "jdk17tmp/jdk-17.0.20.1+1/lib/ct.sym": "d0e2380a63f2a39c7583ca1aa8481e51216a8cf9b03225d615954518b35e911e",
+    "jdk17tmp/jdk-17.0.20.1+1/conf/security/java.security": "5cd497073edfd7fc26c68e92caee264a739db43d6781f8d8e8b74efbd107cfe7",
+    "build-tools/35.0.0/lib/d8.jar": "305622ad00535684534eb8f742cbf5e628a9abc09d8ea4d39d1babb95bf0cee5",
+    "build-tools/35.0.0/lib/apksigner.jar": "00ef9948f843fe395d2440ae3ef41405b8040a6d5d46493bd1902ac0ee6deae7",
+    "build-tools/35.0.0/zipalign.exe": "aa2475ce201962b871fb8daec020da03fd6292c9c1f422cd0fe2e39b20d4f673",
+    "build-tools/35.0.0/aapt2.exe": "cbfe5deda5f7074ce47b6f33818b456ee8046a076a11af13e29c837d3c80c564",
+    "build-tools/35.0.0/libwinpthread-1.dll": "c8544462f6129139a4ccd1739afdaf8e93e73c9602b4a5f2610a30ecbc08f36b",
+    "platforms/android-32/android.jar": "173d24a7b972769008d3c789073c21b3be6a8ecdbf946bacb9ef261b70fdfa54",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin/clang++.exe": "b6845879b76d45704bb805178b358f41c1d8562f1f8603256700e752869bceab",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin/ld.lld.exe": "f6ac5b7aabb1798955fefe126b1604c949c0d8c135741e3a7cbf06e1b37cfb51",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a": "d2fd71724d9dfc2e7c5ee6ad3653167baaf6a95b087014742d2d3fb8763e49c6",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/lib/clang/18/lib/linux/aarch64/libunwind.a": "553b5c36013e2f17240ce4731575df60cf88629daebebe5c260f32051abdea2f",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a": "90d5d4835e2f4c214a8c3c6e1fd87655e12f46012998767f176b7593b1ee7259",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a": "ab5c7c43877217e10598aa9012e05f9e518ca8961c7e731736260d56ed5657e4",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/32/libc++.a": "b57fd21d04be2aee1ef23d5a916acfd60f51236fb5c14de430e72e39900444eb",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/32/crtbegin_so.o": "bebf9819c33047a4f32430adb255f278a6dec07269b0a0dd750339fa4dea40d6",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/32/crtend_so.o": "60ac71634f21a7b2ba70e0c60deaaeee2058f4aa06b7000dc63677771a87c3b6",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/32/libandroid.so": "45a87cdb9977b1229aa6f1c78a8a0d802add043503639f38b7b2b611daacd80f",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/32/libdl.so": "3aa3a4abbbe9646491c7ef1ad3c1941528dc99a7aa1f571e0cae9de7e6b913dc",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/32/liblog.so": "c72c9b1e1d96c2d9d4c6d5c63a77402ba3bc10971f6c88c0d227032f3be45bc9",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/32/libc.so": "b095e34f6d99b1ec8c74d0ab75ff72f7ce77e1c1b8e524f87cf2cefdd0046603",
+    "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/32/libm.so": "39b47f993c7c92eec90d855a6f0d0871ab4907355866b977d27b1c2883d17f88"
+  },
+  "headers": {
+    "count": 818,
+    "sha256": "92a3db46900364af788be7b3b196fd5946736b37324ab045812d0cf7ccebfc3c"
+  }
+}

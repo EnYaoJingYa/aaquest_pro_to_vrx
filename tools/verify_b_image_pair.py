@@ -105,8 +105,15 @@ def _check_system(row: dict) -> None:
 def _check_system_ext(row: dict) -> None:
     from recipes.images.system_ext_b import build_system_ext_b as ext
 
-    _expect(row, layout=ext.LAYOUT, debugfs_exit=0, source_file_count=59, superseded_built=sorted(ext.OLD),
-            prebuilt={ext.sources.POSE: ext.sources.POSE_PIN})
+    _expect(row, layout=ext.LAYOUT, debugfs_exit=0, superseded_built=sorted(ext.OLD))
+    if "pose_run" in row:
+        _expect(row, source_file_count=60, prebuilt={}, pose_sha256=ext.sources.POSE_PIN)
+        ext.sources.validate_tag(row["pose_run"])
+        ext.sources.gateway(row["pose_run"])
+    else:
+        # Legacy receipts remain readable, but cannot be counted as source builds.
+        _expect(row, source_file_count=59, prebuilt={ext.sources.POSE: ext.sources.POSE_PIN})
+        require("pose_sha256" not in row, "Mixed gateway provenance")
     for stage, pin in zip(row["base_stages"], ext.replay_base.STAGES, strict=True):
         _expect(stage, version=pin.version, sha256=pin.image_sha, debugfs=0, e2fsck=0)
     require(all(isinstance(row[k], str) and row[k] for k in ("run", "earlier", "camera", "art")),
@@ -151,6 +158,11 @@ def check_receipt(partition: str, image: Path, row: dict, digest: str, size: int
 
 def _check_source_runs(partition: str, left: dict, right: dict) -> None:
     """Compare like components across builds, including partially overlapping ART lists."""
+    if partition == "system_ext_b":
+        require(("pose_run" in left) == ("pose_run" in right), "Mixed gateway provenance")
+        if "pose_run" in left:
+            require(left["pose_run"].casefold() != right["pose_run"].casefold(),
+                    "system_ext_b: reused pose_run")
     for field in SOURCE_FIELDS.get(partition, ()):
         # A unified build may reuse its own tag across fields. Windows run names ignore case.
         first = left[field] if field == "art_runs" else [left[field]]
@@ -288,6 +300,8 @@ def verify_pair(partition: str, first: Path, second: Path) -> dict:
         require(_stamp(path) == stamp, f"Input changed during verification: {path.name}")
     return {
         "status": "verified", "partition": partition,
+        **({"pose_gateway_source_builds": [row.get("pose_run") for row in rows]}
+           if partition == "system_ext_b" else {}),
         "scope": "2026-12-18 manual linear B base only", "cow_read": False, "runtime_validated": False,
         "reference": anchor, "reference_tree": {k: v for k, v in expected.items() if k not in ("entries", "owners")},
         "pair": pair, "outputs": outputs,

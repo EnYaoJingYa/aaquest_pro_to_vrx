@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="local.vrx.posegateway.v2"
+    android:versionCode="32"
+    android:versionName="1.4.0-vrx-pose-gateway-ring-window">
+  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="32" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="com.shadowcreator.service.handshank.ScHandshankPermission" />
+  <queries>
+    <package android:name="com.shadowcreator.apps.schandshankopenxrplugin" />
+    <package android:name="com.shadowcreator.service.handshank" />
+  </queries>
+  <application android:hasCode="true" android:extractNativeLibs="true"
+      android:allowBackup="false"
+      android:directBootAware="true">
+    <service android:name="local.vrx.bridge.ControllerPoseGateway"
+        android:exported="false" android:directBootAware="true" />
+    <receiver android:name="local.vrx.bridge.ControllerPoseBootReceiver"
+        android:enabled="true" android:exported="true" android:directBootAware="true">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

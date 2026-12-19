@@ -50,23 +50,21 @@ def plan() -> dict:
 
 
 def collect(args, data: dict) -> dict[str, Path]:
-    """Require disjoint verified source groups. Only the expressly approved APK is prebuilt."""
+    """Require disjoint source groups, including a verified V32 gateway build."""
     sources.validate_tag(args.run)
     files = {}
     for group in (sources.check_run(ROOT / "out/source_build" / args.run, sources.LANES),
                   sources.earlier(args.earlier), sources.private_camera(args.camera),
-                  sources.art_members(args.art), {sources.POSE: sources.approved_pose(args.pose_apk)}):
+                  sources.art_members(args.art), sources.gateway(args.pose_run)):
         for name, path in group.items():
             key = "/" + name
             require(key not in files, "Duplicate input " + key)
-            if name != sources.POSE:
-                require(path.resolve(strict=True) == path and path.stat().st_nlink == 1, "Unexpected source link")
+            require(path.resolve(strict=True) == path and path.stat().st_nlink == 1, "Unexpected source link")
             files[key] = path
     expected = {k: v["sha256"] for k, v in data["members"].items() if k.startswith("/") and "sha256" in v}
     expected.update(data["inplace"])
     require(files.keys() == expected.keys() and len(files) == 60, "Incomplete final source inventory")
-    require(expected["/" + sources.POSE] == sources.POSE_PIN and args.pose_apk.stat().st_size == 1213002,
-            "Unapproved gateway APK")
+    require(expected["/" + sources.POSE] == sources.POSE_PIN, "Unexpected gateway identity")
     for key, path in files.items():
         require(base.sha256(path) == expected[key], "Unexpected source build: " + key)
     return files
@@ -259,8 +257,8 @@ def assemble(work: Path, info: dict, files: dict, previous: dict) -> tuple[Path,
         "partition": "system_ext_b", "candidate_bytes": image.stat().st_size, "candidate_sha256": actual,
         "base_stages": stages, "e2fsck_exit": rc, "debugfs_exit": code, "layout": LAYOUT,
         "batch_write_counter": before, "original_write_counter": info["last_kbytes"],
-        "source_file_count": len(files) - 1, "superseded_built": sorted(previous),
-        "prebuilt": {sources.POSE: sources.POSE_PIN}, "device_access": False, "deployable": False,
+        "source_file_count": len(files), "superseded_built": sorted(previous),
+        "prebuilt": {}, "pose_sha256": sources.POSE_PIN, "device_access": False, "deployable": False,
         "readback_used_as_build_input": False, "historical_binary_used_as_build_input": False,
     }
 
@@ -271,7 +269,7 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--earlier", required=True)
     parser.add_argument("--camera", required=True)
     parser.add_argument("--art", required=True, type=Path)
-    parser.add_argument("--pose-apk", required=True, type=Path)
+    parser.add_argument("--pose-run", required=True, help="Source-built V32 gateway run tag")
     parser.add_argument("--sdk-root", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args()
@@ -294,7 +292,7 @@ def main() -> int:
         require(report["e2fsck_exit"] == 0, "Filesystem check failed")
         require(image.stat().st_size == SIZE and report["candidate_sha256"] == TARGET,
                 "Image mismatch: " + report["candidate_sha256"])
-        report.update(run=args.run, earlier=args.earlier, camera=args.camera, art=args.art.name)
+        report.update(run=args.run, earlier=args.earlier, camera=args.camera, art=args.art.name, pose_run=args.pose_run)
         earlier_camera.pair.create_private(dest)
         image.rename(dest / "system_ext_b.img")
         (dest / "result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

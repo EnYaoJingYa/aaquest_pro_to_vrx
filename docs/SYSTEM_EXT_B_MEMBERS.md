@@ -1,6 +1,20 @@
 # SYSTEM_EXT_B 源码与整树核对
 
-截至 2026-12-19，两次独立编译的 59 个源码成员均逐字节匹配 12 月 18 日手动回读 B 基础层。其中包括内容未变但重新编译的 Oculus VDEX。单独授权的 `PoseGateway.apk` 也已检查，共 60 个文件。
+## V32 源码成员进度
+
+[PoseGateway V32 构建配方](../src/system-ext/pose_gateway_v32/build_gateway.py)的两次运行 `pose32-check-a` 和 `pose32-check-b` 生成的 APK 逐字节一致，均匹配[锁定的 APK 身份](SYSTEM_EXT_B_RELEASE_ACCEPTANCE.md)。各自的 `pose-gateway.apk` 和 `receipt.json` 位于 `out/source_build/<运行名>/pose-gateway-v32/`。
+
+[装配器](SYSTEM_EXT_B_USAGE.md)分别使用 `--pose-run pose32-check-a` 和 `--pose-run pose32-check-b`。含源码 APK 的 60 项已通过 `collect` 的路径和哈希检查。上轮中断时 `source-v32-a`、`source-v32-b` 均未完成，尚无这两张镜像的整图验收结果。
+
+如需独立复核两组成员，可在成员验证器中用复数参数 `--pose-runs`。以下为复核命令，结果与装配前的 `collect` 分开记录。
+
+```powershell
+python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3 --earlier-runs verify-all-a3 verify-src-a2 --pose-runs pose32-check-a pose32-check-b --camera-runs cam-b-1 cam-b-2 --art-runs out/system_art/oculus-a2 out/system_art/oculus-b2
+```
+
+## 历史成员回执（预构建 APK）
+
+截至 2026-12-19，旧版 `source-a1`、`source-a2` 的两组 59 个源码或原厂派生成员均逐字节匹配 12 月 18 日手动回读 B 基础层。其中包括内容未变但重新编译的 Oculus VDEX。另核对 1 个授权预构建 `PoseGateway.apk`，共 60 个文件。两份[历史整图](B_SLOT_VERIFICATION_STATUS.md)均已通过验收。下文含 `--pose-apk` 的命令只用于复核这批历史结果。
 
 ## 当时的制作过程
 
@@ -12,7 +26,7 @@
 - V274 的 CVP 策略由 Quest 平台和 VRX 供应商策略的 4 条及 11 条原规则派生。V284 的佩戴属性、V296 与 V299 的网关包名映射、V309 的缓存标签、V327 至 V362 的规则按源码顺序合入。相机 GPU 规则在 V357 加入一次。构建会重新计算 CIL 与原厂 32.0 映射的联合摘要。
 - V365 的最后一步见 `build_vrx_full_package_v365.py`、`offline_vrx_full_candidate_system_ext_v365_20261218/build.json` 和 12 月 15 日开始的 Windows 会话记录 57984、58017。它从 V363 沿用已有 SYSTEM_EXT，只写相机后端、控制器和 `etc/build.prop`。从这个脚本单独起步会缺早期改动。旧 V365 镜像不参与本工程构建和基准验收。
 
-## 新增构建入口
+## 历史构建入口
 
 | 入口 | 文件数 | 来源 |
 | --- | ---: | --- |
@@ -23,7 +37,7 @@
 
 使用本地 SDK 的 NDK 27.3.13750724、Build Tools 35.0.0、Android 32 与 JDK 17。XRCB 需要原来的用户目录下 `.android/debug.keystore`，缺少该身份时构建失败。私钥、校准值、生成的成员和镜像不进入 Git。除已授权的 PoseGateway 外，未从历史成品取用改版库或 APK。
 
-在工程根目录使用两个未占用的运行名。下列为本次实跑名称，复跑需换名。
+在工程根目录使用两个未占用的运行名。下列为历史运行名，复跑需换名。
 
 ```powershell
 $lanes = @('system-ext-native', 'system-ext-tracking', 'system-ext-config', 'system-ext-xrcb')
@@ -45,7 +59,7 @@ python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3 --earlier-run 
 
 [相机组合配方](../src/system-ext/camera_backend_build2/build_factory_pair.py)从工程锁定的 VRX 1154 persist 读取两份工厂配置及相机 XML 的原始 inode 修改时间。两份输入摘要已与历史 Build2 回执核对。编译时在仅当前用户可访问的目录生成校准头与摘要，从锁定的原厂 SYSTEM、SYSTEM_EXT 和 GSI VNDK 分别取得 9、1、4 个链接依赖。服务只链接本次编出的后端。结束时删除临时目录，保留两个已验证的 ELF 及其回执，位置为工程同级的 `aaquest_camera_<运行名>`，不在 Git 仓库内。
 
-本轮第一个运行直接使用配方，第二个运行使用统一入口，分别在全新目录编译。复跑请更换未占用的运行名。
+历史批次的第一个运行直接使用配方，第二个运行使用统一入口，分别在全新目录编译。复跑请更换未占用的运行名。
 
 ```powershell
 python -I -B src/system-ext/camera_backend_build2/build_factory_pair.py --run-name cam-b-1
@@ -70,7 +84,7 @@ python -I -B -m unittest discover -s tests -p test_system_ext_members.py
 - SYSTEM 对照工程重建的 V2。V149 在头显上编译 ART，V152 跨两张分区安装。分区分配记录见 `build_vrx_wm_size.py` 和 `probe_usb_vrx_display_query_v152/build.json`。SYSTEM 只改变 services.jar 和 5 个编译文件，其中 ethernet-service.vdex 只改变时间。V161 删除 watchdogd.rc。两端 9,878 组共享引用完全相同。
 - 整图另用 `tools/audit_system_trees.py <分区名> --candidate <新镜像>` 核对整图哈希、整树、共享块和逐字节比较，文件系统另用 `e2fsck -fn`。基准差分与组件核对均无法证明实机功能。
 
-## 两组独立产物核对
+## 历史双份成员核对（预构建 APK）
 
 `oculus-a2` 与 `oculus-b2` 分别使用两次构建生成的 `services.jar`。两组在 Windows 本机运行锁定 Quest Pro v74 的 ARM64 `dex2oat64`，读取同版 boot image 与依赖。原命令里记录的临时目录仅用作模拟进程内的路径。
 
@@ -78,4 +92,4 @@ python -I -B -m unittest discover -s tests -p test_system_ext_members.py
 python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3 --earlier-runs verify-all-a3 verify-src-a2 --pose-apk inputs/blobs/approved/offline_vrx_controller_pose_gateway_v32_20261217/candidate.v32-ring-window/pose-gateway.apk --camera-runs cam-b-1 cam-b-2 --art-runs out/system_art/oculus-a2 out/system_art/oculus-b2
 ```
 
-实测 `matches_both_runs_and_readback` 为 59，`distinct_paths` 为 60。V2 至 V4 的底板写入和 10 个旧版本的生成规则详见[历史源码证据](SYSTEM_EXT_EARLIER_SOURCES.md)。
+旧回执中 `matches_both_runs_and_readback` 为 59，`distinct_paths` 为 60。V2 至 V4 的底板写入和 10 个旧版本的生成规则详见[历史源码证据](SYSTEM_EXT_EARLIER_SOURCES.md)。

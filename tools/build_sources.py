@@ -86,11 +86,13 @@ def lanes() -> dict[str, Lane]:
         Lane("camera-backend", "private", "Full private-calibrated camera backend", "src/system-ext/camera_backend_build2/build_backend.py"),
         Lane("camera-service", "private", "Full private-calibrated camera service", "src/system-ext/camera_service_build2/build_service.py", ("camera-backend",)),
         Lane("camera-from-persist", "private", "Rebuild both camera members from locked factory images", "src/system-ext/camera_backend_build2/build_factory_pair.py"),
+        Lane("pose-gateway-v32", "sdk", "Compile and sign the exact V32 controller gateway from source",
+             "src/system-ext/pose_gateway_v32/build_gateway.py"),
         Lane("system-ext-b", "assembly", "Assemble SYSTEM_EXT_B from verified source outputs",
              "recipes/images/system_ext_b/build_system_ext_b.py",
              ("camera-profile", "camera-init-rc", "system-ext-vintf", "controller-scaffold", "imu-rc",
               "mrengine", "system-ext-native", "system-ext-tracking", "system-ext-xrcb", "system-ext-config",
-              "imu-library", "imu-service", "system-art", "camera-from-persist")),
+              "imu-library", "imu-service", "system-art", "camera-from-persist", "pose-gateway-v32")),
     )
     return {row.lane_id: row for row in rows}
 
@@ -104,7 +106,7 @@ def require_path(relative: str, kind: str = "file") -> Path:
 
 
 def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
-                private_root: Path | None, pose_apk: Path | None = None) -> tuple[list[str], int]:
+                private_root: Path | None) -> tuple[list[str], int]:
     script = lanes()[lane_id].script
     base = [sys.executable, "-B", script]
     if lane_id == "camera-profile":
@@ -238,7 +240,7 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         return [*base, "--compile-independent", "--run-id", f"independent-{tag}"], 900
     if lane_id == "system-ext-config":
         return [*base, "--output-dir", str(run_root / lane_id)], 300
-    if lane_id in ("mrengine", "system-ext-native", "system-ext-tracking", "system-ext-xrcb"):
+    if lane_id in ("mrengine", "system-ext-native", "system-ext-tracking", "system-ext-xrcb", "pose-gateway-v32"):
         if sdk_root is None:
             raise ValueError(f"--sdk-root is required for the {lane_id} lane")
         return [*base, "--sdk-root", str(sdk_root), "--output-dir", str(run_root / lane_id)], 1200
@@ -253,11 +255,11 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
     if lane_id == "camera-from-persist":
         return [*base, "--run-name", tag], 1800
     if lane_id == "system-ext-b":
-        if sdk_root is None or pose_apk is None or private_root is not None:
-            raise ValueError("SYSTEM_EXT_B needs --sdk-root, --pose-apk and the factory camera build")
+        if sdk_root is None or private_root is not None:
+            raise ValueError("SYSTEM_EXT_B needs --sdk-root and the factory camera build")
         return [
             *base, "--sdk-root", str(sdk_root), "--run", tag, "--earlier", tag, "--camera", tag,
-            "--art", str(ROOT / "out/system_art" / f"source-{tag}"), "--pose-apk", str(pose_apk),
+            "--art", str(ROOT / "out/system_art" / f"source-{tag}"), "--pose-run", tag,
             "--output", str(ROOT / "out/system_ext_b" / f"source-{tag}"),
         ], 3600
     if lane_id == "camera-backend":
@@ -313,7 +315,7 @@ def selected_lanes(args, registry: dict[str, Lane]) -> list[str]:
             selected.extend(
                 name for name, lane in registry.items() if lane.group == "private"
             )
-            if getattr(args, "pose_apk", None):
+            if not getattr(args, "private_camera_root", None):
                 selected.append("system-ext-b")
     elif args.group:
         selected = [
@@ -360,7 +362,6 @@ def main(argv: list[str] | None = None) -> int:
                         help="Android SDK containing NDK 27.3.13750724 and Build Tools 35.0.0")
     parser.add_argument("--private-camera-root", type=Path,
                         help="Owner-only directory containing the authorized private camera headers and pins")
-    parser.add_argument("--pose-apk", type=Path, help="Approved PoseGateway APK for system-ext-b only")
     parser.add_argument("--include-private-camera", action="store_true",
                         help="Include the camera pair from locked persist or supplied private binding")
     args = parser.parse_args(argv)
@@ -388,12 +389,8 @@ def main(argv: list[str] | None = None) -> int:
             if len(args.lanes) != len(set(args.lanes)):
                 raise ValueError("Duplicate lanes are not allowed")
         selected = selected_lanes(args, registry)
-        if "system-ext-b" in selected:
-            if not args.pose_apk or not args.sdk_root:
-                raise ValueError("system-ext-b needs --pose-apk FILE and --sdk-root")
-            args.pose_apk = approved_pose(args.pose_apk)
-        elif args.pose_apk:
-            raise ValueError("--pose-apk needs --lanes system-ext-b or --all --include-private-camera")
+        if any(registry[name].group == "sdk" for name in selected) and not args.sdk_root:
+            raise ValueError("Selected build requires --sdk-root")
         sdk_root = args.sdk_root.resolve() if args.sdk_root else None
         private_root = (
             args.private_camera_root.resolve() if args.private_camera_root else None
@@ -410,7 +407,7 @@ def main(argv: list[str] | None = None) -> int:
             lane = registry[name]
             print(f"[{len(results) + 1}/{len(selected)}] {name}: {lane.description}", flush=True)
             command, timeout = command_for(
-                name, tag, run_root, sdk_root, private_root, args.pose_apk
+                name, tag, run_root, sdk_root, private_root
             )
             script_sha256 = hashlib.sha256((ROOT / lane.script).read_bytes()).hexdigest()
             completed = subprocess.run(

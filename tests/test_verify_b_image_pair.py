@@ -321,6 +321,17 @@ class ReceiptTests(unittest.TestCase):
                             for s in ext.replay_base.STAGES],
         }
         self.check("system_ext_b", row)
+        source = row | {"prebuilt": {}, "source_file_count": 60, "pose_run": "pose-a",
+                        "pose_sha256": ext.sources.POSE_PIN}
+        with patch.object(ext.sources, "gateway") as check:
+            self.check("system_ext_b", source)
+            check.assert_called_once_with("pose-a")
+            with self.assertRaisesRegex(ValueError, "prebuilt"):
+                self.check("system_ext_b", source | {"prebuilt": row["prebuilt"]})
+        with self.assertRaisesRegex(ValueError, "Mixed gateway"):
+            verifier._check_source_runs("system_ext_b", row, source)
+        with self.assertRaisesRegex(ValueError, "reused pose_run"):
+            verifier._check_source_runs("system_ext_b", source, source)
         with self.assertRaisesRegex(ValueError, "layout"):
             self.check("system_ext_b", row | {"layout": "0" * 64})
 
