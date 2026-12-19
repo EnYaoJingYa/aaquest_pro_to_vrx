@@ -13,7 +13,6 @@ import tarfile
 
 PROJECT = Path(__file__).resolve().parents[3]
 PORTABLE = PROJECT / "inputs/blobs/android_12l_gsi/gsi_vndk_v30.apex"
-HISTORICAL = PROJECT.parent / "inputs/gsi_vndk_v30.apex"
 STOCK = PROJECT / "inputs/blobs/quest_pro_v74/quest_system.img"
 RUN_ROOT = PROJECT / "out/system_vndk"
 SIZE = 114_774_647
@@ -73,12 +72,9 @@ def run_path(label: str, fresh: bool) -> Path:
 
 
 def source_path() -> tuple[Path, str]:
-    '''Prefer a portable pinned dependency; otherwise use the fixed existing project asset.'''
-    for path, provenance in ((PORTABLE, "portable_locked_gsi_apex"), (HISTORICAL, "verified_historical_gsi_apex")):
-        check_path(path)
-        if path.exists():
-            return regular(path), provenance
-    raise ValueError("Pinned existing Android 12L GSI APEX not found")
+    """Use only the approved, locked project copy."""
+    check_path(PORTABLE)
+    return regular(PORTABLE), "portable_locked_gsi_apex"
 
 
 def file_record() -> dict:
@@ -153,7 +149,7 @@ def verify(run: Path) -> bool:
     ext4 = ui.load_ext4()
     sys.path.insert(0, str(PROJECT / "tests/v365"))
     import measure_readback_b_base as reference
-    manual = reference._regular_path(PROJECT.parents[2], reference.READBACK)
+    manual = reference._regular_path(PROJECT, reference.READBACK)
     anchor = reference._fingerprint(regular(manual).lstat())
     require(anchor[2] == reference.EXPECTED_FILE_BYTES, "Unexpected approved readback length")
     evidence = reference._read_json(reference.DEFAULT_RECEIPT)["live"]

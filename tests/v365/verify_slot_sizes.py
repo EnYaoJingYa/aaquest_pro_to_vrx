@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify_active_slot import _read_json
 from verify_build_metadata import _regular_path, _relative
 from verify_images import PARTITIONS

@@ -16,8 +16,8 @@ from xml.etree import ElementTree
 PROJECT = Path(__file__).resolve().parents[3]
 FACTORY_VENDOR = "inputs/blobs/vrx_1154/vrx_vendor_b.img"
 MANUAL_SUPER = (
-    "vrx_device_firmware_backup/vrx_to_quest_Readback/"
-    "GeekFlashTool_Readback_20261218033102366/super.img"
+    "reference/local/acceptance/"
+    "20261218/super.img"
 )
 MANUAL_TABLE_SHA = "b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb"
 SUPER_SIZE = 6_442_450_944
@@ -208,7 +208,7 @@ def verify(run_dir: Path) -> dict[str, Any]:
     require(target.stat().st_size == RESOURCE_BYTES, "Unexpected candidate size")
     candidate = target.read_bytes()
     validate_resource(candidate)
-    reference, mode = bounded_image_resource(PROJECT.parents[2] / MANUAL_SUPER, MANUAL_TABLE_SHA)
+    reference, mode = bounded_image_resource(PROJECT / MANUAL_SUPER, MANUAL_TABLE_SHA)
     require(reference == candidate and mode == 0o644,
             "Candidate or target mode differs from the manual VENDOR_B file")
     return {

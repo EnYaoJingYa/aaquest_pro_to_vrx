@@ -29,7 +29,7 @@ GAP = 32768
 CHUNK = 1024 * 1024
 ALIGNMENT = 4096
 IMAGE_BYTES = 339931136
-STOCK_SUPER = "vrx_device_firmware_backup/GeekFlashTool_Readback_20261116195558772/super.img"
+STOCK_SUPER = "inputs/blobs/vrx_1154/factory/super.img"
 STOCK_SIZE = 6442450944
 STOCK_B_TABLE_SHA = "f5558562229acfba9f7a0e11763612cf63261af3684bffb3b65f7b5f1dcccb9d"
 CANDIDATE_RELPATH = "product/project/out/product/driver/product.candidate.img"
@@ -78,7 +78,7 @@ def pinned_build(run: str) -> tuple[Path, str, str]:
 
 def stock_capacity() -> dict[str, Any]:
     """Read real stock geometry only; payload extents and COW are never read."""
-    path = _regular_path(PROJECT.parents[2], STOCK_SUPER)
+    path = _regular_path(PROJECT, STOCK_SUPER)
     before = anchor(path.lstat())
     require(before[2] == STOCK_SIZE, "Stock super file size mismatch")
     with path.open("rb") as stream:

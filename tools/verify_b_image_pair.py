@@ -12,7 +12,7 @@ import json
 import subprocess
 import sys
 from hashlib import sha256
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import BinaryIO
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,10 +47,32 @@ def _expect(row: dict, **fields: object) -> None:
                 f"Missing or invalid result.json field {key}")
 
 
-def _check_product(row: dict) -> None:
+# Only these original receipts predate the move. The former root is a string
+# for checking embedded path fields, never an input directory to open.
+PRE_MOVE = PureWindowsPath("E:/Gao_Ji/ThinkReality_VRX/analysis_quest/rom_v74_vrx/aaquest_pro_to_vrx")
+PRE_MOVE_PRODUCT = "5e061c2d8a15b36a0949e17f5c9d169441ce0107966380a4a67ed3e846454fd0"
+PRE_MOVE_PINS = {
+    "out/product/product-exact-b-test": PRE_MOVE_PRODUCT,
+    "out/product/source-exact-b-second": PRE_MOVE_PRODUCT,
+    "out/odm_b/build-a1": "60d6dda5970b47861871c8fffdaa65412d43a6ccf6f8be07c7d26c7b592cf507",
+    "out/odm_b/build-a2": "e411e4246f5b2c2612014fc97be3a9aaffe0c1c8bdf7cd83437d6f4ff2b98052",
+}
+
+
+def _receipt_root(directory: Path, row: dict):
+    relative = directory.relative_to(ROOT).as_posix()
+    if relative in PRE_MOVE_PINS:
+        canonical = json.dumps(row, sort_keys=True, separators=(",", ":")).encode()
+        if sha256(canonical).hexdigest() == PRE_MOVE_PINS[relative]:
+            return PRE_MOVE
+    return ROOT
+
+
+def _check_product(row: dict, directory: Path | None = None) -> None:
     # PRODUCT has no partition or readback flag. Bind its explicit stock-only input instead.
+    source_root = _receipt_root(directory, row) if directory else ROOT
     _expect(row, status="bounded_recipe_passed_not_v365_release", input_sha256=product.SOURCE_SHA,
-            inputs={"source": str(ROOT / "inputs/blobs/quest_pro_v74/quest_product.img"), "reference": None},
+            inputs={"source": str(source_root / "inputs/blobs/quest_pro_v74/quest_product.img"), "reference": None},
             exact_v365_match_claimed=False, security_configuration_changed=False, candidate_to_v365=None,
             source_to_candidate={"added": [], "removed": sorted(product.REMOVALS),
                                  "changed": {"/etc/build.prop": ["sha256", "size"]}})
@@ -74,7 +96,8 @@ def _check_odm(row: dict, directory: Path) -> None:
                     "quest_vendor_sha256": odm.QUEST_VENDOR_SHA, "quest_system_sha256": odm.QUEST_SYSTEM_SHA,
                     "vrx_persist_sha256": odm.VRX_PERSIST_SHA, "vndk_apex_sha256": odm.VNDK_SHA})
     # The recipe derives four component directories from its absolute output path.
-    token = sha256(str(directory).encode()).hexdigest()[:10]
+    recorded_directory = _receipt_root(directory, row) / directory.relative_to(ROOT)
+    token = sha256(str(recorded_directory).encode()).hexdigest()[:10]
     local = directory.relative_to(ROOT).as_posix() + "/work/components"
     paths = {
         "apex": f"out/odm_apex/odm-b-{token}/com.meta.xr.apex",
@@ -151,7 +174,7 @@ def check_receipt(partition: str, image: Path, row: dict, digest: str, size: int
     _expect(row, exact_20261218_B_base_expected=True, tail_unchanged=True, reference_sha256=None,
             tool_sha256=product.TOOLS, runtime_validated=False)
     if partition == "product_b":
-        _check_product(row)
+        _check_product(row, image.parent)
     else:
         _check_vendor(row)
 

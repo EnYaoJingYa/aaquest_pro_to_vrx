@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, deque
+import csv
+from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -20,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from reference_files import DEVICES, LOCAL, component, digest, directory, materialize, native, ordinary, require
 
-WORKSPACE = ROOT.parents[2]
+WORKSPACE = ROOT.parent
 SELECTIONS = ("rom", "workspace")
 ORIGINS = (*DEVICES, "comparison", "unconfirmed")
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".gradle", "node_modules", "ovrport", ".venv"}
@@ -61,10 +63,37 @@ def groups(label: str) -> tuple[list[dict], str]:
     return items, hashlib.sha256(data).hexdigest()
 
 
+@lru_cache(maxsize=1)
+def archived_sources(workspace: Path) -> dict[Path, Path]:
+    """Translate a reviewed prefix only during explicit import from the former workspace."""
+    index = workspace / "_archive" / "relocation.csv"
+    if not index.exists():
+        return {}
+    ordinary(index.parent, directory=True)
+    ordinary(index)
+    require(digest(index) == "cacd8315d50c8e0ac5aaef338468dc6cba057669c9f03c4c3956e7243a7e5b43",
+            "Unrecognized historical relocation index")
+    with index.open(encoding="utf-8-sig", newline="") as src:
+        return {Path(r["from"]): Path(r["to"]) for r in csv.DictReader(src)}
+
+
+@lru_cache(maxsize=2048)
+def import_base(workspace: Path, sub: Path) -> Path:
+    if (workspace / sub).exists():
+        return workspace / sub
+    mapping = archived_sources(workspace)
+    for prefix in (sub, *sub.parents):
+        if prefix in mapping:
+            dest = mapping[prefix]
+            require(dest.parts[0] == "_archive" and ".." not in dest.parts, "Outside archive")
+            return workspace / dest / sub.relative_to(prefix)
+    return workspace / sub
+
+
 def walk(group: dict, skipped: Counter) -> Iterator[tuple[Path, Path]]:
     """Do not follow any junction, offline file, symlink or linked ancestor."""
     sub = relative(group["path"])
-    base = WORKSPACE / sub
+    base = import_base(WORKSPACE, sub)
     for parent in list(reversed(base.parents)):
         ordinary(parent, directory=True)
     exclusions = {relative(x) for x in group.get("exclude", [])}
@@ -99,12 +128,12 @@ def inventory(label: str) -> Path:
     return LOCAL / f"research-{label}.json"
 
 
-def copy_one(i: int, origin: str, path: Path, local: Path, before: os.stat_result) -> dict:
+def copy_one(i: int, origin: str, path: Path, local: Path, before: os.stat_result, source: Path) -> dict:
     sha = materialize(LOCAL / local, chunks(path), before.st_size, verify=False)
     after = ordinary(path)
     require((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
             == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns), f"Source changed: {local}")
-    return {"group": i, "origin": origin, "source": path.relative_to(WORKSPACE).as_posix(),
+    return {"group": i, "origin": origin, "source": source.as_posix(),
             "local": local.as_posix(), "bytes": before.st_size, "sha256": sha}
 
 
@@ -124,6 +153,8 @@ def copy_selection(label: str, plan: bool, pool: ThreadPoolExecutor) -> dict:
     rows = []
     for i, group in enumerate(items):
         origin = group["origin"]
+        sub = relative(group["path"])
+        base = import_base(WORKSPACE, sub)
         for path, rel in walk(group, skipped):
             before = ordinary(path)
             local = Path(origin) / "reverse" / rel
@@ -136,7 +167,7 @@ def copy_selection(label: str, plan: bool, pool: ThreadPoolExecutor) -> dict:
             if target.parent not in checked_dirs:
                 directory(target.parent, create=True)
                 checked_dirs.add(target.parent)
-            pending.append(pool.submit(copy_one, i, origin, path, local, before))
+            pending.append(pool.submit(copy_one, i, origin, path, local, before, sub / path.relative_to(base)))
             if len(pending) >= 32:
                 rows.append(pending.popleft().result())
                 if len(rows) % 2000 == 0:

@@ -14,14 +14,15 @@ from typing import Any, BinaryIO
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[1]
-sys.path.insert(0, str(PROJECT / "tests" / "vendor"))
+sys.path[:0] = [str(HERE), str(PROJECT / "tests" / "vendor")]
 from partition_scope import inspect_stock_metadata
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verify_active_slot import _read_json
 from verify_build_metadata import _regular_path
 from verify_images import PARTITIONS, _hash_file
 from verify_slot_sizes import DEFAULT_PRODUCT, DEFAULT_RECEIPT, LIVE_TYPE, _slots
 
-READBACK = "vrx_device_firmware_backup/vrx_to_quest_Readback/GeekFlashTool_Readback_20261218033102366/super.img"
+READBACK = "reference/local/acceptance/20261218/super.img"
 EXPECTED_FILE_BYTES = 6442450944
 B_METADATA_INDEX = 1
 CHUNK_BYTES = 4 * 1024 * 1024
@@ -119,8 +120,7 @@ def _digest_extents(
 
 def inspect_regular_b_base(table_sha256: str) -> dict[str, Any]:
     """No partition extraction, writes, device access, or runtime snapshot inference."""
-    _require(len(PROJECT.parents) > 2, "Manual reference root is not available in this workspace")
-    path = _regular_path(PROJECT.parents[2], READBACK)
+    path = _regular_path(PROJECT, READBACK)
     report: dict[str, Any] = {
         "schema": 1,
         "evidence_type": "manual_readback_regular_b_base_logical_hashes_not_merged_runtime",

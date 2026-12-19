@@ -139,7 +139,7 @@ def main() -> int:
     from ext4 import Volume
     from partition_scope import inspect_stock_metadata
     stock_path = ROOT / "inputs/blobs/vrx_1154/vrx_vendor_b.img"
-    readback = ROOT.parents[2] / "vrx_device_firmware_backup/vrx_to_quest_Readback/GeekFlashTool_Readback_20261218033102366/super.img"
+    readback = ROOT / "reference/local/acceptance/20261218/super.img"
     before = [fingerprint(p) for p in (stock_path, readback)]
     require(before[0][2] == LENGTH and before[1][2] == 6442450944, "Unexpected source lengths")
     with stock_path.open("rb") as stock_file, readback.open("rb") as current_file:

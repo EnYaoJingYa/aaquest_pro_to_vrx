@@ -125,7 +125,7 @@ def verify(run: Path) -> dict[str, Any]:
     require(candidate == render_manifest(), "Candidate does not match authored input")
 
     ext4 = helper.load_ext4()
-    base = PROJECT.parents[2]
+    base = PROJECT
     reference = _regular_path(base, READBACK)
     anchor = fingerprint(helper.regular(reference).lstat())
     require(anchor[2] == EXPECTED_FILE_BYTES, "Manual reference geometry changed")

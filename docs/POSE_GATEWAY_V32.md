@@ -11,7 +11,7 @@
 脚本在忽略的 `out/` 下编译、验签和校验整包，成功后一起发布 APK 与回执。不会覆盖已有输出。
 
 ```powershell
-$sdk = 'E:/Gao_Ji/Ni_Xiang/android-sdk'
+$sdk = (Resolve-Path 'toolchain/local/android-sdk').Path
 $src = 'src/system-ext/pose_gateway_v32'
 python -I -B "$src/test_build_gateway.py" -v
 python -I -B "$src/build_gateway.py" --sdk-root $sdk --output-dir out/source_build/pg32-a/pose-gateway-v32

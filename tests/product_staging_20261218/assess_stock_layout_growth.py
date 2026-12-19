@@ -103,7 +103,7 @@ def capacity(meta: dict[str, Any], table: dict[str, Any], lengths: dict[str, int
 
 def stock_metadata() -> tuple[dict[str, Any], dict[str, Any]]:
     """Read checksummed metadata, never inspect logical partitions or their payloads."""
-    path = _regular_path(PROJECT.parents[2], STOCK_SUPER)
+    path = _regular_path(PROJECT, STOCK_SUPER)
     before = anchor(path.lstat())
     require(before[2] == STOCK_SIZE, "Stock container size changed")
     with path.open("rb") as stream:

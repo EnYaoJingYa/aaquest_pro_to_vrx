@@ -160,7 +160,7 @@ def inspect(candidate_relative: str, approved_table: str) -> dict:
     require(candidate_relative.startswith('out/product/') or candidate_relative.startswith('out/independent_build/'), 'Candidate must be a project output')
     source = _regular_path(PROJECT, 'inputs/blobs/quest_pro_v74/quest_product.img')
     candidate = _regular_path(PROJECT, candidate_relative)
-    target = _regular_path(PROJECT.parents[2], READBACK)
+    target = _regular_path(PROJECT, READBACK)
     paths = (source, candidate, target)
     anchors = [_fingerprint(p.lstat()) for p in paths]
     require([p.stat().st_size for p in paths] == [IMAGE_BYTES, IMAGE_BYTES, EXPECTED_FILE_BYTES], 'Unexpected input lengths')

@@ -74,7 +74,11 @@ def private_camera(tag: str) -> dict[str, Path]:
     import build_factory_pair as pair
     import validate_system_ext_b_staging as staging
 
-    root = pair.run_root(tag)
+    from build_sources import camera_destination
+    root = camera_destination(tag)
+    if not root.exists():
+        # Standalone camera recipe callers may still supply the original protected sibling.
+        root = pair.run_root(tag)
     manifest = json.loads((ROOT / staging.MANIFEST).read_text("utf-8"))
     request = (str(root), "backend-full-" + tag, "service-" + tag)
     found, state, issues = staging._local_camera_bindings(ROOT, manifest, request)

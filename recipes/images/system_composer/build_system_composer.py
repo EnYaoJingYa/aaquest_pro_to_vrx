@@ -24,9 +24,9 @@ STANDARD = "android.hardware.graphics.composer"
 PRIVATE = "vendor.qti.hardware.display.composer"
 OLD_RULE_SHA = "e0bc7d753a80adbd9f1d31c2b8c56aea495a9571bfc03b2c2704890629e3f762"
 EXT4_HELPER = "src/system_recovery/build_stock_ui_subset.py"
-EXT4_HELPER_SHA = "f86c25af6bf1f4d696632dd62a7c33d6124664c1da5ba3afc9ef23ac88464c79"
+EXT4_HELPER_SHA = "1791480eedf2b7c3cbf91b40694131f72899e9133fa0bd64381fc4b55c9ef1d7"
 REFERENCE_HELPER = "tests/v365/measure_readback_b_base.py"
-REFERENCE_HELPER_SHA = "b24d05223d52157bcc5e836f495eda21f9bcc49ea8ea73250ba43e40dce3151c"
+REFERENCE_HELPER_SHA = "319f7c81bf5e6632b2ed249fa8edd79454d8c465b6a719b8a5c5baf285f2f5b6"
 MAX_XML = 200000
 CHUNK = 1 << 20
 
@@ -220,7 +220,7 @@ def verify(run: Path) -> bool:
     ext4 = helpers.load_ext4()
     sys.path.insert(0, str(PROJECT / "tests/v365"))
     r = loader(REFERENCE_HELPER, REFERENCE_HELPER_SHA, "system_composer_reference")
-    manual = r._regular_path(PROJECT.parents[2], r.READBACK)
+    manual = r._regular_path(PROJECT, r.READBACK)
     anchor = r._fingerprint(regular(manual).lstat())
     require(anchor[2] == r.EXPECTED_FILE_BYTES, "Unexpected manual readback size")
     evidence = r._read_json(r.DEFAULT_RECEIPT)["live"]

@@ -1,7 +1,7 @@
 """Unified source-build entry point for the consolidated Quest Pro v74 / VRX project.
 
 The driver invokes tracked source recipes. Ordinary products stay in out/,
-private camera binaries stay in an owner-only workspace outside Git.
+private camera binaries are published into the ignored owner-only run directory.
 It never opens readback images or contacts a device.
 """
 
@@ -22,6 +22,26 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import validate_system_ext_b_staging as staging
+
+
+def camera_destination(tag: str) -> Path:
+    """Keep final private receipts with the portable project, never in Git."""
+    validate_tag(tag)
+    return ROOT / "inputs/private" / ("aaquest_camera_" + tag)
+
+
+def publish_camera(tag: str) -> None:
+    """Move a verified same-volume camera result without rewriting its original receipts."""
+    dest = camera_destination(tag)
+    source = ROOT.parent / dest.name
+    staging._private_normal_path(dest.parent, True)
+    staging._private_normal_path(source, True)
+    receipt = staging._private_normal_path(source / "receipt.json", False)
+    staging._owner_acl(source, [receipt])
+    if os.path.lexists(dest) or json.loads(receipt.read_bytes()).get("run") != tag:
+        raise ValueError("Conflicting camera destination or run")
+    source.rename(dest)
+    staging._owner_acl(dest, [dest / "receipt.json"])
 
 
 def approved_pose(path: Path) -> Path:
@@ -389,8 +409,17 @@ def main(argv: list[str] | None = None) -> int:
             if len(args.lanes) != len(set(args.lanes)):
                 raise ValueError("Duplicate lanes are not allowed")
         selected = selected_lanes(args, registry)
+        local_sdk = ROOT / "toolchain/local/android-sdk"
+        if not args.sdk_root and local_sdk.is_dir():
+            args.sdk_root = local_sdk
         if any(registry[name].group == "sdk" for name in selected) and not args.sdk_root:
             raise ValueError("Selected build requires --sdk-root")
+        if "camera-from-persist" in selected:
+            dest = camera_destination(tag)
+            if os.path.lexists(dest) or os.path.lexists(ROOT.parent / dest.name):
+                raise ValueError("Camera run already exists")
+            if not dest.parent.is_dir():
+                raise ValueError("Missing private project directory for camera receipts")
         sdk_root = args.sdk_root.resolve() if args.sdk_root else None
         private_root = (
             args.private_camera_root.resolve() if args.private_camera_root else None
@@ -440,6 +469,8 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             if hashlib.sha256((ROOT / lane.script).read_bytes()).hexdigest() != script_sha256:
                 raise ValueError(f"Build script changed during execution: {lane.script}")
+            if name == "camera-from-persist":
+                publish_camera(tag)
             results.append(row)
         receipt = json.dumps({
             "status": "source_build_passed",

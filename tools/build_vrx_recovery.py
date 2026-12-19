@@ -11,6 +11,7 @@ import sys
 import uuid
 
 # Reuse the main driver's path/link guard and fresh output writer.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_v365_offline as driver
 
 ROOT = Path(__file__).resolve().parents[1]

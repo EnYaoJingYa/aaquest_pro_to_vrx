@@ -33,7 +33,7 @@ def location(name: str) -> Path:
 
 def archive(restore: bool) -> dict:
     stock_id = factory.factory_lock()["vrx_readback"]
-    source = ROOT.parents[2] / "vrx_device_firmware_backup" / stock_id
+    source = ROOT.parent / "vrx_device_firmware_backup" / stock_id
     if restore:
         factory.stock.stock._folder_chain(source)
         factory.verify_file(source / "super.img", factory.factory_lock()["originals"][factory.SUPER])

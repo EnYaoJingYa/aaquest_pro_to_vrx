@@ -10,6 +10,7 @@ import sys
 import tarfile
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_vendor_multimedia import (
     ARCHIVE_SHA, PATHS, ROOT, STOCK, checked_local_file, describe,
 )
@@ -20,9 +21,9 @@ from vendor_recovery_delta import (
     digest_stream, fingerprint, require,
 )
 
-READBACK = ROOT.parents[2] / (
-    "vrx_device_firmware_backup/vrx_to_quest_Readback/"
-    "GeekFlashTool_Readback_20261218033102366/super.img"
+READBACK = ROOT / (
+    "reference/local/acceptance/"
+    "20261218/super.img"
 )
 
 

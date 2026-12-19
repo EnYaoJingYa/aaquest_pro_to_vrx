@@ -5,7 +5,7 @@ param([switch] $ImportStock)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
-$workspace = (Get-Item -LiteralPath $project).Parent.Parent.Parent.FullName
+$workspace = (Get-Item -LiteralPath $project).Parent.FullName
 $stockId = 'GeekFlashTool_Readback_20261116195558772'
 $source = Join-Path $workspace "vrx_device_firmware_backup\$stockId"
 $private = Join-Path $project 'inputs\private'

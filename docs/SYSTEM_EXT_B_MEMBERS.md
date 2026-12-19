@@ -41,7 +41,7 @@ python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3 --earlier-runs
 
 ```powershell
 $lanes = @('system-ext-native', 'system-ext-tracking', 'system-ext-config', 'system-ext-xrcb')
-$androidSdk = 'E:/Gao_Ji/Ni_Xiang/android-sdk'
+$androidSdk = (Resolve-Path 'toolchain/local/android-sdk').Path
 python -I -B tools/build_sources.py --lanes $lanes --sdk-root $androidSdk --run-name ext-b-a2
 python -I -B tools/build_sources.py --lanes $lanes --sdk-root $androidSdk --run-name ext-b-a3
 python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3
@@ -57,7 +57,7 @@ python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3 --earlier-run 
 
 ## 私有相机产物
 
-[相机组合配方](../src/system-ext/camera_backend_build2/build_factory_pair.py)从工程锁定的 VRX 1154 persist 读取两份工厂配置及相机 XML 的原始 inode 修改时间。两份输入摘要已与历史 Build2 回执核对。编译时在仅当前用户可访问的目录生成校准头与摘要，从锁定的原厂 SYSTEM、SYSTEM_EXT 和 GSI VNDK 分别取得 9、1、4 个链接依赖。服务只链接本次编出的后端。结束时删除临时目录，保留两个已验证的 ELF 及其回执，位置为工程同级的 `aaquest_camera_<运行名>`，不在 Git 仓库内。
+[相机组合配方](../src/system-ext/camera_backend_build2/build_factory_pair.py)从工程锁定的 VRX 1154 persist 读取两份工厂配置及相机 XML 的原始 inode 修改时间。两份输入摘要已与历史 Build2 回执核对。编译时在仅当前用户可访问的目录生成校准头与摘要，从锁定的原厂 SYSTEM、SYSTEM_EXT 和 GSI VNDK 分别取得 9、1、4 个链接依赖。服务只链接本次编出的后端。结束时删除临时目录，保留两个已验证的 ELF 及其回执，独立配方先在项目同级创建受限的 `aaquest_camera_<运行名>`，统一入口再将成品和原始回执移入项目的 `inputs/private/`。历史 `cam-b-1` 与 `cam-b-2` 已按这一位置复验。早期 `camera-test-a1` 与 `camera-test-a2` 使用不同版本的后端配方，仅作历史证据。
 
 历史批次的第一个运行直接使用配方，第二个运行使用统一入口，分别在全新目录编译。复跑请更换未占用的运行名。
 

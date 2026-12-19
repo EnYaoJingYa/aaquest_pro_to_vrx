@@ -13,7 +13,7 @@ import sys
 SOURCE = Path(__file__).resolve().parent
 PROJECT = SOURCE.parents[2]
 READER_HELPER = SOURCE.parent / "build_stock_ui_subset.py"
-HELPER_SHA256 = "f86c25af6bf1f4d696632dd62a7c33d6124664c1da5ba3afc9ef23ac88464c79"
+HELPER_SHA256 = "1791480eedf2b7c3cbf91b40694131f72899e9133fa0bd64381fc4b55c9ef1d7"
 DONOR_ROOT = PROJECT / "inputs/blobs/quest_pro_v74"
 DONORS = {
     "quest_system.img": (

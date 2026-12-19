@@ -105,7 +105,7 @@ VNDK_MEMBERS = {
     "libcutils.so": (70344, "0031d87c283735ac3ab2241f5d214d6c460ac9881a02660588b6b912d5537295"),
 }
 ELF_READER = HERE.parent / "build_stock_ui_subset.py"
-READER_SHA = "f86c25af6bf1f4d696632dd62a7c33d6124664c1da5ba3afc9ef23ac88464c79"
+READER_SHA = "1791480eedf2b7c3cbf91b40694131f72899e9133fa0bd64381fc4b55c9ef1d7"
 
 
 class BuildError(Exception):

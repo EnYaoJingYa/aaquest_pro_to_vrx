@@ -46,7 +46,7 @@ def verify(run_id: str) -> dict:
         _fingerprint, _read_json, _regular_path, _slots, inspect_stock_metadata,
     )
 
-    path = _regular_path(PROJECT.parents[2], READBACK)
+    path = _regular_path(PROJECT, READBACK)
     anchor = _fingerprint(regular(path).lstat())
     require(anchor[2] == EXPECTED_FILE_BYTES, "Manual reference geometry changed")
     evidence = _read_json(DEFAULT_RECEIPT)["live"]

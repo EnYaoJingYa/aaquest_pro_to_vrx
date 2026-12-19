@@ -29,9 +29,9 @@ from vendor_recovery_delta import (
 )
 
 READBACK = (
-    ROOT.parents[2]
-    / "vrx_device_firmware_backup/vrx_to_quest_Readback/"
-    "GeekFlashTool_Readback_20261218033102366/super.img"
+    ROOT
+    / "reference/local/acceptance/"
+    "20261218/super.img"
 )
 
 

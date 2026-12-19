@@ -14,12 +14,7 @@ import sys
 
 
 PROJECT = Path(__file__).resolve().parents[1]
-WORKSPACE = PROJECT.parents[2]
-READBACK = (
-    WORKSPACE
-    / "vrx_device_firmware_backup/vrx_to_quest_Readback"
-    / "GeekFlashTool_Readback_20261218033102366/super.img"
-)
+READBACK = PROJECT / "reference/local/acceptance/20261218/super.img"
 TABLE_SHA = "b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb"
 EXPECTED_BYTES = 6_442_450_944
 ODM_BYTES = 83_886_080
@@ -63,8 +58,12 @@ def main() -> int:
     parser.add_argument("--readback", type=Path, default=READBACK)
     args = parser.parse_args()
     candidate = args.candidate.resolve()
-    readback = args.readback.resolve()
     try:
+        sys.path.insert(0, str(PROJECT / "tests/v365"))
+        from verify_build_metadata import _regular_path
+
+        readback = (_regular_path(PROJECT, READBACK.relative_to(PROJECT).as_posix())
+                    if args.readback == READBACK else args.readback.resolve())
         require(candidate.is_file() and candidate.stat().st_size == ODM_BYTES, "Candidate size/type mismatch")
         digest, size = stream_sha(candidate)
         require(digest == ODM_B_SHA, f"Candidate SHA-256 differs: {digest}")
@@ -72,7 +71,6 @@ def main() -> int:
         require(stat.S_ISREG(before.st_mode) and before.st_size == EXPECTED_BYTES,
                 "Manual readback size/type mismatch")
         sys.dont_write_bytecode = True
-        sys.path.insert(0, str(PROJECT / "tests/v365"))
         from measure_readback_b_base import _choose, _digest_extents, _slots
         from verify_slot_sizes import DEFAULT_RECEIPT, LIVE_TYPE
         from verify_active_slot import _read_json

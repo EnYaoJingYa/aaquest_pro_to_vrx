@@ -442,8 +442,11 @@ def _local_camera_bindings(project_root,manifest,request):
         if not re.fullmatch(r"backend-full-[A-Za-z0-9_-]{1,58}",backend_run) or not re.fullmatch(r"service-[A-Za-z0-9_-]{1,58}",service_run):
             raise InvalidInput()
         root=_private_normal_path(Path(root_text),True)
-        if root.is_relative_to(project_root.resolve(strict=True)):
-            raise InvalidInput()
+        project = project_root.resolve(strict=True)
+        if root.is_relative_to(project):
+            tag = backend_run.removeprefix("backend-full-")
+            if service_run != "service-" + tag or root != project / "inputs/private" / ("aaquest_camera_" + tag):
+                raise InvalidInput()
         acl_members=[]
         for run,component,target in ((backend_run,"backend","lib64/libvrx_meta_camera_backend.so"),
                                      (service_run,"service","bin/vrx-meta-camera-service")):

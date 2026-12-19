@@ -17,9 +17,9 @@ RUNS = PROJECT / "out/system_overlay"
 ARCHIVE = "system-b-ordinary-overlay.tar"
 MANIFEST = "manifest.json"
 APEX_RECIPE = ("recipes/images/system_vndk/build_system_vndk.py",
-               "be3696b44623e27ab83b53a0da1ff756f240b23d4d2077bfbf23377e78f2131d")
+               "8b823f71fc481f2bea4b1894c9456fb185c451101d4d0b6dfe820c69cd3d42fc")
 XML_RECIPE = ("recipes/images/system_composer/build_system_composer.py",
-              "f2c08b305d81125d8e52138fa28ec682af50127594616d13f0ba9038c7c5f513")
+              "5355fe42945dbbe6c0e21f5e7d1cd8ddb492b54ccf2fe0a171f96125e2894bf0")
 APEX = "system/apex/com.android.vndk.v30.apex"
 XML = "system/etc/vintf/compatibility_matrix.device.xml"
 PATHS = (APEX, XML)
@@ -191,7 +191,7 @@ def verify(run: Path) -> bool:
     ext4 = h.load_ext4()
     sys.path.insert(0, str(PROJECT / "tests/v365"))
     r = c.loader(c.REFERENCE_HELPER, c.REFERENCE_HELPER_SHA, "overlay_compare_reference")
-    manual = r._regular_path(PROJECT.parents[2], r.READBACK)
+    manual = r._regular_path(PROJECT, r.READBACK)
     anchor = r._fingerprint(regular(manual).lstat())
     require(anchor[2] == r.EXPECTED_FILE_BYTES, "Unexpected approved readback length")
     evidence = r._read_json(r.DEFAULT_RECEIPT)["live"]

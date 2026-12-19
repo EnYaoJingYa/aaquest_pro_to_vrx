@@ -44,8 +44,8 @@ def checked_digest(path: Path, size: int | None = None) -> str:
 
 def historical_identity() -> str:
     """Treat the old APK only as comparison evidence, not a build input."""
-    historical_apk = _regular_path(ROOT.parent, f"{APK_SUBDIR}/pose-gateway.apk")
-    record = _read_json(_regular_path(ROOT.parent, f"{APK_SUBDIR}/build.json"))
+    historical_apk = _regular_path(ROOT / 'inputs/blobs/approved', f"{APK_SUBDIR}/pose-gateway.apk")
+    record = _read_json(_regular_path(ROOT / 'reference/local/acceptance', f"{APK_SUBDIR}/build.json"))
     require(record.get("version_code") == 32 and record.get("sha256") == APK_SHA,
             "Missing exact historical v32 APK receipt")
     require(record.get("sources", {}).get("ControllerChannels1154.java") == PARSER_SHA,
@@ -67,7 +67,7 @@ def readback_identity() -> str:
             "No independent B partition size receipt")
     sizes = _slots(evidence["partition_size_bytes"], "_b")
     require(sizes["system_ext_b"] == DONOR_SIZE, "Unexpected system_ext_b size")
-    source = _regular_path(ROOT.parents[2], READBACK)
+    source = _regular_path(ROOT, READBACK)
     before = _fingerprint(source.lstat())
     require(before[2] == EXPECTED_FILE_BYTES, "Unexpected manual readback size")
     with source.open("rb", buffering=0) as readback:
