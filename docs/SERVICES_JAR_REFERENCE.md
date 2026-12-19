@@ -22,4 +22,13 @@ python -I -B tools/export_services_jar_reference.py --adb 'C:\path\to\platform-t
 
 2026-11-19 10:27（北京时间）的 Windows 项目记录把 V149 的原始 JAR、衍生 JAR 与当时生成的配套 ART 产物区分开；V149 的目标是恢复窗口管理器的只读显示尺寸查询。V152 于同日 11:19:46–11:20:43 用已有 V2 SYSTEM 底图装入衍生 JAR 与匹配的 ART 产物。V152 的历史组装回执所列 JAR 的 SHA-256 与当前回读一致，另一份组装前回执给出的长度也是 16,897,337 字节。后续两次只读查询分别返回物理 `4560×2280` 与逻辑 `136800×2280`，保留数据重启后结果一致。
 
-这些记录证明历史输入与组装顺序及当时的查询结果，不证明已找齐从原始 JAR 重编衍生 JAR 的规则、同版 ART 工具链或整张 SYSTEM 构建。当前工程没有可复现且经审查的 JAR 修改规则，不把历史衍生 JAR 或本次导出当源码。设置和重置路径的原厂授权保留情况也没有独立实机否定用例。
+这些记录证明历史输入与组装顺序及当时的查询结果，不证明同版 ART 工具链或整张
+SYSTEM 构建。当前工程已从上述历史记录追回并由
+[V152 services.jar 配方](../recipes/images/system_services_jar/build_services_jar.py)
+固化两处 DEX 等长规则：从锁定 Quest 原厂 SYSTEM 内的 `services.jar` 提取
+`classes2.dex`，修改 `0x3bd206` 与 `0x3bd786` 两处，重新计算 SHA-1/Adler-32，
+再经固定版本 `dexdump`/`zipalign` 生成 16,897,337 字节、SHA-256
+`ac182810ce727511e7cdeb4614ce72e3c9e60ea80121a883e019a6e4a22e31b5`
+的 JAR。历史衍生 JAR 和 `out/reference-services-…` 仍不作为构建输入。六份匹配的
+ART/ODEZ 产物仍需目标 Android 12L ART 编译器，未纳入本次离线闭环。设置和重置
+路径的原厂授权保留情况也没有独立实机否定用例。
