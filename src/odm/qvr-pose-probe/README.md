@@ -6,8 +6,12 @@ ODM `/bin/vrx-qvr-pose-probe` member:
 - pose probe, QVR head client, tracking session and Meta head broker;
 - V141 `vrx_space_bridge.cpp` revision paired with the final bridge/region headers;
 - V132 QVR camera backend/header set used by the V153 camera verification path;
-- the OpenXR headers used for that compile, copied from the sibling
-  `openxr-dispatcher-open/vendor/openxr` source tree under its original license.
+- the three OpenXR headers used for that compile, tracked in
+  [include/openxr](include/openxr/) under their original license.
+
+The original import path was `openxr-dispatcher-open/vendor/openxr`.
+All three files matched that source by SHA-256 before the old checkout was
+removed. The build resolves the headers inside this project.
 
 `build_qvr_pose_probe.py` generates the two calibration headers from the pinned
 `inputs/blobs/vrx_1154/vrx_persist.img` and compiles the Android API 32 AArch64

@@ -55,7 +55,9 @@ python -I -B tools/extract_factory_tree.py --device quest3_v74 --partition odm_d
 python -I -B tools/extract_factory_tree.py --device quest3_v74 quest_pro_v74 --partition com.meta.xr
 ```
 
-原始 VRX 回读和历史分析散件仅在首次导入或丢失后恢复时使用。原始目录仍按选择清单存放时，运行下列命令。导入程序不移动旧文件，不覆盖不匹配的副本，不访问设备。
+选择清单中的旧路径用于说明来源。旧串流分析中被选中的 513 个文件已逐项核对 SHA-256，现从项目内的 [工作区清单](local/research-workspace.json) 按 `local` 字段定位。旧目录已清理，日常使用请运行上面的校验命令。
+
+以下是首次导入流程，仅适用于仍具有全部对应原始资料的环境。导入程序不移动旧文件，不覆盖不匹配的副本，不访问设备。
 
 ```powershell
 python -I -B tools/archive_vrx_firmware.py --import-stock
