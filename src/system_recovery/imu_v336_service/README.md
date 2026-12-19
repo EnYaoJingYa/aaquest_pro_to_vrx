@@ -5,7 +5,7 @@ Rebuilds `/bin/vrx-meta-imu-service` as a separate Android ARM64 executable. It 
 From the project root, choose an unused run ID:
 
 ```powershell
-python -B src/system_recovery/imu_v336_service/build.py --sdk-root 'E:\Gao_Ji\Ni_Xiang\android-sdk' --run-id service-local-001
+python -B src/system_recovery/imu_v336_service/build.py --sdk-root (Resolve-Path .\toolchain\local\android-sdk).Path --run-id service-local-001
 ```
 
 The entry checks the ordinary service source against its V336 source pin, reuses the canonical SDK/stock-input pins, and rebuilds `libvrx_meta_imu.so` before linking the executable. Historical binaries are references, not build inputs.

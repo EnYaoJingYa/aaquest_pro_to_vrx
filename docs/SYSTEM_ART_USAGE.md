@@ -24,7 +24,7 @@ Ethernet 和 Oculus 的 VDEX 与原厂文件内容一致，安装时间发生变
 [统一入口](../README.md)选择 `system-b` 和 `system-ext-b` 时只编译一次这三组文件。若只需要 JAR 和全部 ART 文件，可在项目根目录使用一个新运行名。
 
 ```powershell
-$sdk = 'E:\Gao_Ji\Ni_Xiang\android-sdk'
+$sdk = (Resolve-Path .\toolchain\local\android-sdk).Path
 python -I -B tools/build_sources.py --lanes system-art --run-name art-new-01 --sdk-root $sdk
 ```
 

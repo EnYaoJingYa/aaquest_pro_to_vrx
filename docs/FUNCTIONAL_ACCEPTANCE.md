@@ -1,12 +1,13 @@
 # VRX 功能一致性验收
 
-回读校验和功能不是同一关。哈希相同说明镜像字节一致，不能证明双眼、追踪或手柄运行正常；离线用例通过也不能代替佩戴头显观察。
+离线回读结果见 [B 槽验收记录](B_SLOT_VERIFICATION_STATUS.md)。下表由用户佩戴目标头显逐项验证，镜像哈希和合成测试无法证明这些体验一致。
 
 | 项目 | 必须在目标头显验证 |
 | --- | --- |
 | 双眼显示 | 左右眼序、方向、畸变和色差、关键帧时序 |
-| 追踪 | 头部旋转与平移、地面/重置、遮挡后恢复 |
-| 手柄 | 左右手位置与姿态、模型和射线、按键、摇杆、震动、断线重连 |
+| 头部 6DoF | 旋转与平移、地面和重置、遮挡后恢复 |
+| 手势 | 双手识别、指向、捏合选择、遮挡后恢复及手柄切换 |
+| 联想手柄 | 配对、左右手位置与姿态、模型和射线、按键、摇杆、震动、断线重连 |
 | 透视 | 两路真实彩色同时可见，左右眼和深度正确，反复切换不丢四路红外追踪 |
 | Quest 桌面与应用 | 大厅与面板交互，打开应用、暂停、恢复、返回大厅 |
 | 普通使用 | 休眠和唤醒，连续使用期间的性能与正常温控 |
@@ -15,11 +16,4 @@
 
 `python -B tools/vrx_functional_status.py --evidence <JSON文件>` 检查功能证据归属和覆盖。候选与参考各用独立的 `session_id`；镜像本身相同不影响独立运行。它只校验声明的证据级别，不证明原始证据真实，不评价镜像哈希，也不授权部署。没有完整候选时返回 2；硬件观察报告回归时返回 1。离线项目单独记录，不能把缺失的功能补成通过。
 
-## 离线回归入口
-
-- [相机队列、YUV 与帧生命周期](../tests/camera_core_behavior/README.md)
-- [左右手输入、迟到数据与重连](../src/controller-input-functional/README.md)
-- [空间坐标和重新定位换代](../src/system_recovery/README.md)
-- [候选 PRODUCT 功能声明和系统资源](../tests/product_contract_20261218/README.md)
-- [候选宽度和合成双眼画面检查](../tests/display_geometry_offline/README.md)
-- 应用及连续运行证据口径：`python -B tests/v365/test_app_lifecycle_fixture.py`。仅合成证据，不等于游戏或头显验收。
+手势和首次配对需单独留存实测记录，状态脚本不单列这两项。相机、显示和 PRODUCT 的合成用例见[离线测试指南](../tests/README.md)，手柄输入见[源码导航](../src/README.md)，空间变换见[空间桥回归](../src/system_recovery/README.md)。应用生命周期用例 `python -B tests/v365/test_app_lifecycle_fixture.py` 只使用合成证据。

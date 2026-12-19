@@ -56,12 +56,9 @@ python -I -B -u recipes/images/product/build_product.py `
 - `result.json`、原厂与输出完整树快照、debugfs 与 fsck 日志在输出目录；提供比较镜像时才另写参考树和 `candidate_to_v365` 差异。
 - 返回 0 仅表示**本局部配方及边界验证通过**，不表示 V365 完整重建或可刷写。`deployable=false` 和 `exact_v365_match_claimed=false` 明确保留。
 
-## 已知未完成项
+## 验收范围
 
-当前配方已经闭合 `PRODUCT_B` 整张 339,931,136 字节镜像，并核对为 0 字节差异。
-仍未闭合的是其余四张 B 槽镜像和完整五分区交付包；文件系统检查通过不代表
-验证启动、实机启动、性能或五分区整包验收通过。尾部不更新、不重签、不绕过
-安全验证，生成品仅供离线检查。
+本配方的 PRODUCT_B 输出为 339,931,136 字节，已与 12 月 18 日回读基础层逐字节核对。尾部不修改、不重签。其他分区和功能另见[验收记录](../../../docs/B_SLOT_VERIFICATION_STATUS.md)。
 
 ## 测试
 
@@ -158,4 +155,3 @@ print("Verified offline candidate; not a V365 release:", report_path)
 ```
 
 执行过的同类隔离验证输出位于 `out/product/no_reference_harness/project/out/product/build001/result.json`。上面核对的是 2026-12-18 `PRODUCT_B` 基础层哈希；它仍不是完整五分区交付包。
-

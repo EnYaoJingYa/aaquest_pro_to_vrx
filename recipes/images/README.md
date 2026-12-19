@@ -1,3 +1,44 @@
-# 镜像规则
+# 镜像配方与组件核对
 
-system、system_ext、product、vendor、odm 分开锁定底图、适配模块和输出校验值。缺少源码、输入或规则时不能声称完成构建。
+平时从[工程入口](../../README.md)统一构建。分区说明记录正式输入、命令和整体验收。本页用于定位单个组件或复查早期验证结果。下列命令均在工程根目录执行，使用新的运行名。
+
+| 分区 | 整图配方 | 需要单独排查的环节 |
+| --- | --- | --- |
+| SYSTEM | [离线装配](../../docs/SYSTEM_B_USAGE.md) | [V2 底板](../../docs/SYSTEM_V2_USAGE.md)、[ART](../../docs/SYSTEM_ART_USAGE.md)、下方的两文件核对 |
+| SYSTEM_EXT | [离线装配与验收](../../docs/SYSTEM_EXT_B_USAGE.md) | [60 个成员](../../docs/SYSTEM_EXT_B_MEMBERS.md)、[历史版本和旧文件](../../docs/SYSTEM_EXT_HISTORY.md) |
+| PRODUCT | [构建与核验](../../docs/PRODUCT_B_USAGE.md) | [写入顺序与隔离验证](product/README.md)，包括坐标宽度 4560 及移除眼动和面捕两项声明 |
+| VENDOR | [构建与核验](../../docs/VENDOR_B_USAGE.md) | [分阶段规则](vendor_b/README.md)、[59 个硬件文件与差分](../../tests/vendor/README.md) |
+| ODM | [整图及 XR APEX](../../docs/ODM_B_USAGE.md) | [时钟接口](odm_clocks_manifest/manifest.py)、[传感器和控制器](../../src/README.md) |
+
+## SYSTEM 两文件核对
+
+[原厂 VNDK 30 APEX](system_vndk/build_system_vndk.py) 的锁定 SHA-256 为 `cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a`。[Composer 矩阵](system_composer/build_system_composer.py) 从 Quest 原厂矩阵生成设备兼容声明。[两文件配方](system_overlay/build_system_overlay.py) 生成确定性的 USTAR，条目均为 0644、0:0。
+
+- `system/apex/com.android.vndk.v30.apex`
+- `system/etc/vintf/compatibility_matrix.device.xml`
+
+三个入口均接受 `build --run-name <新名称>` 和 `verify --run-name <已有名称>`。退出 0 表示所选组件通过，1 表示不匹配，2 表示输入或证据无效。该测试不写入目标镜像。
+
+```powershell
+$py = '.\toolchain\local\python310\python.exe'
+& $py -I -B recipes/images/system_overlay/build_system_overlay.py build --run-name overlay-01
+& $py -I -B recipes/images/system_overlay/build_system_overlay.py verify --run-name overlay-01
+```
+
+早期的 [ext4 预检](system_ext4_preflight/preflight_system_ext4.py)和[容量推算](system_ext4_preflight/CAPACITY.md)只检查工具能力与两文件空间。实际预检退出 1 表示仍待确认，退出 2 表示输入或环境不可用。`--self-test` 仅测分类逻辑。
+
+## VRX 原厂与改动项
+
+- [原厂 VENDOR 基线](vendor_stock/build_vendor_stock.py) 加 `--run-name stock-01`，只从锁定 1154 super 的 B 表和 vendor_b 范围重建 874,868,736 字节。检查 `out/vendor-stock/stock-01/receipt.json` 的分区表、读回摘要、文件系统和 59 个文件。
+- [音量表](vendor_volume_tables/volume_tables.py) 提取原厂 `/etc/default_volume_tables.xml`，核对 5,133 字节与 0644 权限。
+- [ODM 时钟清单](odm_clocks_manifest/manifest.py) 生成 224 字节 `/etc/vintf/manifest.xml`，SHA-256 为 `ab4af4376b0a5d0235da8acb3725bf0375edc7b4c00686305a15646f702e495a`。只检查接口声明，不改变设备时钟。时钟和音量表分别用 `build --run-dir <新路径>` 生成，再以 `verify --run-dir <同一路径>` 核对。
+
+九项未改动的影音与显示资源另做两次独立提取，验证器比较内容、时间、所有者、权限、链接数和块范围。
+
+```powershell
+$one = & $py -B recipes/images/vendor_multimedia/build_vendor_multimedia.py | ConvertFrom-Json
+$two = & $py -B recipes/images/vendor_multimedia/build_vendor_multimedia.py | ConvertFrom-Json
+& $py -B recipes/images/vendor_multimedia/verify_vendor_multimedia.py --candidate $one.archive --repeat $two.archive
+```
+
+原厂直用分区另见[输入说明](../../inputs/README.md)。分项通过只记在对应组件下，五张整图按[验收记录](../../docs/B_SLOT_VERIFICATION_STATUS.md)分别核对。

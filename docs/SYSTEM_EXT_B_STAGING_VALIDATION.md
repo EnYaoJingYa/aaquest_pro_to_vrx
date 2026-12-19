@@ -1,4 +1,6 @@
-# SYSTEM_EXT_B source staging gate
+# SYSTEM_EXT 早期组件预检
+
+此页只记录早期预检器的输入和行为。正式装配使用[当前流程](SYSTEM_EXT_B_USAGE.md)，整图结果见[验收记录](B_SLOT_VERIFICATION_STATUS.md)。
 
 Read-only audit from the project root:
 

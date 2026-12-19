@@ -2,7 +2,7 @@
 
 ## V32 源码成员进度
 
-[PoseGateway V32 构建配方](../src/system-ext/pose_gateway_v32/build_gateway.py)的两次运行 `pose32-check-a` 和 `pose32-check-b` 生成的 APK 逐字节一致，均匹配[锁定的 APK 身份](SYSTEM_EXT_B_RELEASE_ACCEPTANCE.md)。各自的 `pose-gateway.apk` 和 `receipt.json` 位于 `out/source_build/<运行名>/pose-gateway-v32/`。
+[PoseGateway V32 构建配方](../src/system-ext/pose_gateway_v32/build_gateway.py)的两次运行 `pose32-check-a` 和 `pose32-check-b` 生成的 APK 逐字节一致，均匹配[锁定的 APK 身份](SYSTEM_EXT_B_USAGE.md#acceptance)。各自的 `pose-gateway.apk` 和 `receipt.json` 位于 `out/source_build/<运行名>/pose-gateway-v32/`。
 
 [装配器](SYSTEM_EXT_B_USAGE.md)分别使用 `--pose-run pose32-check-a` 和 `--pose-run pose32-check-b`。含源码 APK 的 60 项已通过 `collect` 的路径和哈希检查。上轮中断时 `source-v32-a`、`source-v32-b` 均未完成，尚无这两张镜像的整图验收结果。
 
@@ -92,4 +92,4 @@ python -I -B -m unittest discover -s tests -p test_system_ext_members.py
 python -I -B tools/verify_system_ext_members.py ext-b-a2 ext-b-a3 --earlier-runs verify-all-a3 verify-src-a2 --pose-apk inputs/blobs/approved/offline_vrx_controller_pose_gateway_v32_20261217/candidate.v32-ring-window/pose-gateway.apk --camera-runs cam-b-1 cam-b-2 --art-runs out/system_art/oculus-a2 out/system_art/oculus-b2
 ```
 
-旧回执中 `matches_both_runs_and_readback` 为 59，`distinct_paths` 为 60。V2 至 V4 的底板写入和 10 个旧版本的生成规则详见[历史源码证据](SYSTEM_EXT_EARLIER_SOURCES.md)。
+旧回执中 `matches_both_runs_and_readback` 为 59，`distinct_paths` 为 60。V2 至 V4 的底板写入和 10 个旧版本的生成规则详见[历史源码证据](SYSTEM_EXT_HISTORY.md#earlier-sources)。

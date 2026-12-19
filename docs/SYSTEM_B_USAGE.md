@@ -102,7 +102,7 @@ Get-Content -Raw -LiteralPath '.\out\system_overlay\unified-system-overlay-1\com
 
 ### TAR 构建入口和锁定输入
 
-现有 [两文件构建说明](../recipes/images/system_overlay/README.md) 记录了 `recipes/images/system_overlay/build_system_overlay.py` 的正式入口及输出位置。[构建清单](../out/system_overlay/unified-system-overlay-1/manifest.json) 锁定以下输入和 Composer、VNDK 两个配方的具体 SHA-256：
+现有 [两文件构建说明](../recipes/images/README.md) 记录了 `recipes/images/system_overlay/build_system_overlay.py` 的正式入口及输出位置。[构建清单](../out/system_overlay/unified-system-overlay-1/manifest.json) 锁定以下输入和 Composer、VNDK 两个配方的具体 SHA-256：
 
 | 工程输入 | SHA-256 |
 | --- | --- |

@@ -6,11 +6,11 @@
 
 - **当前手动 B 槽回读**：镜像内 `/lib64/libvrx_meta_camera_backend.so`，挂载路径 `/system_ext/lib64/libvrx_meta_camera_backend.so`。实测 **601,824 字节**，权限 `0644`，SHA-256 `a86b3c89b19dd921c1e8321cece0a8fcd5c3bffad54038f84d472d272029161e`。
 - **历史构建已证实**：《查看 VRX 当前开发进度》中，V365 Build2 独立重跑从记录 57832 到 57849 退出 `0`（2026-12-17 17:35:24 UTC）。随后记录 57855 到 57860 的独立文件校验得到上述 SHA-256，早于记录 58002 的组包回执。因此成功的是 Build2 的编译，不只是复制或组包。
-- **本次未复建整个库**：上述哈希绑定了当前 B 槽工件和历史编译产物，不证明现有工程已独立生成这个后端，也不证明整张 SYSTEM_EXT_B 或功能已经验收。
+- **当时验证的范围**：历史哈希只绑定 B 槽工件和当时编译的产物。后续独立重建与校准步骤见[项目内的相机配方](../src/system-ext/camera_backend_build2/README.md)。
 
 ### 源码范围与顺序
 
-[原 Build2 构建回执](../../offline_vrx_camera_backend_v365_20261218_build2/build.json) 为 25,938 字节，SHA-256 `ccddb23e125579558ffc9abda474d1f2b5fa7de7f706d86286e5e6680b7e8adf`。回执绑定上述库摘要；[同级 `sources/` 快照](../../offline_vrx_camera_backend_v365_20261218_build2/sources/) 实测 **45/45** 个普通源码文件与原清单摘要一致（20 个 `.cpp`、25 个头文件）。其中 `vrx_meta_camera_service.cpp` 是独立可执行程序的源文件，不属于下面的主 SO。
+[原 Build2 构建回执](../../_archive/rom/sensors/offline_vrx_camera_backend_v365_20261218_build2/build.json) 为 25,938 字节，SHA-256 `ccddb23e125579558ffc9abda474d1f2b5fa7de7f706d86286e5e6680b7e8adf`。回执绑定上述库摘要；[同级 `sources/` 快照](../../_archive/rom/sensors/offline_vrx_camera_backend_v365_20261218_build2/sources/) 实测 **45/45** 个普通源码文件与原清单摘要一致（20 个 `.cpp`、25 个头文件）。其中 `vrx_meta_camera_service.cpp` 是独立可执行程序的源文件，不属于下面的主 SO。
 
 历史原生编译参数中记录的 19 个主 SO 编译单元顺序：
 
@@ -44,7 +44,7 @@ vrx_meta_color_endpoint.cpp
 
 ## 已能独立复编：相机 World Tracking 目录 JSON
 
-按[组件说明](../src/system_recovery/camera_catalog/README.md)，在工程根目录运行：
+按[组件说明](../src/system_recovery/README.md)，在工程根目录运行：
 
 ```powershell
 python -B src/system_recovery/camera_catalog/build_catalog.py --run-id camera-catalog-first

@@ -9,13 +9,13 @@ V32 源码 APK 两次构建的结果逐字节一致，含 APK 的 60 项成员�
 | `--pose-run pose32-check-a` | `out/system_ext_b/source-v32-a` | 未完成 |
 | `--pose-run pose32-check-b` | `out/system_ext_b/source-v32-b` | 未完成 |
 
-[成员核对](SYSTEM_EXT_B_MEMBERS.md)只覆盖装配输入。两张新镜像须按[整图验收规则](SYSTEM_EXT_B_RELEASE_ACCEPTANCE.md)单独出具回执。下方历史表格中的 SYSTEM_EXT_B 数据仅对应使用授权预构建 APK 的 `source-a1`、`source-a2`。
+[成员核对](SYSTEM_EXT_B_MEMBERS.md)只覆盖装配输入。两张新镜像须按[整图验收规则](SYSTEM_EXT_B_USAGE.md#acceptance)单独出具回执。下方历史表格中的 SYSTEM_EXT_B 数据仅对应使用授权预构建 APK 的 `source-a1`、`source-a2`。
 
 ## 历史验收记录（2026-12-19）
 
 **原有 5 张 B 槽逻辑分区全部通过双份离线构建和整图验收**。每组共 3,947,589,632 字节。10 份镜像均与对应的手动回读基础层逐字节一致。离线结果不涵盖设备运行状态。
 
-工程从[锁定的原厂输入](../manifests/baselines.json)和 Git 中的源码、配方生成镜像。Quest Pro v74 对应 `50658080129300330`，VRX 1154 对应 `GeekFlashTool_Readback_20261116195558772`。该批次唯一获准的现成改版输入是 [PoseGateway.apk](SYSTEM_EXT_B_RELEASE_ACCEPTANCE.md)。私有校准由本机已锁定的原厂输入生成。原厂镜像、校准、签名密钥、编译输出与验收用回读均保留在 Git 之外。
+工程从[锁定的原厂输入](../manifests/baselines.json)和 Git 中的源码、配方生成镜像。Quest Pro v74 对应 `50658080129300330`，VRX 1154 对应 `GeekFlashTool_Readback_20261116195558772`。该批次唯一获准的现成改版输入是 [PoseGateway.apk](SYSTEM_EXT_B_USAGE.md#acceptance)。私有校准由本机已锁定的原厂输入生成。原厂镜像、校准、签名密钥、编译输出与验收用回读均保留在 Git 之外。
 
 ### 五个分区的整图结果
 
@@ -53,7 +53,7 @@ python -I -B tools/verify_b_image_pair.py odm_b out/odm_b/build-a1 out/odm_b/bui
 
 - [SYSTEM_B](SYSTEM_B_USAGE.md) 从 [V2](SYSTEM_V2_USAGE.md) 出发，安装 [V149 编译结果](SYSTEM_ART_USAGE.md)中的 5 个文件及源码修改的 `services.jar`，再执行 V161 记录的删除。两份回执中 V152 和 V161 均通过阶段哈希、`debugfs` 和 `e2fsck` 核验。手动回读包含 SYSTEM 的 COW 条目，本次未读取该条目的数据。
 - [SYSTEM_EXT_B](SYSTEM_EXT_B_MEMBERS.md) 逐组核对 59 个源码或原厂派生成员和 1 个授权预构建 APK。为恢复空闲页布局，另从源码重新生成 10 个旧成员。[历史链](SYSTEM_EXT_HISTORY.md)覆盖 146 份构建回执。V365 记录只用来追溯原有操作。
-- PRODUCT 的旧候选曾差 49 字节。补入 V2 USB 规则和有回执的写入时间后，两份正式输出均与回读一致。VENDOR 的四次阶段哈希及 11 条改动路径均已核实。ODM 含 [XR APEX](ODM_XR_APEX_USAGE.md) 及设备服务的源码重建。
+- PRODUCT 的旧候选曾差 49 字节。补入 V2 USB 规则和有回执的写入时间后，两份正式输出均与回读一致。VENDOR 的四次阶段哈希及 11 条改动路径均已核实。ODM 含 [XR APEX](ODM_B_USAGE.md#xr-apex) 及设备服务的源码重建。
 - 本次没有使用手动回读或历史镜像参与构建。没有合并 COW、制作完整 `super.img`、构建 A 槽或刷机包。未连接设备。双眼显示、透视、6DoF、手势以及联想手柄配对、位姿、按键、摇杆、震动和重连均待另行实测。
 
 ## 附录 · VENDOR_B 早期普通成员核对
