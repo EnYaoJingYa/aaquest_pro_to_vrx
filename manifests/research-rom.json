@@ -1,0 +1,4770 @@
+{
+  "groups": [
+    {
+      "origin": "quest3_v74",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/selected-reference/eureka",
+      "note": "selection.json 标识 Eureka，含传感器 HAL、控制器、追踪与 MR 原厂摘取。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/selected-reference/seacliff",
+      "note": "selection.json 标识 Seacliff，含 Pro 的能力声明、控制器及头追组件。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/selected-reference/selection.json",
+      "note": "两份 v74 摘取清单，保留分区、源路径与摘要。"
+    },
+    {
+      "origin": "quest3_v74",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/tracking-config-reference/quest3-eureka",
+      "note": "Eureka 的 trackingservice.cfg 与 Ruby 模型清点。"
+    },
+    {
+      "origin": "quest3_v74",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/tracking-config-reference/quest3-ruby-model-inventory.json",
+      "note": "Eureka 的 trackingservice.cfg 与 Ruby 模型清点。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/tracking-config-reference/quest-pro",
+      "note": "同一路径提取的 Quest Pro 原版 trackingservice.cfg。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/tracking-config-reference/ROUTE_FINDINGS.md",
+      "note": "两套原厂追踪配置的来源、路由分析、验证结果与脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/tracking-config-reference/manifest.json",
+      "note": "两套原厂追踪配置的来源、路由分析、验证结果与脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/tracking-config-reference/stock-route-verification.json",
+      "note": "两套原厂追踪配置的来源、路由分析、验证结果与脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/tracking-config-reference/verify_stock_route.py",
+      "note": "两套原厂追踪配置的来源、路由分析、验证结果与脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/q3-pro-controller-calibration-provenance.md",
+      "note": "Eureka、Seacliff 与 VRX 的控制器接口、符号、硬件能力和来源对照。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/quest3-controller-contract-markers.json",
+      "note": "Eureka、Seacliff 与 VRX 的控制器接口、符号、硬件能力和来源对照。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/quest3-controller-elf-contract.json",
+      "note": "Eureka、Seacliff 与 VRX 的控制器接口、符号、硬件能力和来源对照。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/quest3-vs-pro-eye-face-hardware.json",
+      "note": "Eureka、Seacliff 与 VRX 的控制器接口、符号、硬件能力和来源对照。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/quest3-vs-pro-odm-controller.json",
+      "note": "Eureka、Seacliff 与 VRX 的控制器接口、符号、硬件能力和来源对照。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/quest3-vs-pro-system_ext-controller.json",
+      "note": "Eureka、Seacliff 与 VRX 的控制器接口、符号、硬件能力和来源对照。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/quest3-vs-pro-vendor-controller.json",
+      "note": "Eureka、Seacliff 与 VRX 的控制器接口、符号、硬件能力和来源对照。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_eureka_v74_reference_20261215/vrx460e-q3-face-audio-contract.md",
+      "note": "Eureka、Seacliff 与 VRX 的控制器接口、符号、硬件能力和来源对照。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_quest3_head_evidence_20261215",
+      "note": "头追契约脚本与三方静态分析结果，含 VRX 适配版参照。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/xr_analysis",
+      "note": "Quest Pro v74 XR APEX、内部 apex_payload.img 及拆出的运行库、服务、APK 和 Java。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/CompanionServer_v74_analysis.apk",
+      "note": "v74 供体的原始应用分析包，排除另列的候选包。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/Configuration_v74_analysis.apk",
+      "note": "v74 供体的原始应用分析包，排除另列的候选包。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/companion_v74_analysis",
+      "note": "v74 应用的 APKtool 工程，保留清单、资源与 smali。",
+      "exclude": [
+        "build"
+      ]
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/configuration_v74_analysis",
+      "note": "v74 应用的 APKtool 工程，保留清单、资源与 smali。",
+      "exclude": [
+        "build"
+      ]
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/analysis_framework_v219/camera-ov7251",
+      "note": "QVR 的 OV7251 模组、驱动与通用调参配置。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/analysis_framework_v219/crash-reporter",
+      "note": "供体框架资源与 Oculus 崩溃报告组件静态提取，不含崩溃记录。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/analysis_framework_v219/crash-tools",
+      "note": "供体框架资源与 Oculus 崩溃报告组件静态提取，不含崩溃记录。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/analysis_framework_v219/framework-res",
+      "note": "供体框架资源与 Oculus 崩溃报告组件静态提取，不含崩溃记录。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/analysis_framework_v219/system",
+      "note": "供体框架资源与 Oculus 崩溃报告组件静态提取，不含崩溃记录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/analysis_framework_v219/DecompileNamedFunctions.java",
+      "note": "按函数名提取伪代码的 Ghidra 分析脚本。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_v17_live_diag",
+      "note": "Quest 初始设置和 VrShell 的 APK、DEX、Hermes 资源、JADX 源码与 smali。",
+      "exclude": [
+        "quickstart-controller-crop.png"
+      ]
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/nordic1154.so",
+      "note": "1154 Nordic 库及输入插件 smali。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/plugin-1154-smali",
+      "note": "1154 Nordic 库及输入插件 smali。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/vrx-original-pairing-entrypoints.json",
+      "note": "原厂配对界面入口与 Quest 组件的静态核对记录。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/CMSHeadset-jadx",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/CMSHeadset.apk",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/NotificationProxy.apk",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/OCMS-jadx",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/OCMS.apk",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/android.hardware.camera.provider@2.4.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/android.hardware.sensors@2.0.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/libcamerahal.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/libcmsservice-headset.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/libcontrollers_jni.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/libdevicesensors.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/libhaptics_jni.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/libhidlbase.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/libimuacquisition.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/libnotificationproxyclient.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/libremotedeviceutils.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/libvrsensors-hidlwrapper.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/libvrsensors-utils.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/notification-smali",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/vendor.oculus.hardware.sensors@1.0-service",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/vendor.oculus.hardware.sensors@1.0-service.rc",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/vendor.oculus.hardware.sensors@1.0-service.xml",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/controller_provider_analysis/vendor.oculus.hardware.sensors@1.0.so",
+      "note": "Quest 控制器与传感器提供方，含 CMS、OCMS、通知组件的 JADX、smali、HAL 与依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/devicecert_analysis",
+      "note": "Oculus 设备证书 HAL 的服务、接口、依赖与启动声明，仅静态组件。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/camera_orientation_analysis",
+      "note": "VRX 相机方向分析所用 Qualcomm HAL 与 OG01A1B 驱动。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/charger_orientation_analysis_20261217/quest_animation.txt",
+      "note": "Quest 原版充电动画、程序及字符串。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/charger_orientation_analysis_20261217/quest_battery_fail.png",
+      "note": "Quest 原版充电动画、程序及字符串。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/charger_orientation_analysis_20261217/quest_battery_scale.png",
+      "note": "Quest 原版充电动画、程序及字符串。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/charger_orientation_analysis_20261217/quest_charger_original",
+      "note": "Quest 原版充电动画、程序及字符串。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/charger_orientation_analysis_20261217/quest_charger_original.strings.txt",
+      "note": "Quest 原版充电动画、程序及字符串。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/charger_orientation_analysis_20261217/vrx_battery_fail.png",
+      "note": "VRX 原厂充电程序、图像及字符串，排除版本替换件。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/charger_orientation_analysis_20261217/vrx_battery_scale.png",
+      "note": "VRX 原厂充电程序、图像及字符串，排除版本替换件。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/charger_orientation_analysis_20261217/vrx_battery_scale2.png",
+      "note": "VRX 原厂充电程序、图像及字符串，排除版本替换件。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/charger_orientation_analysis_20261217/vrx_native_charger",
+      "note": "VRX 原厂充电程序、图像及字符串，排除版本替换件。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/charger_orientation_analysis_20261217/vrx_native_charger.strings.txt",
+      "note": "VRX 原厂充电程序、图像及字符串，排除版本替换件。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/charger_orientation_analysis_20261217/vrx_native_charger_from_system",
+      "note": "VRX 原厂充电程序、图像及字符串，排除版本替换件。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/composer_qti21_vrx.so",
+      "note": "VRX 合成器、显示配置和 DRM 显示驱动相关依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/composer_vrx.elf",
+      "note": "VRX 合成器、显示配置和 DRM 显示驱动相关依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/display_config_vrx.so",
+      "note": "VRX 合成器、显示配置和 DRM 显示驱动相关依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/libdrmutils_vrx.so",
+      "note": "VRX 合成器、显示配置和 DRM 显示驱动相关依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/libsdedrm_vrx.so",
+      "note": "VRX 合成器、显示配置和 DRM 显示驱动相关依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/libsdmcore_vrx.so",
+      "note": "VRX 合成器、显示配置和 DRM 显示驱动相关依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/ghidra_scripts",
+      "note": "Quest 合成器的色差校正分析对象和 Ghidra 脚本。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/libxrcompositor_quest.so",
+      "note": "Quest 合成器的色差校正分析对象和 Ghidra 脚本。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/surfaceflinger",
+      "note": "SurfaceFlinger 与压缩及展开的 mini ELF，未见明确分区归属。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/surfaceflinger_mini.elf",
+      "note": "SurfaceFlinger 与压缩及展开的 mini ELF，未见明确分区归属。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/surfaceflinger_mini.elf.xz",
+      "note": "SurfaceFlinger 与压缩及展开的 mini ELF，未见明确分区归属。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/ghidra_project/QuestCac.gpr",
+      "note": "QuestCac 的 Ghidra 项目入口和仓库结构，跳过同级锁。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/cac_analysis/ghidra_project/QuestCac.rep",
+      "note": "QuestCac 的 Ghidra 项目入口和仓库结构，跳过同级锁。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/debug_v23_20261216",
+      "note": "调试目录中独立保存的头追、内存代理、MR 与 AIDL 库，缺少原厂版本证明。"
+    },
+    {
+      "origin": "quest3_v74",
+      "path": "analysis_quest/rom_v74_vrx/debug_v306_controller_contract_20261216/quest3__libremotedeviceutils.so",
+      "note": "契约对比明确标记为 quest3 的追踪服务及库。"
+    },
+    {
+      "origin": "quest3_v74",
+      "path": "analysis_quest/rom_v74_vrx/debug_v306_controller_contract_20261216/quest3__libtrackingengines.so",
+      "note": "契约对比明确标记为 quest3 的追踪服务及库。"
+    },
+    {
+      "origin": "quest3_v74",
+      "path": "analysis_quest/rom_v74_vrx/debug_v306_controller_contract_20261216/quest3__trackingservice",
+      "note": "契约对比明确标记为 quest3 的追踪服务及库。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/debug_v306_controller_contract_20261216/libmemorybrokerclient.so",
+      "note": "控制器对照目录中的公共接口库，未明确标识源分区。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/debug_v306_controller_contract_20261216/libtrackingserviceinterface_aidl-V2-ndk.so",
+      "note": "控制器对照目录中的公共接口库，未明确标识源分区。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/debug_v306_controller_contract_20261216/trackingenvironment-aidl-V2-ndk.so",
+      "note": "控制器对照目录中的公共接口库，未明确标识源分区。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/debug_v309_pose_crash_20261216",
+      "note": "姿态故障分析所用 mini ELF 和压缩调试符号，未断定对应固件。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/debug_v311_raw_buffers_20261216/extract_apk",
+      "note": "原厂 HandShank 服务与插件的 APK、原生库及两套 JADX 结果。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/debug_v311_raw_buffers_20261216/jadx_handshank",
+      "note": "原厂 HandShank 服务与插件的 APK、原生库及两套 JADX 结果。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/debug_v311_raw_buffers_20261216/jadx_plugin",
+      "note": "原厂 HandShank 服务与插件的 APK、原生库及两套 JADX 结果。"
+    },
+    {
+      "origin": "quest3_v74",
+      "path": "analysis_quest/rom_v74_vrx/live_original_vrx_20261217/libmrengine-quest3.so",
+      "note": "原厂对照目录内单独标注的 Quest 3 MR 引擎。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/live_vrx_camera_v108/original-vrx-rectify.c",
+      "note": "原生 VRX 畸变矫正反编译及函数表。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/live_vrx_camera_v108/original-vrx-rectify.c.functions.txt",
+      "note": "原生 VRX 畸变矫正反编译及函数表。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/com.oculus.os.platform.jar",
+      "note": "混合参考目录中 Oculus、Horizon 和 Quest 框架 JAR、窗口与图形库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/hzos-framework.jar",
+      "note": "混合参考目录中 Oculus、Horizon 和 Quest 框架 JAR、窗口与图形库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/oculus-system-services.jar",
+      "note": "混合参考目录中 Oculus、Horizon 和 Quest 框架 JAR、窗口与图形库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/quest-libnativewindow.so",
+      "note": "混合参考目录中 Oculus、Horizon 和 Quest 框架 JAR、窗口与图形库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/quest-libui.so",
+      "note": "混合参考目录中 Oculus、Horizon 和 Quest 框架 JAR、窗口与图形库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/quest-services.jar",
+      "note": "混合参考目录中 Oculus、Horizon 和 Quest 框架 JAR、窗口与图形库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/CaptureModeService.apk",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/LenovoLauncher.apk",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/LenovoLauncher_classes.dex",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/LenovoLauncher_classes.dexdump.txt",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/OverlaySession.apk",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/ScHandShankOpenxrPlugin.apk",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/ScHandShankOpenxrPlugin.dexdump.txt",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/ScHandShankOpenxrPlugin_classes.dex",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/SnapdragonSpacesServices.apk",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/SpacesServices_classes.dexdump.txt",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/libC2D2.so",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/libI420colorconvert.so",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/libc2d30_bltlib.so",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/libc2dcolorconvert.so",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/libhandshankservicehelper.so",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/libmm-color-convertor.so",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/libqvrcamera_client.qti.so",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/libqvrservice.so",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/libqxrcamclient.so",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/libqxrcoreservice.so",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/libsctrl.so",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/qxrdeps",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/xrcbservice.apk",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/xrcbservice.dex",
+      "note": "VRX 原厂启动器、手柄、Spaces 与 QXR 组件，含 DEX、反汇编和依赖。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/native_vrx_reference_20261217/scan_elf_log_xrefs.py",
+      "note": "离线检索 ELF 日志字符串交叉引用的分析脚本。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/quest-system-modes-disassembly.txt",
+      "note": "电源对照中的 Quest 系统模式反汇编、追踪库与电源提示配置。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/quest_libsystemmodes.so",
+      "note": "电源对照中的 Quest 系统模式反汇编、追踪库与电源提示配置。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/quest_system_ext_libhzos.meta.so",
+      "note": "电源对照中的 Quest 系统模式反汇编、追踪库与电源提示配置。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/quest_system_ext_libhzos_trackedinput.meta.so",
+      "note": "电源对照中的 Quest 系统模式反汇编、追踪库与电源提示配置。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/quest_system_ext_libhzos_trackingclient.meta.so",
+      "note": "电源对照中的 Quest 系统模式反汇编、追踪库与电源提示配置。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/quest_system_ext_libhzos_trackinghost.meta.so",
+      "note": "电源对照中的 Quest 系统模式反汇编、追踪库与电源提示配置。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/quest_vendor_powerhint.cfg",
+      "note": "电源对照中的 Quest 系统模式反汇编、追踪库与电源提示配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/DeviceSharedMemory.java",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/PluginInputHost.java",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/ScHandShankOpenxrPlugin.apk",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/ShadowCreatorDevice.java",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/XrDevicePosef.java",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/libcontroller_helper.so",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/libprediction.so",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/sc_input_plugin.dex",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/vrx_libqvrservice_client.qti.so",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/vrx_vendor_b_android.hardware.power-service",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/vrx_vendor_b_libpowercallback.so",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/vrx_vendor_b_libpowercore.so",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/vrx_vendor_b_power.default.so",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/vrx_vendor_b_powerhint.xml",
+      "note": "VRX 电源 HAL、提示配置及输入插件、预测和共享内存接口。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/power_adaptation_analysis/sources.json",
+      "note": "原厂供体和 VRX 备份分区的文件来源及摘要。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/poweropt_analysis",
+      "note": "VRX 电源优化服务、启动项与核心库。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/aosp_android12_art_dex_file_loader.cc",
+      "note": "AOSP Android 12 的 ART 与 DEX 加载机制对照源码，非三套固件特有。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/aosp_android12_dalvik_system_DexFile.cc",
+      "note": "AOSP Android 12 的 ART 与 DEX 加载机制对照源码，非三套固件特有。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/aosp_android12_dex_file_loader.cc",
+      "note": "AOSP Android 12 的 ART 与 DEX 加载机制对照源码，非三套固件特有。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/aosp_android12_oat_file_assistant.cc",
+      "note": "AOSP Android 12 的 ART 与 DEX 加载机制对照源码，非三套固件特有。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/aosp_android12_oat_file_manager.cc",
+      "note": "AOSP Android 12 的 ART 与 DEX 加载机制对照源码，非三套固件特有。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/art_load_audit_v031/GetBestInfo.asm",
+      "note": "Quest ART 加载与可信 OAT 路径反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/art_load_audit_v031/SetOnlyUseTrustedOatFiles.asm",
+      "note": "Quest ART 加载与可信 OAT 路径反汇编。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/art_load_audit_v031/assessment.json",
+      "note": "ART 装载规则对照结论。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/automation_v267",
+      "note": "供体 services.jar 及 VrPowerManagerService 的 smali。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/calibration_format_reference",
+      "note": "Project Aria 公开格式解析参考源码及来源说明，仅格式代码。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_backend_contract_v078/device_libosutils.so",
+      "note": "相机后端接口比较所用设备侧库，无法确认原厂版本。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_backend_contract_v078/device_vndk30_libbase.so",
+      "note": "相机后端接口比较所用设备侧库，无法确认原厂版本。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_backend_contract_v078/donor_system_libbase.so",
+      "note": "供体 libbase 与相机 HAL 工厂和管理器原版汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_backend_contract_v078/original-factory.asm",
+      "note": "供体 libbase 与相机 HAL 工厂和管理器原版汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_backend_contract_v078/original-manager.asm",
+      "note": "供体 libbase 与相机 HAL 工厂和管理器原版汇编。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_backend_contract_v078/failed-cache-assumption.json",
+      "note": "相机加载契约及缓存假设复核。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_backend_contract_v078/interface-contract.json",
+      "note": "相机加载契约及缓存假设复核。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/lenovo-tracker-calibration-v178.c",
+      "note": "联想追踪库解析函数及索引，仅反编译代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/lenovo-tracker-calibration-v178.c.functions.txt",
+      "note": "联想追踪库解析函数及索引，仅反编译代码。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-camera-binding-v130.c",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-camera-binding-v130.c.functions.txt",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-camera-parser.asm",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-device-class-enum-v107.c",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-device-class-enum-v107.c.functions.txt",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-device-class.c",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-device-class.c.functions.txt",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-device-parser.c",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-device-parser.c.functions.txt",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-imu-inner-v177.c",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-imu-inner-v177.c.functions.txt",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-imu-model-fields-v178.c",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-imu-model-fields-v178.c.functions.txt",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-imu-models-v177.c",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-imu-models-v177.c.functions.txt",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-imu-parser-v177.c",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/original-imu-parser-v177.c.functions.txt",
+      "note": "供体相机绑定、设备类型、IMU 模型和解析例程的反编译与汇编。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_calibration_contract_v077/assessment.json",
+      "note": "原厂解析接口的静态评估。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_control_v085/original-control-layout-defaults-and-stop.asm",
+      "note": "Quest 相机控制、回调和帧元数据的原始汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_control_v085/original-control-wrappers.asm",
+      "note": "Quest 相机控制、回调和帧元数据的原始汇编。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_control_v085/interface-contract.json",
+      "note": "相机控制和帧布局的接口契约与原版契约检查。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_frame_v084/original-callback-and-metadata.asm",
+      "note": "Quest 相机控制、回调和帧元数据的原始汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_frame_v084/original-mono-frame.asm",
+      "note": "Quest 相机控制、回调和帧元数据的原始汇编。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_frame_v084/interface-contract.json",
+      "note": "相机控制和帧布局的接口契约与原版契约检查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_frame_v084/original-contract-tests.json",
+      "note": "相机控制和帧布局的接口契约与原版契约检查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_frame_v084/original-contract-tests.txt",
+      "note": "相机控制和帧布局的接口契约与原版契约检查。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_image_buffers_v079/system_ext_libimagebuffer.so",
+      "note": "构建记录标记为供体的 system_ext 图像缓冲库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-calibration-transform.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-calibration-transform.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-calibration.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-calibration.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-camera-properties.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-camera-properties.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-device-ops.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-device-ops.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-exposure-control.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-exposure-control.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-frame-extended.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-frame-extended.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-frame-properties.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-frame-properties.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-interfaces.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-interfaces.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-intrinsics.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-intrinsics.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-read-frame.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-sdk-read-frame.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-vrx-camera-attachment-v115.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-vrx-camera-attachment-v115.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-vrx-exposure-hardware.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-vrx-exposure-hardware.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-vrx-exposure-sync.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-vrx-exposure-sync.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-vrx-frame-timing.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-vrx-frame-timing.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-vrx-native-clock-v111.c",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-vrx-native-clock-v111.c.functions.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-vrx-time-alignment-v130.asm",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/sdk-frame-extended-xrefs.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/sdk-method-xrefs.txt",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/vrx_libtracker_6dof_impl.so",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/vrx_libtracker_6dof_skel_8250.so",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/vrx_native_camera_client.so",
+      "note": "QXR 相机 SDK、VRX 时序与曝光函数、交叉引用及追踪库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-camera-provider-init-v129.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-camera-provider-init-v129.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-camera-system-config-v128.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-camera-system-config-v128.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-consumer.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-consumer.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-dispatch.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-dispatch.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-frame-converter.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-frame-converter.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-frame-encoding.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-frame-encoding.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-frame-metadata.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-frame-metadata.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-meta-exposure-controls.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-meta-exposure-controls.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-native-frame-metadata.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-native-frame-metadata.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-native-frame-result.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-native-frame-result.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-native-published-metadata.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-native-published-metadata.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-native-sensor-properties-v107.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-native-sensor-properties-v107.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-physical-configuration.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-physical-configuration.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-producer.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-producer.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-provider-mode-getters.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-provider-mode-getters.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-provider-output-types.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-provider-output-types.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-provider-replies.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-provider-replies.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-provider-reply-layouts.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-provider-reply-layouts.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-purpose-metadata-v123.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-recycle.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-recycle.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-seacliff-camera-ids-v120.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-seacliff-camera-ids-v120.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-stream-control.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-stream-control.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-stream-mux-reply.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-stream-mux-reply.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-stream-mux-state.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-stream-mux-state.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-stream-transport.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-stream-transport.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-syncboss-frame.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-syncboss-frame.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-tracking-frame.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-tracking-frame.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-world-tracking-mux-v119.c",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/original-world-tracking-mux-v119.c.functions.txt",
+      "note": "Quest 相机生产与消费、复用、编码、设备选择和元数据的伪代码与函数清单。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_queue_v091/control-contract-v102.json",
+      "note": "原厂 SDK 与适配控制通道对照。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_sdk_v087/original-sdk-frame-fill.asm",
+      "note": "源为原厂 Spaces 的 libqxrcamclient，保留帧填充汇编及接口约束。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_sdk_v087/source-contract.json",
+      "note": "源为原厂 Spaces 的 libqxrcamclient，保留帧填充汇编及接口约束。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_sdk_v087/libdl.so",
+      "note": "加载器命名空间分析用动态链接库，来源分区未确认。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_sdk_v087/libdl_android.so",
+      "note": "加载器命名空间分析用动态链接库，来源分区未确认。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_sdk_v087/policy-check-fd.json",
+      "note": "相机 SDK 的策略差异与静态核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_sdk_v087/policy-check-ion.json",
+      "note": "相机 SDK 的策略差异与静态核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_sdk_v087/policy-check-mapper.json",
+      "note": "相机 SDK 的策略差异与静态核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_sdk_v087/policy-check-rejected.json",
+      "note": "相机 SDK 的策略差异与静态核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_sdk_v087/policy-check.json",
+      "note": "相机 SDK 的策略差异与静态核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_sdk_v087/policy-strict-mapper.diff",
+      "note": "相机 SDK 的策略差异与静态核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_sdk_v087/policy-strict.diff",
+      "note": "相机 SDK 的策略差异与静态核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_stream_v083/camera_copy_ndk_check.txt",
+      "note": "相机复制、缓冲和流生命周期的离线接口检查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_stream_v083/camera_image_buffer_check.txt",
+      "note": "相机复制、缓冲和流生命周期的离线接口检查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_stream_v083/camera_lifecycle_check.txt",
+      "note": "相机复制、缓冲和流生命周期的离线接口检查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/camera_stream_v083/camera_stream_check.txt",
+      "note": "相机复制、缓冲和流生命周期的离线接口检查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v246",
+      "note": "VRX Nordic 指令库及 ShadowCreator HAL 接口与实现。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v248/libhandshankservicehelper.so",
+      "note": "联想手柄服务、SCTRL 接口及客户端。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v248/libsctrl.so",
+      "note": "联想手柄服务、SCTRL 接口及客户端。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v248/libsctrlclient.so",
+      "note": "联想手柄服务、SCTRL 接口及客户端。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v248/com.oculus.os.platform.jar",
+      "note": "Quest 框架、RemoteStatus 模型 smali 及追踪服务 ELF。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v248/hzos-framework.jar",
+      "note": "Quest 框架、RemoteStatus 模型 smali 及追踪服务 ELF。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v248/platform_model",
+      "note": "Quest 框架、RemoteStatus 模型 smali 及追踪服务 ELF。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v248/quest_libsensordatatransforms.so.elf",
+      "note": "Quest 框架、RemoteStatus 模型 smali 及追踪服务 ELF。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v248/quest_libtrackingvendorutils.so.elf",
+      "note": "Quest 框架、RemoteStatus 模型 smali 及追踪服务 ELF。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v248/trackingservice.elf",
+      "note": "Quest 框架、RemoteStatus 模型 smali 及追踪服务 ELF。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v249",
+      "note": "联想输入插件和服务 APK、手柄预测及客户端依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v265/original.dex",
+      "note": "控制器分析的原始 DEX。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v265/full",
+      "note": "Oculus 接口 smali 展开与复核树，未确认各次导出对应版本，跳过重组 JAR 和 DEX。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v265/repeat",
+      "note": "Oculus 接口 smali 展开与复核树，未确认各次导出对应版本，跳过重组 JAR 和 DEX。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v265/dexprobe/src",
+      "note": "Oculus 接口 smali 展开与复核树，未确认各次导出对应版本，跳过重组 JAR 和 DEX。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v265/dexprobe/check",
+      "note": "Oculus 接口 smali 展开与复核树，未确认各次导出对应版本，跳过重组 JAR 和 DEX。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v279/icontrollertrackingservice-aidl-V2-ndk.so",
+      "note": "Quest 控制器追踪 AIDL 与远端服务库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v279/libremoteservice.so",
+      "note": "Quest 控制器追踪 AIDL 与远端服务库。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/controller_v279/quest-controller-path.md",
+      "note": "Quest 消费端与联想手柄输入路径对照。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/hardware_contract_v032/assessment.json",
+      "note": "头追、相机提供方与 VR 模式的硬件契约评估及来源。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/hardware_contract_v032/sources.json",
+      "note": "头追、相机提供方与 VR 模式的硬件契约评估及来源。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/hardware_contract_v032/StopVRMode.asm",
+      "note": "汇编头标明来自VRX QVR 客户端。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/hardware_contract_v032/createCameraProvider.asm",
+      "note": "汇编头标明来自Quest 传感器库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/hardware_contract_v032/trackingTransforms.asm",
+      "note": "汇编头标明来自Quest 传感器库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/iad_v245/libiad-utils.so",
+      "note": "Quest IAD、MR 引擎与 Oculus 传感器服务。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/iad_v245/libiad.so",
+      "note": "Quest IAD、MR 引擎与 Oculus 传感器服务。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/iad_v245/libmrengine.so",
+      "note": "Quest IAD、MR 引擎与 Oculus 传感器服务。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/iad_v245/vendor.oculus.hardware.sensors@1.0-iad",
+      "note": "Quest IAD、MR 引擎与 Oculus 传感器服务。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/iad_v245/libmonado-service.so",
+      "note": "VRX 的 QXR 合成与核心服务调用依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/iad_v245/libqxr-compositor-imp.so",
+      "note": "VRX 的 QXR 合成与核心服务调用依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/iad_v245/libqxr_wrapper_jni.so",
+      "note": "VRX 的 QXR 合成与核心服务调用依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/iad_v245/libqxrcoreclient.so",
+      "note": "VRX 的 QXR 合成与核心服务调用依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/iad_v245/libqxrcoreservice.so",
+      "note": "VRX 的 QXR 合成与核心服务调用依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/iad_v245/libqxrutils.so",
+      "note": "VRX 的 QXR 合成与核心服务调用依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/live_mainchain_v091/lenovo_libcdsprpc.so",
+      "note": "单独标注 Lenovo 的 DSP RPC 依赖及 vendor 策略。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/live_mainchain_v091/vrx_vendor_policy.cil",
+      "note": "单独标注 Lenovo 的 DSP RPC 依赖及 vendor 策略。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/live_mainchain_v091/libboltCvp_skel.so",
+      "note": "主链分析保留的 DSP 模块、MR ELF 与调试符号，未确认源版本。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/live_mainchain_v091/libdfs_skel.so",
+      "note": "主链分析保留的 DSP 模块、MR ELF 与调试符号，未确认源版本。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/live_mainchain_v091/libhexagon_skel.so",
+      "note": "主链分析保留的 DSP 模块、MR ELF 与调试符号，未确认源版本。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/live_mainchain_v091/libmrengine.debug.elf",
+      "note": "主链分析保留的 DSP 模块、MR ELF 与调试符号，未确认源版本。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/live_mainchain_v091/libmrengine.so",
+      "note": "主链分析保留的 DSP 模块、MR ELF 与调试符号，未确认源版本。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/interface-contract.json",
+      "note": "原版 Oculus 传感器提供方、传输和相机流的反编译、函数表及契约。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/original-main.c",
+      "note": "原版 Oculus 传感器提供方、传输和相机流的反编译、函数表及契约。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/original-main.c.functions.txt",
+      "note": "原版 Oculus 传感器提供方、传输和相机流的反编译、函数表及契约。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/original-provider.c",
+      "note": "原版 Oculus 传感器提供方、传输和相机流的反编译、函数表及契约。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/original-provider.c.functions.txt",
+      "note": "原版 Oculus 传感器提供方、传输和相机流的反编译、函数表及契约。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/original-service.c",
+      "note": "原版 Oculus 传感器提供方、传输和相机流的反编译、函数表及契约。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/original-stream.c",
+      "note": "原版 Oculus 传感器提供方、传输和相机流的反编译、函数表及契约。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/original-stream.c.functions.txt",
+      "note": "原版 Oculus 传感器提供方、传输和相机流的反编译、函数表及契约。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/original-transport.c",
+      "note": "原版 Oculus 传感器提供方、传输和相机流的反编译、函数表及契约。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/original-transport.c.functions.txt",
+      "note": "原版 Oculus 传感器提供方、传输和相机流的反编译、函数表及契约。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/ghidra",
+      "note": "Ghidra 相机函数与 IMU 引用查询脚本。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/CameraTransport.gpr",
+      "note": "Ghidra 项目 CameraTransport，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/CameraTransport.rep",
+      "note": "Ghidra 项目 CameraTransport，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。",
+      "exclude": [
+        "idata/~index.bak",
+        "versioned/~index.bak"
+      ]
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/MetaCameraCalibration.gpr",
+      "note": "Ghidra 项目 MetaCameraCalibration，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/MetaCameraCalibration.rep",
+      "note": "Ghidra 项目 MetaCameraCalibration，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。",
+      "exclude": [
+        "idata/~index.bak",
+        "versioned/~index.bak"
+      ]
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/QuestDeviceSensors.gpr",
+      "note": "Ghidra 项目 QuestDeviceSensors，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/QuestDeviceSensors.rep",
+      "note": "Ghidra 项目 QuestDeviceSensors，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。",
+      "exclude": [
+        "idata/~index.bak",
+        "idata/~journal.bak",
+        "versioned/~index.bak"
+      ]
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/QuestWifiTelemetry.gpr",
+      "note": "Ghidra 项目 QuestWifiTelemetry，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/QuestWifiTelemetry.rep",
+      "note": "Ghidra 项目 QuestWifiTelemetry，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。",
+      "exclude": [
+        "idata/~index.bak",
+        "idata/~journal.bak",
+        "versioned/~index.bak"
+      ]
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/QvrCameraNative.gpr",
+      "note": "Ghidra 项目 QvrCameraNative，根据仓库程序属性识别联想 QVR、QXR 或追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/QvrCameraNative.rep",
+      "note": "Ghidra 项目 QvrCameraNative，根据仓库程序属性识别联想 QVR、QXR 或追踪库。",
+      "exclude": [
+        "idata/~index.bak",
+        "versioned/~index.bak"
+      ]
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/QxrCameraSdk.gpr",
+      "note": "Ghidra 项目 QxrCameraSdk，根据仓库程序属性识别联想 QVR、QXR 或追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/QxrCameraSdk.rep",
+      "note": "Ghidra 项目 QxrCameraSdk，根据仓库程序属性识别联想 QVR、QXR 或追踪库。",
+      "exclude": [
+        "idata/~index.bak",
+        "versioned/~index.bak"
+      ]
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/SensorProvider.gpr",
+      "note": "Ghidra 项目 SensorProvider，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/SensorProvider.rep",
+      "note": "Ghidra 项目 SensorProvider，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。",
+      "exclude": [
+        "idata/00/~00000000.db/tmp11480725348455494893.ps",
+        "idata/~index.bak",
+        "versioned/~index.bak"
+      ]
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/SensorWrapper.gpr",
+      "note": "Ghidra 项目 SensorWrapper，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/SensorWrapper.rep",
+      "note": "Ghidra 项目 SensorWrapper，根据仓库程序属性识别Quest 传感器、追踪或遥测组件。",
+      "exclude": [
+        "idata/~index.bak",
+        "versioned/~index.bak"
+      ]
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/VrxCameraHardware.gpr",
+      "note": "Ghidra 项目 VrxCameraHardware，根据仓库程序属性识别联想 QVR、QXR 或追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/VrxCameraHardware.rep",
+      "note": "Ghidra 项目 VrxCameraHardware，根据仓库程序属性识别联想 QVR、QXR 或追踪库。",
+      "exclude": [
+        "idata/~index.bak",
+        "versioned/~index.bak"
+      ]
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/VrxRectifyV108.gpr",
+      "note": "Ghidra 项目 VrxRectifyV108，根据仓库程序属性识别联想 QVR、QXR 或追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/VrxRectifyV108.rep",
+      "note": "Ghidra 项目 VrxRectifyV108，根据仓库程序属性识别联想 QVR、QXR 或追踪库。",
+      "exclude": [
+        "idata/~index.bak",
+        "versioned/~index.bak"
+      ]
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/VrxTrackerCalibration.gpr",
+      "note": "Ghidra 项目 VrxTrackerCalibration，根据仓库程序属性识别联想 QVR、QXR 或追踪库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_camera_provider_v090/project/VrxTrackerCalibration.rep",
+      "note": "Ghidra 项目 VrxTrackerCalibration，根据仓库程序属性识别联想 QVR、QXR 或追踪库。",
+      "exclude": [
+        "idata/~index.bak",
+        "idata/~journal.bak",
+        "versioned/~index.bak"
+      ]
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/original-fetch.asm",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/original-rate-methods.asm",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest-displayconfig-symbols.txt",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_odm_vendor.oculus.hardware.graphics.composer@1.0.so",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_odm_vendor.oculus.hardware.graphics.composer@1.1-impl-seacliff.so",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_odm_vendor.oculus.hardware.graphics.composer@1.1-impl-seacliff.xml",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_odm_vendor.oculus.hardware.graphics.composer@1.1.so",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_odm_vendor.oculus.hardware.graphics.gpucontrol@1.0-impl-kona.xml",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_odm_vendor.oculus.hardware.graphics.gpucontrol@1.0.so",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_system_ext_vendor.oculus.hardware.composer-service",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_system_ext_vendor.oculus.hardware.composer-service.rc",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_system_ext_vendor.oculus.hardware.composer-service.xml",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_system_ext_vendor.oculus.hardware.graphics.composer@1.0.so",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_system_ext_vendor.oculus.hardware.graphics.composer@1.1.so",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_system_ext_vendor.oculus.hardware.graphics.gpucontrol@1.0.so",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_vendor_libdisplayconfig.qti.so",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_vendor_vendor.qti.hardware.display.composer-service",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/quest_vendor_vendor.qti.hardware.display.composer-service.rc",
+      "note": "Quest ODM、system_ext 和 vendor 显示合成接口、服务、汇编及符号。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/vrx-displayconfig-symbols.txt",
+      "note": "VRX vendor 显示配置库及其符号。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/vrx_vendor_b_libdisplayconfig.qti.so",
+      "note": "VRX vendor 显示配置库及其符号。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/vendor.display.config@1.0.so",
+      "note": "显示配置接口的三个 ABI 版本，库名未标明来源。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/vendor.display.config@1.1.so",
+      "note": "显示配置接口的三个 ABI 版本，库名未标明来源。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/vendor.display.config@2.0.so",
+      "note": "显示配置接口的三个 ABI 版本，库名未标明来源。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_composer_interface/assessment.json",
+      "note": "合成器接口差异评估。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/meta_refresh_request/original-property-parser.asm",
+      "note": "刷新率请求解析函数反汇编，所用运行库仅标为 current。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mount_preopt_v030/donor-oat-header.txt",
+      "note": "原供体 OAT 头信息，跳过预编译产物。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/lenovo1154-android.hardware.graphics.mapper@3.0-impl-qti-display.so",
+      "note": "标注 Lenovo 1154 的原生图形、手追与双彩静态能力。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/lenovo1154-libgrallocutils.so",
+      "note": "标注 Lenovo 1154 的原生图形、手追与双彩静态能力。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/lenovo1154-libhandtracking.so",
+      "note": "标注 Lenovo 1154 的原生图形、手追与双彩静态能力。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/lenovo1154-qxr-compositor.so",
+      "note": "标注 Lenovo 1154 的原生图形、手追与双彩静态能力。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/lenovo1154-rgb-static.json",
+      "note": "标注 Lenovo 1154 的原生图形、手追与双彩静态能力。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/registration.md",
+      "note": "MR 注册、曝光、相机选择、手追、双目及双彩桥接分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/v251-device-registry.md",
+      "note": "MR 注册、曝光、相机选择、手追、双目及双彩桥接分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/v253-lenovo-camera.md",
+      "note": "MR 注册、曝光、相机选择、手追、双目及双彩桥接分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/v254-camera-selectors.md",
+      "note": "MR 注册、曝光、相机选择、手追、双目及双彩桥接分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/v256-trinity-and-hand.md",
+      "note": "MR 注册、曝光、相机选择、手追、双目及双彩桥接分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/v257-outward-tracking.md",
+      "note": "MR 注册、曝光、相机选择、手追、双目及双彩桥接分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/v260-world-exposure.md",
+      "note": "MR 注册、曝光、相机选择、手追、双目及双彩桥接分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/v269-stereo.md",
+      "note": "MR 注册、曝光、相机选择、手追、双目及双彩桥接分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/v270-color-source.md",
+      "note": "MR 注册、曝光、相机选择、手追、双目及双彩桥接分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/v271-color-bridge.md",
+      "note": "MR 注册、曝光、相机选择、手追、双目及双彩桥接分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/v274-exposure-cvp.md",
+      "note": "MR 注册、曝光、相机选择、手追、双目及双彩桥接分析。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/libmrengine.so",
+      "note": "MR 引擎与设备注册分析的库样本，记录为历史版本提取。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/mr_v250/v233-libdeviceid.so",
+      "note": "MR 引擎与设备注册分析的库样本，记录为历史版本提取。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/ownership_v241",
+      "note": "Quest 内存代理、追踪与 MR 服务依赖，含存储接口库。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/permission_review_v068",
+      "note": "供体与目标系统分层 SELinux 规则对照。",
+      "exclude": [
+        "current-logcat.txt"
+      ]
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/permission_review_v071",
+      "note": "联想 Nordic 和电源服务的 HAL、JNI 及可执行文件。",
+      "exclude": [
+        "power-bootloader.log",
+        "poweroff-result.json"
+      ]
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/permission_review_v072/init.qcom.rc",
+      "note": "Qualcomm 原厂初始化和 USB 服务规则。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/permission_review_v072/init.qcom.usb.rc",
+      "note": "Qualcomm 原厂初始化和 USB 服务规则。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/permission_review_v072/assessment.json",
+      "note": "USB 启动规则与服务归属分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/permission_review_v076/assessment.json",
+      "note": "ODM 权限差异及相机访问评估。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/permission_review_v076/odm-permission-comparison.json",
+      "note": "ODM 权限差异及相机访问评估。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_calibrationserver",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libart.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libcalibrationstore.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libcamerahal.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libdevicesensors.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libfastpathcamerahal.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libheadtracker.oculus.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libimuacquisition.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libposeprediction.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libsensordatatransforms.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libtrackingengines.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libtrackinginjection-service.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libtrackingproxy.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libtrackingserviceinterface_aidl-V2-ndk.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libtrackingserviceservers.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libtrackingvendorutils.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libvrsensors-hidlwrapper.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_libwifitelemetry_v178.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_sensors_service.debug.elf",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_sensorwrapper.debug.elf",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_trackingdatainjectionservice-aidl-V2-ndk.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_trackingservice",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_trackingservice.disasm.txt",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_vendor.oculus.hardware.sensors@1.0-service",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_vendor_sensors_1.0.so",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/quest_wifitelemetry_v178",
+      "note": "Quest 标记的 ART、传感器、相机、头追、注入接口、遥测和追踪服务原始对象及调试符号。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/apk-evidence.json",
+      "note": "1154 与 Pro v74 的应用、配置、原生依赖及系统栈对比。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/assessment.json",
+      "note": "1154 与 Pro v74 的应用、配置、原生依赖及系统栈对比。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/config-evidence.json",
+      "note": "1154 与 Pro v74 的应用、配置、原生依赖及系统栈对比。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/native-evidence.json",
+      "note": "1154 与 Pro v74 的应用、配置、原生依赖及系统栈对比。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/quest_odm_etc_init_vendor.oculus.hardware.sensors@1.0-service.rc",
+      "note": "Quest 原版服务启动声明和系统属性。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/quest_system_ext_etc_build.prop",
+      "note": "Quest 原版服务启动声明和系统属性。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/quest_system_ext_etc_init_trackingservice.rc",
+      "note": "Quest 原版服务启动声明和系统属性。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/quest_system_ext_etc_init_vrdevicemanagerserver.rc",
+      "note": "Quest 原版服务启动声明和系统属性。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/quest_system_system_build.prop",
+      "note": "Quest 原版服务启动声明和系统属性。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/quest_vendor_build.prop",
+      "note": "Quest 原版服务启动声明和系统属性。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/appspace",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/controllers",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/handshank_service",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/launcher",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/maskservice",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/native",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/qxrcam-binder.asm",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/qxrcam-connect.asm",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/qxrcam-factory.asm",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/qxrcam-fd-dispatch.asm",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/spaces",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/vrx_system_b_system_build.prop",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/vrx_system_ext_b_etc_build.prop",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/vrx_system_ext_b_etc_init_sxrauxd_ext.rc",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/vrx_vendor_b_build.prop",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/vrx_vendor_b_etc_init_qvrd_vndr.rc",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/vrx_vendor_b_etc_init_sxrd.rc",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/vrx_vendor_b_etc_vintf_manifest_vendor.qti.hardware.display.composer-service.xml",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/vrx_vendor_b_etc_vintf_manifest_vendor.qti.hardware.qxr-service.xml",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/xrcb",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/system_stack_comparison_v086/xrvd",
+      "note": "1154 原厂应用清单与 DEX、Java 反编译，QXR Binder 汇编、原生库、依赖符号及系统配置。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_graphics_mapper3.so",
+      "note": "VRX 图形分配、立体矫正、QVR 相机与服务库、测试工具及调试 ELF。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_libStereoRectifyWrapper.so",
+      "note": "VRX 图形分配、立体矫正、QVR 相机与服务库、测试工具及调试 ELF。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_libgralloccore.so",
+      "note": "VRX 图形分配、立体矫正、QVR 相机与服务库、测试工具及调试 ELF。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_libgrallocutils.so",
+      "note": "VRX 图形分配、立体矫正、QVR 相机与服务库、测试工具及调试 ELF。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_libqvrcamera_client.qti.so",
+      "note": "VRX 图形分配、立体矫正、QVR 相机与服务库、测试工具及调试 ELF。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_libqvrcameraplayback.so",
+      "note": "VRX 图形分配、立体矫正、QVR 相机与服务库、测试工具及调试 ELF。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_libqvrservice.so",
+      "note": "VRX 图形分配、立体矫正、QVR 相机与服务库、测试工具及调试 ELF。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_libqvrservice_client.qti.so",
+      "note": "VRX 图形分配、立体矫正、QVR 相机与服务库、测试工具及调试 ELF。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_qvrcameratest",
+      "note": "VRX 图形分配、立体矫正、QVR 相机与服务库、测试工具及调试 ELF。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_qvrcameratest.debug.elf",
+      "note": "VRX 图形分配、立体矫正、QVR 相机与服务库、测试工具及调试 ELF。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_imu_v116",
+      "note": "VRX 1154 的内核摘取、相机 HAL、SSC、传感器协议与平台级 ICM 配置。",
+      "exclude": [
+        "camera-boot-clock.txt",
+        "kernel_tool"
+      ]
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/vrx_stock_input_20261215",
+      "note": "目录说明注明 S1154001，保留原厂插件、DEX 及输入设备 Java 反编译。",
+      "exclude": [
+        "README.md"
+      ]
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/wifitelemetry-nl80211-v179.c",
+      "note": "Quest Wi-Fi 遥测 nl80211 函数反编译和函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/wifitelemetry-nl80211-v179.c.functions.txt",
+      "note": "Quest Wi-Fi 遥测 nl80211 函数反编译和函数清单。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/wm_resolution_review/quest_WindowManagerShellCommand.java",
+      "note": "供体 v74 窗口管理命令和框架 JAR。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/wm_resolution_review/quest_v74_framework.jar",
+      "note": "供体 v74 窗口管理命令和框架 JAR。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/wm_resolution_review/quest_v74_services.jar",
+      "note": "供体 v74 窗口管理命令和框架 JAR。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/wm_resolution_review/vrx_WindowManagerShellCommand.java",
+      "note": "原厂 VRX 窗口管理命令和框架 JAR。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/wm_resolution_review/vrx_stock_framework.jar",
+      "note": "原厂 VRX 窗口管理命令和框架 JAR。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/wm_resolution_review/vrx_stock_services.jar",
+      "note": "原厂 VRX 窗口管理命令和框架 JAR。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/tracking_analysis/wm_resolution_review/assessment.json",
+      "note": "窗口分辨率行为的对照评估。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/audit_boot.py",
+      "note": "供体与 VRX 的分区摘取、启动兼容性或硬件接口分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/stage_inputs.py",
+      "note": "供体与 VRX 的分区摘取、启动兼容性或硬件接口分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/hardware-interface-audit-v100.md",
+      "note": "供体与 VRX 的分区摘取、启动兼容性或硬件接口分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/quest_v74_vrx_spatial_entry_assessment.md",
+      "note": "供体与 VRX 的分区摘取、启动兼容性或硬件接口分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/root_cause_analysis_20261216.md",
+      "note": "供体与 VRX 的分区摘取、启动兼容性或硬件接口分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/sctrl_logging_and_right_hand_20261217.md",
+      "note": "供体与 VRX 的分区摘取、启动兼容性或硬件接口分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/inputs/inputs.json",
+      "note": "供体和 VRX 的来源、分区摘要及启动接口审计。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/inputs/boot_audit.json",
+      "note": "供体和 VRX 的来源、分区摘要及启动接口审计。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/extract_vndk.py",
+      "note": "Android GSI 兼容性参考和原始 VNDK 提取脚本，单独区分于三套固件。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/inputs/gsi_vndk_v30.apex",
+      "note": "Android GSI 兼容性参考和原始 VNDK 提取脚本，单独区分于三套固件。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_vrx_brightness_source_v193",
+      "note": "历史 VRX 原厂亮度、输入插件及传感器时钟分析对象。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_vrx_controller_fd_v156/ScHandShankOpenxrPlugin-vrx.apk",
+      "note": "历史 VRX 原厂亮度、输入插件及传感器时钟分析对象。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_meta_camera_native_timing_v140/original-vrx-shared-sensor-clock.txt",
+      "note": "历史 VRX 原厂亮度、输入插件及传感器时钟分析对象。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_meta_camera_timing_v136/original-camera-time.asm",
+      "note": "历史 VRX 原厂亮度、输入插件及传感器时钟分析对象。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_meta_camera_orientation_v137/original-v74-camera-orientation.txt",
+      "note": "历史 v74 固件相机方向、追踪频率与 IMU 单位反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_meta_camera_utility_v134/original-v74-utility-frequency.asm",
+      "note": "历史 v74 固件相机方向、追踪频率与 IMU 单位反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_meta_imu_physical_v138/original-v74-imu-units.txt",
+      "note": "历史 v74 固件相机方向、追踪频率与 IMU 单位反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_vrx_microphone_v163/MicService.apk",
+      "note": "麦克风应用及系统服务的 Java 和 JADX 分析。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_vrx_microphone_v163/micservice_source",
+      "note": "麦克风应用及系统服务的 Java 和 JADX 分析。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_vrx_microphone_v163/AudioService.java",
+      "note": "麦克风应用及系统服务的 Java 和 JADX 分析。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_vrx_microphone_v163/SensorPrivacyService.java",
+      "note": "麦克风应用及系统服务的 Java 和 JADX 分析。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_vrx_microphone_v163/SliceManagerService.java",
+      "note": "麦克风应用及系统服务的 Java 和 JADX 分析。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_vrx_microphone_v163/SystemServer.java",
+      "note": "麦克风应用及系统服务的 Java 和 JADX 分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_meta_camera_orientation_v137/wired-orientation-wrapper.c",
+      "note": "历史相机与 IMU 模式、方向、温度及时序分析代码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_meta_imu_physical_v138/ssc-temperature-lookup.cpp",
+      "note": "历史相机与 IMU 模式、方向、温度及时序分析代码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_meta_imu_physical_v138/wired-native-imu-timing.cpp",
+      "note": "历史相机与 IMU 模式、方向、温度及时序分析代码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_vrx_camera_fixed_mode_v227/host-mode-selection.cpp",
+      "note": "历史相机与 IMU 模式、方向、温度及时序分析代码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/history/offline/offline_vrx_camera_midpoint_v226/host-midpoint-regression.cpp",
+      "note": "历史相机与 IMU 模式、方向、温度及时序分析代码。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/offline_meta_camera_backend/isolated_loader_fixture/libcamerahal.so",
+      "note": "隔离测试使用的供体 HAL 和图像缓冲库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/offline_meta_camera_backend/isolated_loader_fixture/libfastpathcamerahal.so",
+      "note": "隔离测试使用的供体 HAL 和图像缓冲库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/offline_meta_camera_backend/isolated_loader_fixture/libimagebuffer.so",
+      "note": "隔离测试使用的供体 HAL 和图像缓冲库。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_qxr_bootstrap/isolated_wire_fixture/libqxrcamclient.so",
+      "note": "原厂 QXR 客户端协议分析的库与依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_qxr_bootstrap/isolated_wire_fixture/libc++_shared.so",
+      "note": "原厂 QXR 客户端协议分析的库与依赖。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_calibration/0x10b3ba0.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_calibration/0x10b44c0.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_calibration/0xde44dc.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_calibration/0xde4674.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_calibration/0xe04120.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_calibration/0xe04828.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_calibration/0xe04cd0.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_calibration/0xe04ee0.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_calibration/load-imu-calibration.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_orientation/onSensorData_6Dof.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_orientation/onSensorData_6Dof_display.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_orientation/qvr_dsp_driver_set_sensor_bias_info.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_orientation/qvr_dsp_driver_set_sensor_orientation.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_orientation/ring-to-6dof.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_orientation/tracker-update-and-axis-refs.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_orientation/tracker_helper_6dof_imu_update.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_dsp_imu_orientation/tracker_helper_prediction_on_sensor_data.asm",
+      "note": "QVR 与 DSP 的 IMU 数据流、方向和消费函数反汇编，仅收指令。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_hidl_imu_consumer/libsystemsensoraccess.oculus.so",
+      "note": "Quest IMU 模型、传感器代理及离线回放脚本。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_hidl_imu_consumer/sensorproxy",
+      "note": "Quest IMU 模型、传感器代理及离线回放脚本。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_hidl_imu_consumer/replay_imu_model_frame.py",
+      "note": "Quest IMU 模型、传感器代理及离线回放脚本。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_four_log_fixes_v362_20261217/MrServiceSeacliff-decompressed",
+      "note": "Seacliff MR 服务的独立 APK 解包树，目录所在版本无法证明 APK 为原版。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_acceptance_20261214",
+      "note": "控制器输入、姿态消费、硬件能力与应用接口的对照分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_full_adapter_20261215",
+      "note": "控制器输入、姿态消费、硬件能力与应用接口的对照分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_optical_contract_20261215",
+      "note": "控制器输入、姿态消费、硬件能力与应用接口的对照分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_intake_20261215",
+      "note": "控制器输入、姿态消费、硬件能力与应用接口的对照分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_eye_face_menu_evidence_20261215",
+      "note": "控制器输入、姿态消费、硬件能力与应用接口的对照分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_oem_consumer_contract_20261215",
+      "note": "控制器输入、姿态消费、硬件能力与应用接口的对照分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_quest_app_matrix_20261215",
+      "note": "控制器输入、姿态消费、硬件能力与应用接口的对照分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_runtime_input_profile_20261215",
+      "note": "控制器输入、姿态消费、硬件能力与应用接口的对照分析。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_factory_export_1154_20261215",
+      "note": "1154 原厂导出能力、配对入口或状态位静态核查，保留分析脚本。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_oem_flags_20261215",
+      "note": "1154 原厂导出能力、配对入口或状态位静态核查，保留分析脚本。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_oem_candidate_surface_20261215",
+      "note": "1154 原厂导出能力、配对入口或状态位静态核查，保留分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_evidence_4331_20261215/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_evidence_4331_20261215/replay.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_evidence_4331_20261215/test_replay.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_path_validator_20261214/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_path_validator_20261214/test_validator.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_path_validator_20261214/verify_controller.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_receiver_diff_20261215/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_receiver_diff_20261215/abi_replay.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_reconnect_audit_20261215/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_reconnect_audit_20261215/archive.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_reconnect_audit_20261215/reconnect.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_reconnect_audit_20261215/test_reconnect.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_reconnect_audit_20261215/verify.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_haptic_receipt_20261215/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_haptic_receipt_20261215/verify.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_head_native_20261215/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_head_native_20261215/corpus.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_head_native_20261215/hmd_evidence.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_head_native_20261215/test_hmd.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_head_startup_audit_20261214/audit.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_head_startup_audit_20261214/results.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_mr_stop_contract_20261215/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_mr_stop_contract_20261215/verify.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_pose_archive_consistency_20261215/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_pose_archive_consistency_20261215/verify.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_q3_nux_evidence_20261215/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_q3_nux_evidence_20261215/test_first_run.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_runtime_gate_20261215/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_runtime_gate_20261215/guardian-startup.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_runtime_gate_20261215/runtime_gate.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_runtime_gate_20261215/test_runtime_gate.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_runtime_resume_20261215/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_runtime_resume_20261215/verify_resume.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_stage_contract_20261215/README.md",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_stage_contract_20261215/verify.py",
+      "note": "既有离线接口分析、回放和判定脚本，跳过采集记录及构建目录。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_input_20261215/README.md",
+      "note": "控制器姿态输入的 ABI 与结构验证。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_input_20261215/pose-input-contract.json",
+      "note": "控制器姿态输入的 ABI 与结构验证。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_input_20261215/pose_input_contract.py",
+      "note": "控制器姿态输入的 ABI 与结构验证。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_input_20261215/verify_existing.py",
+      "note": "控制器姿态输入的 ABI 与结构验证。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_input_20261215/vrx_controller_pose_input.h",
+      "note": "控制器姿态输入的 ABI 与结构验证。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_selftracked_bridge_20261216/test_pose_input_layout.cpp",
+      "note": "手柄姿态结构布局验证。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_selftracked_bridge_20261216/verify.py",
+      "note": "手柄姿态结构布局验证。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_poseinput_layout_fix_20261216/libsensordatatransforms_d757.so",
+      "note": "传感器变换库的布局分析样本，版本仅标明 d757。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_poseinput_layout_fix_20261216/test_fixed_pose_input.cpp",
+      "note": "姿态布局与结构测试。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_poseinput_layout_fix_20261216/vrx_controller_pose_input.h",
+      "note": "姿态布局与结构测试。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_gateway_20261215/PROTOCOL.md",
+      "note": "历史手柄姿态网关协议说明。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_gateway_diag_20261217/PROTOCOL.md",
+      "note": "历史手柄姿态网关协议说明。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_gateway_v27_20261217/PROTOCOL.md",
+      "note": "历史手柄姿态网关协议说明。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_gateway_v28_20261217/PROTOCOL.md",
+      "note": "历史手柄姿态网关协议说明。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_gateway_v29_20261217/PROTOCOL.md",
+      "note": "历史手柄姿态网关协议说明。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_pose_gateway_v30_20261217/PROTOCOL.md",
+      "note": "历史手柄姿态网关协议说明。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_gateway_native_20261215/test_gateway_buttons.cpp",
+      "note": "手柄网关传输、按键、触觉与对齐接口及验证程序。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_gateway_native_20261215/verify.py",
+      "note": "手柄网关传输、按键、触觉与对齐接口及验证程序。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_gateway_native_20261215/vrx_controller_gateway_buttons.h",
+      "note": "手柄网关传输、按键、触觉与对齐接口及验证程序。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_gateway_native_20261215/vrx_controller_gateway_transport.h",
+      "note": "手柄网关传输、按键、触觉与对齐接口及验证程序。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_gateway_native_20261215/vrx_controller_haptic.h",
+      "note": "手柄网关传输、按键、触觉与对齐接口及验证程序。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_gateway_native_20261215/vrx_controller_head_alignment.h",
+      "note": "手柄网关传输、按键、触觉与对齐接口及验证程序。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_gateway_native_20261215/vrx_controller_heads.h",
+      "note": "手柄网关传输、按键、触觉与对齐接口及验证程序。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_gateway_vendor_split_20261215/protocol-result.json",
+      "note": "QVR 手柄协议、验证器与离线测试。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_gateway_vendor_split_20261215/test_qvr_protocol.cpp",
+      "note": "QVR 手柄协议、验证器与离线测试。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_gateway_vendor_split_20261215/verify.py",
+      "note": "QVR 手柄协议、验证器与离线测试。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_controller_gateway_vendor_split_20261215/vrx_controller_qvr_protocol.h",
+      "note": "QVR 手柄协议、验证器与离线测试。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_qvr_watchdog_20261216/source/vrx_controller_qvr_protocol.h",
+      "note": "QVR 服务协议结构定义。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_pair_ownership_20261215/README.md",
+      "note": "双手配对队列契约与时序分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_pair_ownership_20261215/BUDGET.md",
+      "note": "双手配对队列契约与时序分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_pair_ownership_20261215/REFRESH.md",
+      "note": "双手配对队列契约与时序分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_pair_ownership_20261215/queue_contract.py",
+      "note": "双手配对队列契约与时序分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_pair_ownership_20261215/queue_archive.py",
+      "note": "双手配对队列契约与时序分析。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_20261214/ControllerReadout1154.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_20261214/Readout1154.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_20261214/ReadoutTest.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_20261214/battery_word.cpp",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_20261214/battery_word.h",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_20261214/test_battery_word.cpp",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_diag_20261214/ControllerReadout1154.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_diag_20261214/Readout1154.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_diag_20261214/ReadoutTest.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_diag_20261214/RingSource1154.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_diag_20261214/RingSourceTest.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_diag_20261214/battery_word.cpp",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_diag_20261214/battery_word.h",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_diag_20261214/test_battery_word.cpp",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_imuonly_20261214/ControllerReadout1154.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_imuonly_20261214/ImuEnvelope1154.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_imuonly_20261214/ImuEnvelopeTest.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_imuonly_20261214/Readout1154.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_imuonly_20261214/ReadoutTest.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_imuonly_20261214/RingSource1154.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_imuonly_20261214/RingSourceTest.java",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_imuonly_20261214/battery_word.cpp",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_imuonly_20261214/battery_word.h",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_readout_1154_imuonly_20261214/test_battery_word.cpp",
+      "note": "1154 输入读取、环形缓冲、电量及 IMU 结构分析代码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_display_geometry_20261215/analyze.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_display_geometry_20261215/slice_contract.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_display_geometry_20261215/test_geometry.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_display_geometry_20261215/README.md",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_display_receipt_20261215/replay.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_display_receipt_20261215/test_replay.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_display_receipt_20261215/timing.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_display_receipt_20261215/README.md",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_early_graphics_20261214/audit_camera_stack.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_early_graphics_20261214/judge_graphics.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_early_graphics_20261214/test_early.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_early_graphics_20261214/test_graphics_gate.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_head_cutover_20261215/test_cutover.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_head_verified_20261214/verify_offline.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_head_verified_20261214/abi.json",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_stage_mux_observation_20261215/observe.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_tear_windows_20261215/replay.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_tear_windows_20261215/tear_window.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_tear_windows_20261215/test_tear_window.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_thermal_gate_20261215/gate.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_thermal_gate_20261215/test_gate.py",
+      "note": "显示几何、相机栈、追踪、时序及温控的离线分析脚本。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_app_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_app_20261215/audit_sdk.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_app_20261215/sdk-audit.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_app_20261215/verify_service.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_bench_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_bench_20261215/association.inc",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_bench_20261215/audit.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_bench_20261215/audit.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_bench_20261215/fresh.inc",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_bench_20261215/gate.hpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_bench_20261215/gate_test.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_bench_20261215/host_list.hpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_bench_20261215/method.inc",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_bench_20261215/observation.inc",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_consumer_20261215/MR_vendor_questions_zh.txt",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_consumer_20261215/OEM_VST_evidence_zh.txt",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_consumer_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_consumer_20261215/consumer_pair.hpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_consumer_20261215/verification.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_consumer_20261215/verify.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_consumer_20261215/wire_check.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_edge_replay_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_edge_replay_20261215/edge.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_edge_replay_20261215/replay_oem.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_edge_replay_20261215/test_edge.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_egl_receipts_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_egl_receipts_20261215/receipts.hpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_egl_receipts_20261215/test.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_geometry_20261215/PRODUCER.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_geometry_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_geometry_20261215/native_map.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_geometry_20261215/producer.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_geometry_20261215/producer.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_geometry_20261215/replay.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_geometry_20261215/results.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_geometry_20261215/test_native.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_handoff_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_handoff_20261215/audit.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_handoff_20261215/handoff.inc",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_handoff_20261215/proof.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_handoff_20261215/test.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_ingress_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_ingress_20261215/exercise.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_ingress_20261215/isp-abi.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_ingress_20261215/passive_limits.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_ingress_20261215/rgb_contract.h",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_ingress_20261215/test_ingress.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_ingress_20261215/tests.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_ingress_20261215/verify_isp.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_lease_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_lease_20261215/audit.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_lease_20261215/lease.hpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_lease_20261215/proof.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_lease_20261215/test.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_mode_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_mode_20261215/audit.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_mode_20261215/gate.hpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_mode_20261215/proof.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_mode_20261215/test.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_oem_timeline_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_oem_timeline_20261215/evidence.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_oem_timeline_20261215/replay.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_owner_audit_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_owner_audit_20261215/audit.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_owner_audit_20261215/checks.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_owner_audit_20261215/proof.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_planes_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_planes_20261215/audit.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_planes_20261215/inspect.hpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_planes_20261215/proof.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_planes_20261215/test.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_provider_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_provider_20261215/gate.hpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_provider_20261215/gate_test.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_provider_20261215/provider_route.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_provider_20261215/provider_route.hpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_provider_20261215/replay.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_provider_20261215/replay.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_static_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_static_20261215/rgb_static.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_static_20261215/verify.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_temporal_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_temporal_20261215/proof.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_temporal_20261215/temporal.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_temporal_20261215/verify.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_transport_20261215/README.md",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_transport_20261215/audit_consumer.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_transport_20261215/audit_rgb.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_transport_20261215/consumer.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_transport_20261215/evidence.json",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_transport_20261215/provider_guard.hpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_transport_20261215/test_provider_guard.cpp",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_transport_20261215/test_transport.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/offline_vrx_rgb_transport_20261215/transport.py",
+      "note": "双彩相机 SDK、帧传输、几何、时序和所有权分析及离线核查。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/ControllerChannels1154.java",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/measure_vrx_camera_orientation.py",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/summarize_vrx_mr_session.py",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/summarize_vrx_world_tracking.py",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/temperature_aidl",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_measure_vrx_camera_orientation.py",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_summarize_vrx_world_tracking.py",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_unpack_vrx_orientation_capture.py",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/unpack_vrx_orientation_capture.py",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/verify_vrx_lens_geometry_v238.py",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_camera_slots.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_clock_report.cpp",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_controller_alignment.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_controller_buttons.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_controller_imu.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_controller_nordic.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_controller_nordic_query.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_controller_pose_bridge.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_controller_ring.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_controller_state_stream.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_headtracker_broker.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_camera_endpoint.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_camera_fmq_source.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_camera_frame.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_camera_metadata.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_camera_object.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_camera_platform.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_camera_provider.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_camera_queue.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_camera_stream.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_color_endpoint.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_fmq_signal.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_iad.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_image_buffer.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_image_buffer_factory.S",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_imu.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_meta_imu_packet.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_quest_head_region.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_qvr_camera.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_qvr_head.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_qxr_bootstrap.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_qxr_camera_check.cpp",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_qxr_color.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_rgb_probe.cpp",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_ring_check_v281.cpp",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_sensor_time.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_ssc_temperature_sample.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/vrx_tracking_session.h",
+      "note": "相机、传感器、代理和控制器数据格式、接口定义或离线测量分析源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_broker_layout_v242.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_camera_engines_v259.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_camera_hand_v254.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_camera_layout_v255.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_camera_mux_v251.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_camera_registry_v251.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_camera_slots_v260.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_cms_v273.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_color_passthrough_v349.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_color_rig_v272.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_controller_body_pose_v365.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_controller_client_v264.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_controller_observations.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_controller_pose_bridge.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_controller_profile.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_controller_v74_contract.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_exposure_world_v261.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_hand_setup_v256.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_hmd_controller_v265.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_iad_v245.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_management_v280.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_meta_camera_calibration.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_meta_camera_frame_contract.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_meta_color_bridge_v271.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_meta_fmq_contract.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_meta_imu_packet.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mount_signal.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mr_camera_ids_v254.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mr_color_count_v346.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mr_depth.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mr_extend_v363.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mr_labels_v282.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mr_labels_v360.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mr_labels_v362.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mr_pair.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mr_session.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mr_stereo_v269.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_mr_timing.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_optics.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_outward_tracking_v257.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_ov7251_noise.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_qxr_color_v270.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_standby.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_streams_v276.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_wake.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/test_vrx_world_v274.py",
+      "note": "原版 ARM64 例程、接口布局或硬件行为的离线测试脚本。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_active_runtime.aarch64.json",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_active_runtime.armv7a-vfp.json",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_apex_manifest.pb",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_app_SystemActivities_SystemActivities.apk",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_bin_scadservice",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_etc_scads_init.rc",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libc++_shared.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libdouble-conversion.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libscads_capi.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libthird-party_zlib_z.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libxplat_caffe2_fb_lite_predictor_aibench_api.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libxplat_folly_executorAndroid.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libxplat_folly_executors_global_executorAndroid.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libxplat_folly_futures_barrier.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libxplat_folly_futures_coreAndroid.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libxplat_folly_futures_shared_promise.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libxplat_secure_lib_secure_string.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_lib64_libxplat_third-party_event_event.so",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_v8_runtime/stock_priv-app_VrDriver_VrDriver.apk",
+      "note": "历史 XR 运行时目录中标明 stock 的原始服务、应用、声明及依赖。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_clocks_hal/vendor.oculus.hardware.clocks@1.0.so",
+      "note": "历史探针中独立保存的 Quest 接口、系统服务反编译及构造函数反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_dual_proximity/broker-review/ImmersiveWindowData.java",
+      "note": "历史探针中独立保存的 Quest 接口、系统服务反编译及构造函数反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_dual_proximity/broker-review/ShellApplication.java",
+      "note": "历史探针中独立保存的 Quest 接口、系统服务反编译及构造函数反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_dual_proximity/broker-review/ShellService.java",
+      "note": "历史探针中独立保存的 Quest 接口、系统服务反编译及构造函数反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_dual_proximity/broker-review/ShellSpatialWindowManagerService.java",
+      "note": "历史探针中独立保存的 Quest 接口、系统服务反编译及构造函数反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_dual_proximity/broker-review/VolumetricWindowManagerClient.java",
+      "note": "历史探针中独立保存的 Quest 接口、系统服务反编译及构造函数反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_dual_proximity/broker-review/VolumetricWindowManagerServiceImpl.java",
+      "note": "历史探针中独立保存的 Quest 接口、系统服务反编译及构造函数反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_meta_dsp_module_deploy/calibration-constructor-disassembly.txt",
+      "note": "历史探针中独立保存的 Quest 接口、系统服务反编译及构造函数反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_qvr_meta_reopen/MemoryBrokerService.java",
+      "note": "历史探针中独立保存的 Quest 接口、系统服务反编译及构造函数反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_qvr_meta_reopen/TrackingAccessCache.java",
+      "note": "历史探针中独立保存的 Quest 接口、系统服务反编译及构造函数反汇编。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_qvr_meta_reopen/VolumetricWindowManagerService.java",
+      "note": "历史探针中独立保存的 Quest 接口、系统服务反编译及构造函数反汇编。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_displayconfig_closure/closure_lib64_libdisplayconfig.qti.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_displayconfig_closure/closure_lib64_vendor.display.config@2.0.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_displayconfig_closure/closure_lib_libdisplayconfig.qti.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_displayconfig_closure/closure_lib_vendor.display.config@2.0.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_hexagon_client/libcdsprpc.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_hexagon_client/libhexagon.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/wired_session_v282_20261213/libhidlbase.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/wired_session_v282_20261213/libvrsensors-hidlwrapper.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/wired_session_v284_20261213/libpowermonitor.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/wired_session_v290_20261213/libguardian.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/wired_world_v274_20261213/libvrapiimpl.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/wired_world_v274_20261213/libvrruntimeservice.so",
+      "note": "历史接口分析单独留存的共享库，缺少原厂分区版本证据。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_qvr_camera_factory/camera_layout_check.cpp",
+      "note": "相机布局、复制、映射或 IMU 接口的检查源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_qvr_camera_imu/android_imu_check.cpp",
+      "note": "相机布局、复制、映射或 IMU 接口的检查源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_qvr_camera_imu/vrx_qvr_imu.cpp",
+      "note": "相机布局、复制、映射或 IMU 接口的检查源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_qvr_camera_imu/vrx_qvr_imu.h",
+      "note": "相机布局、复制、映射或 IMU 接口的检查源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_qvr_camera_mapper/mapper-transport-check.cpp",
+      "note": "相机布局、复制、映射或 IMU 接口的检查源码。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_qvr_camera_planes/camera_copy_check.cpp",
+      "note": "相机布局、复制、映射或 IMU 接口的检查源码。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_native_stage/IPowerstate.java",
+      "note": "Quest 框架的电源、内存和传感器接口及 VrShell DEX。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_native_stage/IPowerstateCallback.java",
+      "note": "Quest 框架的电源、内存和传感器接口及 VrShell DEX。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_native_stage/libandroid.so",
+      "note": "Quest 框架的电源、内存和传感器接口及 VrShell DEX。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_native_stage/libmemorybroker.so",
+      "note": "Quest 框架的电源、内存和传感器接口及 VrShell DEX。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_native_stage/libmemorybroker_jni.so",
+      "note": "Quest 框架的电源、内存和传感器接口及 VrShell DEX。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_native_stage/libsensor.so",
+      "note": "Quest 框架的电源、内存和传感器接口及 VrShell DEX。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_native_stage/MountEventNotifier.java",
+      "note": "Quest 框架的电源、内存和传感器接口及 VrShell DEX。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_native_stage/vendor.oculus.hardware.sensors_java@1.0.so",
+      "note": "Quest 框架的电源、内存和传感器接口及 VrShell DEX。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/probe_usb_vrx_native_stage/VrShell-classes2.dex",
+      "note": "Quest 框架的电源、内存和传感器接口及 VrShell DEX。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/wired_display_20261213_1804/quest_system-charger.asm",
+      "note": "Quest 充电器汇编和 RemoteStatus 枚举 smali。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/wired_display_20261213_1804/model/oculus/internal/remote/RemoteStatus$Model.smali",
+      "note": "Quest 充电器汇编和 RemoteStatus 枚举 smali。"
+    },
+    {
+      "origin": "vrx_1154",
+      "path": "analysis_quest/rom_v74_vrx/wired_display_20261213_1804/vrx_system_b-charger.asm",
+      "note": "原厂 VRX system_b 充电器反汇编。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/wired_display_20261213_1804/boot-disassembly.txt",
+      "note": "启动代码反汇编和模型 DEX，具体来源待确认。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/rom_v74_vrx/wired_display_20261213_1804/classes.dex",
+      "note": "启动代码反汇编和模型 DEX，具体来源待确认。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/wired_session_v287_20261213/desktop-route.md",
+      "note": "原版桌面路由与光学对照分析。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_quest/rom_v74_vrx/wired_session_v287_20261213/optics.md",
+      "note": "原版桌面路由与光学对照分析。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "analysis_quest/rom_v74_vrx/wired_session_v287_20261213/shellenv-xr-strings.txt",
+      "note": "Quest Shell 环境中的 XR 字符串摘取。"
+    }
+  ]
+}

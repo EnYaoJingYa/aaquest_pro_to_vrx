@@ -12,6 +12,13 @@
     "local_slot": "inputs/blobs/quest_pro_v74/"
   },
   "quest3_role": "reference_only",
+  "quest3_reference": {
+    "build": "Quest 3 v74",
+    "reference": "50709660195100510",
+    "local_slot": "inputs/blobs/quest3_v74/"
+  },
+  "factory_systems_lock": "manifests/factory-systems.lock.json",
+  "additional_firmware_input": "android_12l_gsi/gsi_vndk_v30.apex",
   "partition_lock": "manifests/local-inputs.lock.json",
   "b_reference": {
     "manual_readback": "GeekFlashTool_Readback_20261218033102366",

@@ -1,0 +1,172 @@
+{
+  "bytes": 43883175167,
+  "files": 69772,
+  "inventory_sha256": {
+    "manifests/factory-systems.lock.json": "0c42d0bd997f6551fd6eadfce5a97cfe9fc2b69f700b021b83bd988830bc00cc",
+    "manifests/local-inputs.lock.json": "583fffafe35f401005f3c3bc47b681ca2bde080badde3d004e3999a7b220f012",
+    "manifests/vrx-firmware-reference.lock.json": "fe4b275077734d3340015a0135a3300de090f546da3513dc2bd4239f436f03d4",
+    "reference/local/quest-ota-manifest.json": "b9be45b87fd50996d94e88ffad502326a9da42f036d4d8a0398d889a9927e563",
+    "reference/local/quest3_v74/inventory/com.meta.xr.json": "b0a48f4318ee7f4e2b89fbba785c8e755be9aa2232ceb7e33a80ab710cb87538",
+    "reference/local/quest3_v74/inventory/odm.json": "5bfb7e87739f692a18d82579162d083a2db698dfa3fc175a662f78deb65c4656",
+    "reference/local/quest3_v74/inventory/odm_dlkm.json": "f441010f88634d6a51d7694b530d7811624dcb4afe6a9d9aee1233083cba8f8d",
+    "reference/local/quest3_v74/inventory/product.json": "5e0fdd2a07d6a9c1d54033351241fafdb1d19c3701f979c53ec85d9804e2381a",
+    "reference/local/quest3_v74/inventory/system.json": "37e3571f866813d742aaf713d5d253887d517e3a766661beaae58a50c2810bae",
+    "reference/local/quest3_v74/inventory/system_ext.json": "aa282ebad5f64c4a69c167897a52c3c93cefbe97a19ffbd19a0496820059b637",
+    "reference/local/quest3_v74/inventory/vendor.json": "60dd306ebaa03b5bb6b02fb59ddc4aca42e0f73b613b19efefbcbee4164e180b",
+    "reference/local/quest3_v74/inventory/vendor_dlkm.json": "3940e4897c4e841f0d5a81d5ba6e55cac04b18aa63c7204e949f3490a0ca7b6c",
+    "reference/local/quest_pro_v74/inventory/com.meta.xr.json": "489815cb169ca5024c5e5dc075cece4771aac8bbda024ce85d71c86735c3c979",
+    "reference/local/quest_pro_v74/inventory/odm.json": "a2e2408ddbb5dccddf5f056a6b6b8254b6a6047196e76e2cdeaf656ae1116058",
+    "reference/local/quest_pro_v74/inventory/product.json": "da7039a09faad365ae9ab6e1257a65236dccea88471498e3fdf4f1921b80dabf",
+    "reference/local/quest_pro_v74/inventory/system.json": "e57ee081e67e5aa8a104cfdc35ac20515762158b137ea16ddf055f106427eaae",
+    "reference/local/quest_pro_v74/inventory/system_ext.json": "79594d055f80febc1f7c4f46ff7bf998e1dd158f200318ef5faa15efba2fcedc",
+    "reference/local/quest_pro_v74/inventory/vendor.json": "2aeaa54877da3edd685b47ee9539f035e127ded39d252e064b27764f1a35aabb",
+    "reference/local/research-rom.json": "fdadc20c4571f2ca1ca07004174cf073f1d3ce0f53e0e1d816f11c70ab2fbc63",
+    "reference/local/research-workspace.json": "3896ebdc2a77b57012a0c0777a63042859dcb47f4948a3cbcf5be860d495c568",
+    "reference/local/vrx_1154/inventory/odm.json": "b723490d30d86f8823e48e349f493bd727b718bc57e9577edcab27674f5c6a43",
+    "reference/local/vrx_1154/inventory/product.json": "142b995ade11f0e60931f0db1042568485ae7d9dce9f6ddb44eb5ad5cb5e8e1b",
+    "reference/local/vrx_1154/inventory/system.json": "5cd6a561919fac243cd7cc7438777cf29e620b07e1cdbe9be53b622d7d0bcf6a",
+    "reference/local/vrx_1154/inventory/system_ext.json": "18e7858161fb281e7621ff318ddead529bce12a534eea47f54e902856bf5863c",
+    "reference/local/vrx_1154/inventory/vendor.json": "95747d23613c372c601a0862f588503701ba9bea8d252a4764878dc85dd0c790"
+  },
+  "kinds": {
+    "分区": 19,
+    "历史研究": 51438,
+    "原包": 3,
+    "原厂文件": 18181,
+    "固件": 99,
+    "布局": 18,
+    "拆包": 14
+  },
+  "research": {
+    "rom": {
+      "bytes": 3436858243,
+      "files": 50522,
+      "groups": 939,
+      "selection_sha256": "7d0ec80d45548a2a19033ed9870928608be1ef2b8d009618197f83e581f03207"
+    },
+    "workspace": {
+      "bytes": 2915132505,
+      "files": 916,
+      "groups": 95,
+      "selection_sha256": "7cb99a282486981ce0dd1202c43279df46cef11575a0a8d11d4ae45a710b13a2"
+    }
+  },
+  "schema": 1,
+  "stock_content_matches_min128": 417,
+  "trees": {
+    "quest3_v74/com.meta.xr": {
+      "bytes": 52206196,
+      "files": 19,
+      "renamed": 0,
+      "symlinks": 0
+    },
+    "quest3_v74/odm": {
+      "bytes": 73328844,
+      "files": 181,
+      "renamed": 0,
+      "symlinks": 7
+    },
+    "quest3_v74/odm_dlkm": {
+      "bytes": 1222782,
+      "files": 33,
+      "renamed": 0,
+      "symlinks": 0
+    },
+    "quest3_v74/product": {
+      "bytes": 341811346,
+      "files": 173,
+      "renamed": 0,
+      "symlinks": 0
+    },
+    "quest3_v74/system": {
+      "bytes": 968747358,
+      "files": 2388,
+      "renamed": 0,
+      "symlinks": 273
+    },
+    "quest3_v74/system_ext": {
+      "bytes": 1400979507,
+      "files": 907,
+      "renamed": 0,
+      "symlinks": 11
+    },
+    "quest3_v74/vendor": {
+      "bytes": 471687363,
+      "files": 1151,
+      "renamed": 0,
+      "symlinks": 192
+    },
+    "quest3_v74/vendor_dlkm": {
+      "bytes": 63841841,
+      "files": 255,
+      "renamed": 0,
+      "symlinks": 0
+    },
+    "quest_pro_v74/com.meta.xr": {
+      "bytes": 52206196,
+      "files": 19,
+      "renamed": 0,
+      "symlinks": 0
+    },
+    "quest_pro_v74/odm": {
+      "bytes": 73196595,
+      "files": 159,
+      "renamed": 0,
+      "symlinks": 2
+    },
+    "quest_pro_v74/product": {
+      "bytes": 338605135,
+      "files": 156,
+      "renamed": 0,
+      "symlinks": 0
+    },
+    "quest_pro_v74/system": {
+      "bytes": 1222099045,
+      "files": 2412,
+      "renamed": 0,
+      "symlinks": 274
+    },
+    "quest_pro_v74/system_ext": {
+      "bytes": 1349689708,
+      "files": 914,
+      "renamed": 0,
+      "symlinks": 9
+    },
+    "quest_pro_v74/vendor": {
+      "bytes": 274229066,
+      "files": 887,
+      "renamed": 0,
+      "symlinks": 213
+    },
+    "vrx_1154/odm": {
+      "bytes": 981750,
+      "files": 11,
+      "renamed": 0,
+      "symlinks": 0
+    },
+    "vrx_1154/product": {
+      "bytes": 256123652,
+      "files": 426,
+      "renamed": 7,
+      "symlinks": 4
+    },
+    "vrx_1154/system": {
+      "bytes": 1963788818,
+      "files": 3255,
+      "renamed": 0,
+      "symlinks": 425
+    },
+    "vrx_1154/system_ext": {
+      "bytes": 2108725271,
+      "files": 2141,
+      "renamed": 0,
+      "symlinks": 3
+    },
+    "vrx_1154/vendor": {
+      "bytes": 923747108,
+      "files": 2694,
+      "renamed": 0,
+      "symlinks": 264
+    }
+  }
+}

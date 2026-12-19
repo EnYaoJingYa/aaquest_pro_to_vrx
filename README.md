@@ -1,16 +1,19 @@
 # Quest Pro v74 移植到 ThinkReality VRX
 
-这个工程从锁定的 Quest Pro v74、VRX 1154 和配套工具重新生成 B 槽五张逻辑镜像。当前范围见[分区验收记录](docs/B_SLOT_VERIFICATION_STATUS.md)。手动回读只供独立验收使用。
+工程收录 Quest 3 v74、Quest Pro v74 和最初的 VRX 1154 原厂系统。Quest 3 作为控制器和硬件参考。五张 B 槽镜像使用 Quest Pro 和 VRX 的原厂分区、单独批准的 Google VNDK 30 APEX 及本项目源码。12 月 18 日手动回读仅供[独立验收](docs/B_SLOT_VERIFICATION_STATUS.md)。
+
+## 原厂包和逆向资料
+
+从[资料目录](reference/README.md)进入三套原厂包、分区、解出的文件树和历史逆向分析。已有本地资料的机器可以直接打开[离线检索](reference/local/INDEX.html)。原件放在 `inputs/blobs/`，资料放在 `reference/local/`，两者均不随 Git 分发。
 
 ## 离线构建
 
-在 Windows 工程根目录运行。使用本机已锁定的 Python 3.10、Unicorn 2.1.3、Android SDK、NDK 27.3.13750724 和 Build Tools 35.0.0。每次运行使用一个新名字。两次完整构建应使用两个不同名字。
+在 Windows 工程根目录运行。首次迁移或缺少工作分区时先按[原厂输入说明](inputs/README.md)核验并恢复。使用本机已锁定的 Python 3.10、Unicorn 2.1.3、Android SDK、NDK 27.3.13750724 和 Build Tools 35.0.0。每次运行使用一个新名字。两次完整构建应使用两个不同名字。
 
 ```powershell
 $sdk = 'E:\Gao_Ji\Ni_Xiang\android-sdk'
-$pose = 'inputs/blobs/approved/offline_vrx_controller_pose_gateway_v32_20261217/candidate.v32-ring-window/pose-gateway.apk'
 python -I -B tools/build_sources.py --lanes product vendor-b odm-b system-b system-ext-b `
-  --run-name rebuild-01 --sdk-root $sdk --pose-apk $pose
+  --run-name rebuild-01 --sdk-root $sdk
 ```
 
 | B 槽分区 | 输出位置 |
@@ -21,7 +24,7 @@ python -I -B tools/build_sources.py --lanes product vendor-b odm-b system-b syst
 | [SYSTEM](docs/SYSTEM_B_USAGE.md) | `out/system_b/source-rebuild-01/system_b.img` |
 | [SYSTEM_EXT](docs/SYSTEM_EXT_B_USAGE.md) | `out/system_ext_b/source-rebuild-01/system_ext_b.img` |
 
-`--lanes` 会按依赖顺序构建。两张系统镜像共用当次从原厂 APEX 运行的 ARM64 ART 编译器和源码修改的 JAR。相机从本机授权的锁定 persist 生成校准，私有组合产物在工程同级的限权目录 `aaquest_camera_<运行名>`。唯一单独批准的现成改版输入是原字节的 `PoseGateway.apk`，仅允许该文件的指定大小和哈希。原厂输入按[基线](manifests/baselines.json)、[本地输入锁](manifests/local-inputs.lock.json)和各分区配方校验。
+`--lanes` 会按依赖顺序构建。两张系统镜像共用当次从原厂 APEX 运行的 ARM64 ART 编译器和源码修改的 JAR。相机从本机授权的锁定 persist 生成校准，私有组合产物在工程同级的限权目录 `aaquest_camera_<运行名>`。[PoseGateway V32](docs/POSE_GATEWAY_V32.md) 使用收编的 Java、C++ 源码及原开发签名编译，装配器要求同一次运行的源码回执。原厂输入按[基线](manifests/baselines.json)、[原件锁](manifests/factory-systems.lock.json)、[分区锁](manifests/local-inputs.lock.json)和各分区配方校验。
 
 `python -I -B tools/build_sources.py --list` 可查看全部构建项。默认 `--all` 只运行非私有项。单独选取 `system-ext-b` 会自动使用工厂相机配方。源码、规则、测试、锁和文档由 Git 管理。`inputs/blobs/`、`toolchain/local/`、`out/`、授权输入、密钥、私有校准、编译对象与日志均不提交。只复制 Git 仓库无法取得本地原厂输入。
 

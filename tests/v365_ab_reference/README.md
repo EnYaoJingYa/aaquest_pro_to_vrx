@@ -3,7 +3,7 @@
 `direct_preservation_receipt.json` 记录原厂 1154 与用户手工回读之间十张镜像的完整大小和 SHA‑256；它不是重新编译的证明。构建用的是原厂文件，不是用户回读文件。针对这台 Windows 机器，把已批准的原厂目录显式传给验证工具：
 
 ```powershell
-python -B tests/v365_ab_reference/verify_preservation_inputs.py --stock-dir 'E:\Gao_Ji\ThinkReality_VRX\vrx_device_firmware_backup\GeekFlashTool_Readback_20261116195558772'
+python -B tests/v365_ab_reference/verify_preservation_inputs.py --stock-dir (Join-Path (Get-Location).Path 'inputs\blobs\vrx_1154\factory')
 python -B tests/v365_ab_reference/test_verify_preservation_inputs.py
 ```
 

@@ -1,4 +1,6 @@
 /inputs/blobs/
+/inputs/private/
+/reference/local/
 /out/
 __pycache__/
 *.pyc

@@ -1,0 +1,508 @@
+{
+  "groups": [
+    {
+      "origin": "quest3_v74",
+      "path": "Quest_APK/Q3_50709660195100510_reference",
+      "note": "三个分区的 build.prop 均指向 eureka 50709660195100510。另含系统服务 JAR 和 APEX 提取的两份 VR 运行库。"
+    },
+    {
+      "origin": "quest_pro_v74",
+      "path": "Quest_APK/QPro_50658080129300330",
+      "note": "OTA 元数据标明 seacliff 50658080129300330。仅保留版本、分区校验范围和载荷属性，排除载荷、证书和空文件。",
+      "exclude": [
+        "payload.bin",
+        "META-INF/com/android/otacert",
+        "apex_info.pb"
+      ]
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "vrx_device_firmware_backup/GeekFlashTool_Readback_20261024231834561/extracted-spaces-services/preinstall-placeholders/system/pre-install",
+      "note": "20261024231834561 旧回读的六个预装 APK，含 Spaces、边界、手柄、捕获、AppSpace 和 RVRPlayer。与 1154 基线回读不同，固件版本待核。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/AppSpaceServer.apk",
+      "note": "VRX 系统样本目录中的 AppSpace、桌面和 Spaces 服务原包，构建号未证实。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/LenovoLauncher.apk",
+      "note": "VRX 系统样本目录中的 AppSpace、桌面和 Spaces 服务原包，构建号未证实。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/SnapdragonSpacesServices.apk",
+      "note": "VRX 系统样本目录中的 AppSpace、桌面和 Spaces 服务原包，构建号未证实。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/lenovo-launcher-dump/lib/arm64-v8a/libil2cpp.so",
+      "note": "VRX 桌面 IL2CPP 原生库和元数据与 LenovoLauncher.apk 内对应条目的 CRC 一致。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/lenovo-launcher-dump/assets/bin/Data/Managed/Metadata/global-metadata.dat",
+      "note": "VRX 桌面 IL2CPP 原生库和元数据与 LenovoLauncher.apk 内对应条目的 CRC 一致。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/lenovo-launcher-dump/output/dump.cs",
+      "note": "联想桌面 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/lenovo-launcher-dump/output/il2cpp.h",
+      "note": "联想桌面 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/lenovo-launcher-dump/output/script.json",
+      "note": "联想桌面 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/lenovo-launcher-dump/output/stringliteral.json",
+      "note": "联想桌面 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/lenovo-launcher-dump/output/DummyDll/Assembly-CSharp.dll",
+      "note": "VRX 桌面的 IL2CPP 类型还原，仅选应用及联想组件。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/lenovo-launcher-dump/output/DummyDll/Lenovo.XR.OSK.dll",
+      "note": "VRX 桌面的 IL2CPP 类型还原，仅选应用及联想组件。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/current-vrx-system/lenovo-launcher-dump/output/DummyDll/Lenovo.XR.AppSpace.dll",
+      "note": "VRX 桌面的 IL2CPP 类型还原，仅选应用及联想组件。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/device-system-apks",
+      "note": "VRX 的 BoundarySpaces 原包和配套预编译 ODEX，可与旧回读中的不同大小样本对照。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/vrxboundary-analysis/classes.dex",
+      "note": "与设备系统包 BoundarySpaces.apk 内主 DEX 的大小及 CRC 一致。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/vrxboundary-analysis/smali/com/lenovo",
+      "note": "BoundarySpaces 的联想 vrxboundary 实现及服务反汇编。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/vrxboundary-analysis/smali/com/qualcomm/qti",
+      "note": "边界服务、OpenXR 输入和无线虚拟显示接口的 Smali，来自同一边界应用。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_quest/RuntimeReference/libopenxr_monado.so",
+      "note": "VRX OpenXR 运行库，与串流目录同名库的 SHA-256 一致，也与 Spaces APK 条目的 CRC 一致。仅列此份。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/system_runtime",
+      "note": "保留 QXR 合成器、Spaces 原生服务、QVR 服务、XRCB 和 XRVD 包及反编译。剔除同哈希副本和未核实的硬件配置。",
+      "exclude": [
+        "libopenxr_monado.so",
+        "libqxr-compositor-imp-device.so",
+        "vendor/mtpwaipio.txt"
+      ]
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/runtime_service_dex",
+      "note": "两份 DEX 与 SnapdragonSpacesServices.apk 对应条目的 CRC 一致。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/runtime_service_jadx/sources/com/qualcomm/qti",
+      "note": "Spaces 服务的高通实现和接口，含运行时代理、输入、多会话、边界和 QXR 服务。排除通用依赖和独立模型占位类。",
+      "exclude": [
+        "max_capnproto",
+        "max_headtracker",
+        "max_trackognition",
+        "qnn_pkg",
+        "qnndelegate_pkg",
+        "qxrdepth/models",
+        "snpe_pkg",
+        "stereorectifywrapper_pkg",
+        "tflite_pkg",
+        "trackognition"
+      ]
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/LenovoKeyboardBridge/home-device-jadx/sources/com/lenovo",
+      "note": "VRX 桌面的联想 AppSpace、系统键盘、投屏、限制和通知服务反编译。桌面 APK 与 current-vrx-system 样本哈希相同。",
+      "exclude": [
+        "castsdk"
+      ]
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/LenovoKeyboardBridge/home-device-jadx/sources/com/qualcomm/qti",
+      "note": "VRX 桌面调用的 OpenXR、捕获和厂商硬件接口。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/LenovoKeyboardBridge/home-device-jadx/sources/com/qualcomm/spaces",
+      "note": "VRX 桌面调用的 OpenXR、捕获和厂商硬件接口。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/LenovoKeyboardBridge/home-device-jadx/sources/vendor/shadowcreator",
+      "note": "VRX 桌面调用的 OpenXR、捕获和厂商硬件接口。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/system_ime_analysis",
+      "note": "窗口管理、显示策略与输入法服务的五份系统反编译文件，位于 VRX 输入法分析目录，原始构建待核。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/OverlaySessionAnalysis/OverlaySession.apk",
+      "note": "VRX 的 com.qualcomm.qti.openxr.overlaysession 原包、清单和原生实现。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/OverlaySessionAnalysis/jadx/resources/AndroidManifest.xml",
+      "note": "VRX 的 com.qualcomm.qti.openxr.overlaysession 原包、清单和原生实现。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/OverlaySessionAnalysis/jadx/resources/lib/arm64-v8a/libnative-lib.so",
+      "note": "VRX 的 com.qualcomm.qti.openxr.overlaysession 原包、清单和原生实现。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/OverlaySessionAnalysis/jadx/sources/com/qualcomm/qti/openxr/overlaysession",
+      "note": "系统叠加会话的 OpenXR 实现、联想投屏及硬件接口反编译。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/OverlaySessionAnalysis/jadx/sources/com/lenovo/xr/casting",
+      "note": "系统叠加会话的 OpenXR 实现、联想投屏及硬件接口反编译。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/OverlaySessionAnalysis/jadx/sources/vendor/shadowcreator",
+      "note": "系统叠加会话的 OpenXR 实现、联想投屏及硬件接口反编译。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/LenovoPlayer-device.apk",
+      "note": "联想播放器的系统键盘集成研究，保留原包、Unity 提取物及键盘组件与调用点分析。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/player-data.unity3d",
+      "note": "联想播放器的系统键盘集成研究，保留原包、Unity 提取物及键盘组件与调用点分析。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/player-global-metadata.dat",
+      "note": "联想播放器的系统键盘集成研究，保留原包、Unity 提取物及键盘组件与调用点分析。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/player-libil2cpp.so",
+      "note": "联想播放器的系统键盘集成研究，保留原包、Unity 提取物及键盘组件与调用点分析。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/player-keyboard-components.json",
+      "note": "联想播放器的系统键盘集成研究，保留原包、Unity 提取物及键盘组件与调用点分析。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/player-keyboard-open-calls.json",
+      "note": "联想播放器的系统键盘集成研究，保留原包、Unity 提取物及键盘组件与调用点分析。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/player-dump/dump.cs",
+      "note": "联想播放器的 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/player-dump/il2cpp.h",
+      "note": "联想播放器的 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/player-dump/script.json",
+      "note": "联想播放器的 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/player-dump/stringliteral.json",
+      "note": "联想播放器的 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/player-dump/DummyDll/Assembly-CSharp.dll",
+      "note": "联想播放器的 IL2CPP 类型还原，仅选应用及联想组件。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "VRX_Output/keyboard-observation/player-dump/DummyDll/Lenovo.XR.OSK.dll",
+      "note": "联想播放器的 IL2CPP 类型还原，仅选应用及联想组件。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/badging.txt",
+      "note": "联想 VRX 官方串流前端 com.lenovo.xr.vrxstreaming 1.1.530 的包信息、清单、DEX 与 IL2CPP 输入。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/AndroidManifest.xmltree",
+      "note": "联想 VRX 官方串流前端 com.lenovo.xr.vrxstreaming 1.1.530 的包信息、清单、DEX 与 IL2CPP 输入。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/apk/AndroidManifest.xml",
+      "note": "联想 VRX 官方串流前端 com.lenovo.xr.vrxstreaming 1.1.530 的包信息、清单、DEX 与 IL2CPP 输入。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/apk/classes.dex",
+      "note": "联想 VRX 官方串流前端 com.lenovo.xr.vrxstreaming 1.1.530 的包信息、清单、DEX 与 IL2CPP 输入。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/apk/classes2.dex",
+      "note": "联想 VRX 官方串流前端 com.lenovo.xr.vrxstreaming 1.1.530 的包信息、清单、DEX 与 IL2CPP 输入。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/apk/classes3.dex",
+      "note": "联想 VRX 官方串流前端 com.lenovo.xr.vrxstreaming 1.1.530 的包信息、清单、DEX 与 IL2CPP 输入。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/apk/classes4.dex",
+      "note": "联想 VRX 官方串流前端 com.lenovo.xr.vrxstreaming 1.1.530 的包信息、清单、DEX 与 IL2CPP 输入。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/apk/lib/arm64-v8a/libil2cpp.so",
+      "note": "联想 VRX 官方串流前端 com.lenovo.xr.vrxstreaming 1.1.530 的包信息、清单、DEX 与 IL2CPP 输入。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/apk/assets/bin/Data/Managed/Metadata/global-metadata.dat",
+      "note": "联想 VRX 官方串流前端 com.lenovo.xr.vrxstreaming 1.1.530 的包信息、清单、DEX 与 IL2CPP 输入。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/jadx-cli/sources/com/lenovo",
+      "note": "串流前端的联想系统设置、键盘插件和 vrxstreaming 包反编译。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/jadx-cli/sources/vendor/shadowcreator",
+      "note": "串流前端中厂商 Nordic 硬件接口的反编译。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/il2cpp-dump/dump.cs",
+      "note": "联想串流前端的 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/il2cpp-dump/il2cpp.h",
+      "note": "联想串流前端的 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/il2cpp-dump/script.json",
+      "note": "联想串流前端的 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/il2cpp-dump/stringliteral.json",
+      "note": "联想串流前端的 IL2CPP 类型、方法、地址和字符串还原。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/il2cpp-dump/DummyDll/Assembly-CSharp.dll",
+      "note": "联想串流前端的 IL2CPP 类型还原，仅选应用及联想组件。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/il2cpp-dump/DummyDll/Lenovo.XR.OSK.dll",
+      "note": "联想串流前端的 IL2CPP 类型还原，仅选应用及联想组件。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/il2cpp-dump/DummyDll/Assembly-CSharp-firstpass.dll",
+      "note": "联想串流前端的 IL2CPP 类型还原，仅选应用及联想组件。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/libil2cpp.dynamic.txt",
+      "note": "联想串流前端的原生依赖及 OpenXR 调用字符串，供系统运行时对照。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/libil2cpp.strings.txt",
+      "note": "联想串流前端的原生依赖及 OpenXR 调用字符串，供系统运行时对照。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/libUnityOpenXR.dynamic.txt",
+      "note": "联想串流前端的原生依赖及 OpenXR 调用字符串，供系统运行时对照。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/libUnityOpenXR.strings.txt",
+      "note": "联想串流前端的原生依赖及 OpenXR 调用字符串，供系统运行时对照。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/RVRPlayer/AndroidManifest.xmltree",
+      "note": "VRX 预装 RVRPlayer 5.0.4 的组件信息、DEX 和播放器及 QXR 服务反编译。原包与旧回读 APK 的 SHA-256 一致。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/RVRPlayer/badging.txt",
+      "note": "VRX 预装 RVRPlayer 5.0.4 的组件信息、DEX 和播放器及 QXR 服务反编译。原包与旧回读 APK 的 SHA-256 一致。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/RVRPlayer/dex/classes.dex",
+      "note": "VRX 预装 RVRPlayer 5.0.4 的组件信息、DEX 和播放器及 QXR 服务反编译。原包与旧回读 APK 的 SHA-256 一致。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/RVRPlayer/jadx/sources/com",
+      "note": "VRX 预装 RVRPlayer 5.0.4 的组件信息、DEX 和播放器及 QXR 服务反编译。原包与旧回读 APK 的 SHA-256 一致。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/RVRPlayer/apk/lib/arm64-v8a",
+      "note": "预装串流播放器的原生入口、RVR、QXR 客户端及 OpenXR 加载器。",
+      "exclude": [
+        "libc++_shared.so",
+        "libsdptransform.so"
+      ]
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/RVRPlayer/libnative-activity.so.strings.txt",
+      "note": "预装 RVRPlayer 的原生入口、传输与 QXR 客户端静态字符串。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/RVRPlayer/libqxrcoreclient.so.strings.txt",
+      "note": "预装 RVRPlayer 的原生入口、传输与 QXR 客户端静态字符串。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/RVRPlayer/libqxrsplitclient.so.strings.txt",
+      "note": "预装 RVRPlayer 的原生入口、传输与 QXR 客户端静态字符串。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/RVRPlayer/librvr.so.strings.txt",
+      "note": "预装 RVRPlayer 的原生入口、传输与 QXR 客户端静态字符串。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/RVRPlayer/libsal-native.so.strings.txt",
+      "note": "预装 RVRPlayer 的原生入口、传输与 QXR 客户端静态字符串。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/lenovo_phase_20261101/native-decompiled",
+      "note": "头显端 RVRPlayer 的 libnative-activity.so 初次 反编译、汇编及调用关系表。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/lenovo_phase_20261101/native-g104-decompiled",
+      "note": "头显端 RVRPlayer 的 libnative-activity.so Ghidra 10.4 反编译、汇编及调用关系表。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/lenovo_phase_20261101/native-lp64-decompiled",
+      "note": "头显端 RVRPlayer 的 libnative-activity.so LP64 反编译、汇编及调用关系表。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/lenovo_phase_20261101/rvr-decompiled",
+      "note": "头显端 RVRPlayer 的 librvr.so 初次 反编译、汇编及调用关系表。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/lenovo_phase_20261101/rvr-g104-decompiled",
+      "note": "头显端 RVRPlayer 的 librvr.so Ghidra 10.4 反编译、汇编及调用关系表。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/lenovo_phase_20261101/rvr-lp64-decompiled",
+      "note": "头显端 RVRPlayer 的 librvr.so LP64 反编译、汇编及调用关系表。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/lenovo_phase_20261101/native-relocations.txt",
+      "note": "头显串流原生入口的 AArch64 重定位表，用于复核虚表和调用地址。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "analysis_official_streaming/lenovo_phase_impl_20261101/qxrcore-fetch-thread.asm",
+      "note": "文件头指明来自 RVRPlayer 的 libqxrcoreclient.so，记录 QXR 服务获取线程反汇编。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_official_streaming/lenovo_phase_20261101/REPORT.zh-CN.txt",
+      "note": "人工对照头显端反馈与官方 PC 端处理，记录帧同步还原依据。未收录 PC 二进制和独立工程。"
+    },
+    {
+      "origin": "comparison",
+      "path": "analysis_official_streaming/lenovo_phase_20261101/field-map.tsv",
+      "note": "串流端到端字段偏移与生产、消费关系对照，含头显端 librvr.so 的姿态及提交统计。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "tmp/vrx_native_rig_v167/stock-services.jar",
+      "note": "VRX 原生系统服务研究所用的 stock-services.jar，含两个 DEX，未找到足以归属 1154 的版本证据。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "tmp/vrx_imu_v168/quest-imu-acquisition.c",
+      "note": "Quest IMU 采集层的静态反编译或函数表。可确认研究对象为 Quest，具体机型和版本待核。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "tmp/vrx_imu_v168/quest-imu-acquisition.c.functions.txt",
+      "note": "Quest IMU 采集层的静态反编译或函数表。可确认研究对象为 Quest，具体机型和版本待核。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "tmp/vrx_imu_v168/quest-provider-imu.c",
+      "note": "Quest IMU 传感器提供服务的静态反编译或函数表。可确认研究对象为 Quest，具体机型和版本待核。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "tmp/vrx_imu_v168/quest-provider-imu.c.functions.txt",
+      "note": "Quest IMU 传感器提供服务的静态反编译或函数表。可确认研究对象为 Quest，具体机型和版本待核。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "tmp/vrx_imu_v168/quest-wrapper-imu.c",
+      "note": "Quest IMU HIDL 封装层的静态反编译或函数表。可确认研究对象为 Quest，具体机型和版本待核。"
+    },
+    {
+      "origin": "unconfirmed",
+      "path": "tmp/vrx_imu_v168/quest-wrapper-imu.c.functions.txt",
+      "note": "Quest IMU HIDL 封装层的静态反编译或函数表。可确认研究对象为 Quest，具体机型和版本待核。"
+    }
+  ]
+}

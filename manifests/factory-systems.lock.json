@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "vrx_readback": "GeekFlashTool_Readback_20261116195558772",
+  "originals": {
+    "quest3_v74/q3_50709660195100510.zip": {
+      "bytes": 1292319048,
+      "sha256": "737f7e8b985dc1918a93bbd91d673152785a52950bd61838586b2a6084e61640"
+    },
+    "quest_pro_v74/QPro_50658080129300330.zip": {
+      "bytes": 1398286222,
+      "sha256": "e03ab441edc8906d3cb598e0c5e54db9429b57c869a66c70c26ef4510a460e8c"
+    },
+    "vrx_1154/factory/super.img": {
+      "bytes": 6442450944,
+      "sha256": "712f13dceee2562e6f0001bd08fc5d7ed5698c9a169746eb586ee6c957a574e1"
+    },
+    "vrx_1154/vrx_persist.img": {
+      "bytes": 33554432,
+      "sha256": "163d60cc37470d5d2a8969fd17f8e7a06a0fb9c74b48863a9e3f42d87ee49c5b"
+    }
+  },
+  "quest3_partitions": {
+    "odm": {
+      "bytes": 74993664,
+      "sha256": "1efa4b4674aa540bf11f000484ea9019a19059e360a6919e14718bc72b7e688d"
+    },
+    "product": {
+      "bytes": 343236608,
+      "sha256": "15cacd29cc959b79771c50cb91ee72e00a376c265253b7f935df29391c955185"
+    },
+    "system": {
+      "bytes": 923602944,
+      "sha256": "8c6f3144e7cdbb963bcfb5a76f29054c316679d473e0279cde2e5ba53bbb8ef3"
+    },
+    "system_ext": {
+      "bytes": 1410080768,
+      "sha256": "27dff6401a7a1e8d4192b631e669f1e8c218d1a7c866cd07f507956b19763d60"
+    },
+    "vendor": {
+      "bytes": 466399232,
+      "sha256": "ea6c2c8b37e2845fa05e5fa4b831e44f6b26b56b03d8ed498a5321b4629dbccb"
+    }
+  },
+  "quest3_dlkm": {
+    "odm_dlkm": {
+      "bytes": 1474560,
+      "sha256": "999aa0e21779b9f67599dc8890e5c5e8ada9d39779eb0ab3f161e51b3038dd06"
+    },
+    "vendor_dlkm": {
+      "bytes": 64884736,
+      "sha256": "4f924a8f484a8aa309fc050b0de2013e8cf87c5f21d44e09016b437f8454aa77"
+    }
+  },
+  "approved_apex": {
+    "path": "android_12l_gsi/gsi_vndk_v30.apex",
+    "bytes": 114774647,
+    "sha256": "cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a"
+  }
+}
