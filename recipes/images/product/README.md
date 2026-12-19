@@ -1,16 +1,29 @@
 # PRODUCT 离线配方
 
-此目录是实际运行过的 PRODUCT 局部构建实现，不是完整 V365 刷机包。
+此目录从锁定的 Quest Pro v74 原厂 `quest_product.img` 直接重建
+2026-12-18 `PRODUCT_B` 基础层，不是完整五分区刷机包。
 
-## 已实现的唯一修改
+## 已实现的源码规则链
 
 1. 从 SHA256 已锁定的 Quest Pro v74 原始 `quest_product.img` 建立全新副本。
-2. 删除两项 VRX 不支持的硬件能力声明：眼动、面捕。手势声明与其他文件不删。
-3. 默认仅将 `/etc/build.prop` 的显示宽度 `ro.ovr.timewarpViewportWidth=3600` 改为 `4560`。可用 `--features-only` 跳过此项。
-4. 不读取历史实验父镜像，不从 V365 成品复制文件，不修改 USB/调试、安全策略、验证启动或设备。
+2. 复现 `probe_usb_v2` 的历史规则：将 `/etc/build.prop` 的
+   `persist.sys.usb.config=none` 改为 `adb`，写入时间固定在历史回执对应的
+   `2026-11-16T14:10:20Z`。该阶段镜像 SHA256 精确等于
+   `d496483c7dc33a2dfa10d49d21bb485176735fe1df31c98fe7b7527f9f05eb76`。
+3. 复现 timewarp 规则：将 `/etc/build.prop` 的显示宽度
+   `ro.ovr.timewarpViewportWidth=3600` 改为 `4560`。该阶段镜像 SHA256
+   精确等于 `34d454887be1f89ec79d29c7afe899f0bfbf02904804962ab13a214ea75eff69`。
+4. 复现 12 月 15 日清理规则：删除两项 VRX 不支持的硬件能力声明
+   `/etc/permissions/oculus.hardware.vr.eyetracking.xml` 和
+   `/etc/permissions/oculus.hardware.vr.facetracking.xml`，写入时间固定在
+   历史清理回执对应的 `2026-12-14T17:00:13Z`。
+5. 最终镜像精确等于 `PRODUCT_B` 基础层 SHA256
+   `6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d`。
+6. 不读取历史实验父镜像，不从 V365 成品复制文件，不修改安全策略、验证启动
+   或设备；历史父镜像只用于核对上述阶段哈希和时间来源。
 
 原厂输入 SHA256：`4752ae78d0cf103ad5a2849b26209879cefec362f22d663878832af079fc28da`。
-V365 比较基准 SHA256：`6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d`。
+2026-12-18 B 基础层 SHA256：`6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d`。
 历史构建记录中的父镜像并非该原厂输入。本配方不借用那个历史父镜像，避免隐藏依赖。
 
 ## 运行
@@ -36,17 +49,19 @@ python -I -B -u recipes/images/product/build_product.py `
 - 输入及工具 SHA256 不符合，立即失败，不生成镜像。
 - 原始镜像和生成镜像分别运行 `e2fsck -fn`，只读验证，非零失败。
 - 遍历整个文件树，不静默跳过任何路径。比较路径、类型、内容哈希、大小、uid/gid、mode、链接计数及所有 xattr。
-- 只容许上述两项删除和可选单项显示宽度变化；否则失败。
+- 默认只容许上述两项删除及 `/etc/build.prop` 的 USB/显示宽度变化；否则失败。
 - 保留镜像长度和文件系统外尾部，修改前后重新计算原厂输入的完整哈希；提供参考镜像时也核对它保持不变。
-- ext4 工具使用固定 UTC 时间以便复测容器级重现性；是否位相同以两次输出实际比较为准。
+- 两个 debugfs 阶段使用历史回执中可追溯的固定 UTC 时间，确保容器簿记和
+  inode 删除时间可重复。
 - `result.json`、原厂与输出完整树快照、debugfs 与 fsck 日志在输出目录；提供比较镜像时才另写参考树和 `candidate_to_v365` 差异。
 - 返回 0 仅表示**本局部配方及边界验证通过**，不表示 V365 完整重建或可刷写。`deployable=false` 和 `exact_v365_match_claimed=false` 明确保留。
 
 ## 已知未完成项
 
-V365 的 `/etc/build.prop` 除显示宽度之外还包含一项 USB/调试配置差异。本配方保持原厂 USB 配置不变，故与 V365 仍有这一文件的哈希、长度差异。不能把它宣称为精确 V365 重建。
-
-容器内时间、inode 编号、extent 位置、空闲空间、superblock 记账字段不参与语义文件树对比；完整镜像 SHA 单独记录。文件系统检查通过不代表验证启动、实机启动、性能或五分区整包验收通过。尾部不更新、不重签、不绕过安全验证，生成品仅供离线检查。
+当前配方已经闭合 `PRODUCT_B` 整张 339,931,136 字节镜像，并核对为 0 字节差异。
+仍未闭合的是其余四张 B 槽镜像和完整五分区交付包；文件系统检查通过不代表
+验证启动、实机启动、性能或五分区整包验收通过。尾部不更新、不重签、不绕过
+安全验证，生成品仅供离线检查。
 
 ## 测试
 
@@ -75,7 +90,10 @@ python -I -B recipes/images/product/verify_product_receipt.py `
 | `2` | 已列的证据无冲突，但只提供了部分文件或哈希前缀，不能确认全覆盖。 |
 | `3` | JSON 或证据格式无效，或证据文件不存在。 |
 
-所附 slot `_b` 收据是上游独立只读采集的一条实际文件哈希。已用现成树 JSON 实测：本构建的 `/etc/build.prop` 不匹配（1）；旧 V365 产品镜像的事先导出树匹配这一项，但整体证据依旧不足（2）。这不证明同一设备上的其他文件、元数据、镜像位级内容、启动或实际运行与 V365 一致；工具也不认证收据来源。
+所附 slot `_b` 收据是上游独立只读采集的一条实际文件哈希。当前构建的
+`/etc/build.prop` 与该条哈希匹配，但收据仍是 `partial`，因此返回 2；这表示
+已列证据无冲突但不能确认全覆盖。它不证明同一设备上的其他文件、元数据、
+启动或实际运行一致；工具也不认证收据来源。
 
 ```powershell
 python -I -B recipes/images/product/test_product_receipt.py
@@ -133,11 +151,11 @@ subprocess.run(
 report_path = harness / result_path / "result.json"
 report = json.loads(report_path.read_text(encoding="utf-8"))
 if (report["reference_compared"] or report["e2fsck_exit"] != 0
-        or report["candidate_sha256"] != "a78810cde5ec4a32808c2fb3ffb13f4f62b6be247ecd08fd7eb5a6b4ed0c9217"):
+        or report["candidate_sha256"] != "6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d"):
     raise SystemExit("Clean-harness result differs from the verified bounded recipe")
 print("Verified offline candidate; not a V365 release:", report_path)
 '@ | py -3.10 -I -B -u -X utf8 -
 ```
 
-执行过的同类隔离验证输出位于 `out/product/no_reference_harness/project/out/product/build001/result.json`。上面核对的是本配方候选哈希，不是 V365 成品哈希。
+执行过的同类隔离验证输出位于 `out/product/no_reference_harness/project/out/product/build001/result.json`。上面核对的是 2026-12-18 `PRODUCT_B` 基础层哈希；它仍不是完整五分区交付包。
 

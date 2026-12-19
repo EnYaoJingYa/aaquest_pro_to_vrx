@@ -20,7 +20,13 @@ REFERENCE_SHA = "6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38
 EXT4_PY_SHA = "a416e4d414aaef75214b3c977692275ec0b9351b0a59edcdd90237cfbc52275a"
 CRC_EXTENSION_SHA = "15bcc02b5bbab49ec983cef4ccc7d9f42ef1f111935943a8e2b392ed1f8a7e13"
 PROP_SHA = "a156667275e75d309890133a19692b8af1c6687988ef7d724c8b3fffef59cdf3"
-GEOMETRY_PROP_SHA = "20123f0504bbe703e18110867438c12d0d24a3f2777e3aca358bbcf7e53bf06c"
+V2_PROP_SHA = "2f51f56d73b1c59318ceb75c117c62ab763cb6e734c9bc8390a56c37f7de23c5"
+TARGET_PROP_SHA = "4a801b8a322a0c2c76470c394e00a7c303b003a27693f6ee98adca2f76c2f276"
+V2_IMAGE_SHA = "d496483c7dc33a2dfa10d49d21bb485176735fe1df31c98fe7b7527f9f05eb76"
+TIMEWARP_IMAGE_SHA = "34d454887be1f89ec79d29c7afe899f0bfbf02904804962ab13a214ea75eff69"
+STAGE1_TIME = "20261116141020"  # probe_usb_v2 build: 2026-11-16 14:10:20 UTC
+STAGE2_TIME = "20261214170013"  # offline_vrx_product_features build: 2026-12-14 17:00:13 UTC
+SYSTEM_FILE_LABEL = b"u:object_r:system_file:s0\0"
 IMAGE_BYTES = 339931136
 REMOVALS = {
     "/etc/permissions/oculus.hardware.vr.eyetracking.xml": "e0e177f5b75f377d11735ca79036e2bd43687f825e7570e31350021f8b0c7dff",
@@ -190,6 +196,54 @@ def tree_diff(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def stage_usb_adb(candidate: Path, output: Path, toolchain: Path) -> dict[str, Any]:
+    """Recreate the reviewed probe_usb_v2 USB-ADB build.prop replacement."""
+    from ext4 import Volume
+
+    with candidate.open("rb") as stream:
+        volume = Volume(stream, offset=0)
+        data = volume.inode_at("/etc/build.prop").open().read()
+    require(hashlib.sha256(data).hexdigest() == PROP_SHA, "Unexpected source build.prop")
+    old = b"\npersist.sys.usb.config=none\n"
+    new = b"\npersist.sys.usb.config=adb\n"
+    require(data.count(old) == 1, "Expected one original USB configuration")
+    updated = data.replace(old, new)
+    require(
+        hashlib.sha256(updated).hexdigest() == V2_PROP_SHA,
+        "USB-ADB build.prop does not match the historical V2 content identity",
+    )
+    prop = output / "product_build.prop"
+    prop.write_bytes(updated)
+    label = output / "product_build.prop.security.selinux"
+    label.write_bytes(SYSTEM_FILE_LABEL)
+    commands = output / "stage1-usb-adb.debugfs.txt"
+    commands.write_text(
+        f"set_current_time {STAGE1_TIME}\n"
+        "rm /etc/build.prop\n"
+        "cd /etc\n"
+        "write product_build.prop build.prop\n"
+        "set_inode_field /etc/build.prop uid 0\n"
+        "set_inode_field /etc/build.prop gid 0\n"
+        "set_inode_field /etc/build.prop mode 0100644\n"
+        "ea_set -f product_build.prop.security.selinux /etc/build.prop security.selinux\n",
+        encoding="ascii",
+    )
+    rc = run_tool(
+        [str(toolchain / "debugfs.exe"), "-w", "-f", str(commands), str(candidate)],
+        output / "debugfs-usb-adb.log",
+        cwd=output,
+    )
+    require(rc == 0, f"debugfs USB-ADB stage failed: {rc}")
+    require(sha256(candidate) == V2_IMAGE_SHA, "V2 USB-ADB stage image identity differs")
+    return {
+        "path": "/etc/build.prop",
+        "property": "persist.sys.usb.config",
+        "before": "none",
+        "after": "adb",
+        "stage_image_sha256": V2_IMAGE_SHA,
+    }
+
+
 def patch_geometry(candidate: Path) -> dict[str, Any]:
     """Replace one reviewed, same-length display property only.
 
@@ -203,9 +257,9 @@ def patch_geometry(candidate: Path) -> dict[str, Any]:
         volume = Volume(stream, offset=0)
         inode = volume.inode_at("/etc/build.prop")
         data = inode.open().read()
-        require(hashlib.sha256(data).hexdigest() == PROP_SHA, "Unexpected source build.prop")
+        require(hashlib.sha256(data).hexdigest() == V2_PROP_SHA, "Unexpected V2 build.prop")
         require(data.count(old) == 1, "Expected one original viewport property")
-        require(b"persist.sys.usb.config=none\n" in data, "Unexpected original USB configuration")
+        require(b"persist.sys.usb.config=adb\n" in data, "Expected reviewed USB ADB configuration")
         require(not inode.is_inline and inode.has_extents, "Unsupported build.prop storage")
         file_offset = data.index(old)
         block_size = inode.block_size
@@ -223,12 +277,32 @@ def patch_geometry(candidate: Path) -> dict[str, Any]:
             require(stream.read(1) == bytes([before]), "Raw-byte precondition mismatch")
             stream.seek(offset)
             stream.write(bytes([after]))
-    return {"property": "ro.ovr.timewarpViewportWidth", "before": "3600", "after": "4560"}
+    with candidate.open("rb") as stream:
+        volume = Volume(stream, offset=0)
+        patched = volume.inode_at("/etc/build.prop").open().read()
+    require(
+        hashlib.sha256(patched).hexdigest() == TARGET_PROP_SHA,
+        "Viewport-patched build.prop differs from the reviewed B-base identity",
+    )
+    require(sha256(candidate) == TIMEWARP_IMAGE_SHA, "Timewarp stage image identity differs")
+    return {
+        "property": "ro.ovr.timewarpViewportWidth",
+        "before": "3600",
+        "after": "4560",
+        "stage_image_sha256": TIMEWARP_IMAGE_SHA,
+    }
 
 
-def run_tool(arguments: list[str], logfile: Path) -> int:
+def run_tool(arguments: list[str], logfile: Path, cwd: Path | None = None) -> int:
     """Run a pinned local filesystem tool without shell/network/device access."""
-    result = subprocess.run(arguments, capture_output=True, timeout=120, check=False, env={**os.environ, "TZ": "UTC"})
+    result = subprocess.run(
+        arguments,
+        cwd=cwd,
+        capture_output=True,
+        timeout=120,
+        check=False,
+        env={**os.environ, "TZ": "UTC"},
+    )
     logfile.write_bytes(result.stdout + result.stderr)
     return result.returncode
 
@@ -265,7 +339,10 @@ def main() -> int:
         "exact_v365_match_claimed": False,
         "filesystem_check_is_not_verified_boot_validation": True,
         "security_configuration_changed": False,
-        "debugfs_bookkeeping_time_utc": "2009-01-01T00:00:00Z",
+        "debugfs_bookkeeping_times_utc": {
+            "usb_adb_parent": "2026-11-16T14:10:20Z",
+            "feature_cleanup": "2026-12-14T17:00:13Z",
+        },
         "comparison_fields": ["path", "type", "content_sha256", "size", "uid", "gid", "mode", "links", "xattrs"],
         "comparison_exclusions": ["timestamps", "inode_number", "extent_placement", "free_space", "superblock_bookkeeping"],
     }
@@ -282,27 +359,43 @@ def main() -> int:
         require(rc == 0, f"Original filesystem not clean: e2fsck exit {rc}")
         shutil.copyfile(source, candidate)
         require(sha256(candidate) == SOURCE_SHA, "Fresh copy hash mismatch")
+        if not args.features_only:
+            report["usb_adb_change"] = stage_usb_adb(candidate, output, toolchain)
+            report["geometry_change"] = patch_geometry(candidate)
         commands = output / "remove-two.debugfs.txt"
-        # Freeze debugfs bookkeeping time for repeatable offline candidates.
-        commands.write_text("set_current_time 20090101000000\n" + "".join(f"rm {path}\n" for path in REMOVALS), encoding="ascii")
-        rc = run_tool([str(toolchain / "debugfs.exe"), "-w", "-f", str(commands), str(candidate)], output / "debugfs.log")
+        commands.write_text(
+            f"set_current_time {STAGE2_TIME}\n"
+            + "".join(f"rm {path}\n" for path in REMOVALS),
+            encoding="ascii",
+        )
+        rc = run_tool(
+            [str(toolchain / "debugfs.exe"), "-w", "-f", str(commands), str(candidate)],
+            output / "debugfs.log",
+        )
         require(rc == 0, f"debugfs failed: {rc}")
         if not args.features_only:
-            report["geometry_change"] = patch_geometry(candidate)
+            require(sha256(candidate) == REFERENCE_SHA,
+                    "Final PRODUCT does not match the reviewed 2026-12-18 B-base identity")
         rc = run_tool([str(toolchain / "e2fsck.exe"), "-fn", str(candidate)], output / "fsck-candidate.txt")
         report["e2fsck_exit"] = rc
         require(rc == 0, f"Candidate filesystem not clean: e2fsck exit {rc}")
         generated = snapshot(candidate)
         save_json(output / "candidate-tree.json", generated)
         changes = tree_diff(baseline, generated)
-        expected_changed = {} if args.features_only else {"/etc/build.prop": ["sha256"]}
+        expected_changed = (
+            {}
+            if args.features_only
+            else {"/etc/build.prop": ["sha256", "size"]}
+        )
         require(changes == {"removed": sorted(REMOVALS), "added": [], "changed": expected_changed}, "Unexpected candidate file/metadata changes")
         if not args.features_only:
-            require(generated["entries"]["/etc/build.prop"]["sha256"] == GEOMETRY_PROP_SHA, "Viewport-only property content mismatch")
+            require(generated["entries"]["/etc/build.prop"]["sha256"] == TARGET_PROP_SHA,
+                    "Final build.prop content mismatch")
         require(generated["tail_sha256"] == baseline["tail_sha256"], "Unexpected trailing bytes mutation")
         require(generated["image_bytes"] == IMAGE_BYTES, "Candidate image length changed")
         report.update({
             "status": "bounded_recipe_passed_not_v365_release",
+            "exact_20261218_B_base_expected": not args.features_only,
             "candidate_sha256": generated["image_sha256"],
             "candidate_bytes": generated["image_bytes"],
             "candidate_entries": generated["entry_count"],
@@ -312,7 +405,7 @@ def main() -> int:
             "candidate_to_v365": tree_diff(generated, target) if target is not None else None,
             "tail_unchanged": True,
             "runtime_validated": False,
-            "remaining_gap": "V365 build.prop also contains a USB/debug configuration difference, intentionally not reproduced; image container metadata may differ. No AVB edits or deployment validation performed.",
+            "remaining_gap": "The default recipe reproduces the 2026-12-18 PRODUCT_B base identity from locked stock and source rules. It is not a complete five-partition package and does not include runtime validation.",
         })
         exit_code = 0
     except Exception as exc:

@@ -20,7 +20,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = "tests/v365_driver/reviewed-inputs.json"
-CATALOG_SHA256 = "51df6f0ca1478009969a2499d1c3efab0c75b8355e17e75dae35df0b9441ed6d"
+CATALOG_SHA256 = "2c2791bc521ce5b6fa58e7213a36e4dab1240e43500c59a1abcd0e2bd360a3e5"
 TARGETS = ("product", "clocks", "controller-session")
 REPARSE_POINT = 0x400
 ORIGINAL_IMAGES = {
@@ -32,11 +32,11 @@ ORIGINAL_IMAGES = {
 BUILDS = {
     "product": {
         "script": "recipes/images/product/build_product.py",
-        "script_sha256": "cb870e214582ce0507000780f92652b486216ed82e737104beb3341ab48ee26f",
+        "script_sha256": "65f8957fede12fb9500daac5af8b9a167c23c58945e66291405561b5007f8520",
         "args": ["--source", "inputs/blobs/quest_pro_v74/quest_product.img", "--toolchain", "toolchain/local/ext4",
                  "--ext4-module", "toolchain/local/python-ext4", "--output", "out/product/driver"],
         "receipt": "out/product/driver/result.json", "artifact": "out/product/driver/product.candidate.img",
-        "sha256": "a78810cde5ec4a32808c2fb3ffb13f4f62b6be247ecd08fd7eb5a6b4ed0c9217", "bytes": 339931136,
+        "sha256": "6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d", "bytes": 339931136,
     },
     "clocks": {
         "script": "src/odm/clocks/build_clocks.py",
@@ -56,7 +56,7 @@ BUILDS = {
 }
 FULL_BLOCKERS = [
     "No reviewed complete system/system_ext/vendor/odm image recipes; three components are not five complete partitions.",
-    "Bounded PRODUCT deliberately differs from V365 and cannot be published as its reconstruction.",
+    "PRODUCT now reproduces the 2026-12-18 B base, but the other four B-slot images and complete package are not yet rebuilt.",
     "No complete source closure for changed XR/APEX or camera modules.",
     "No all-nonuserdata physical partition and A/B/super reconstruction policy.",
     "No independently verified complete original-readback acceptance receipt; base B ranges are insufficient.",

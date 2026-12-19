@@ -20482,9 +20482,9 @@
         "sha256": "4752ae78d0cf103ad5a2849b26209879cefec362f22d663878832af079fc28da"
       },
       {
-        "bytes": 17573,
+        "bytes": 21209,
         "path": "recipes/images/product/build_product.py",
-        "sha256": "cb870e214582ce0507000780f92652b486216ed82e737104beb3341ab48ee26f"
+        "sha256": "65f8957fede12fb9500daac5af8b9a167c23c58945e66291405561b5007f8520"
       },
       {
         "bytes": 292883,

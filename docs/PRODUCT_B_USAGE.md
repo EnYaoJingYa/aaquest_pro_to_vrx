@@ -2,23 +2,86 @@
 
 在 Windows 工程根目录执行：
 
-`E:\Gao_Ji\ThinkReality_VRX\VRX_Work\rom_v74_vrx\aaquest_pro_to_vrx`
+`E:\Gao_Ji\ThinkReality_VRX\analysis_quest\rom_v74_vrx\aaquest_pro_to_vrx`
 
-## 只构建 PRODUCT
+## 当前结果：2026-12-18 B 基础层已精确重建
 
-使用 Windows x64 Python 3.10。构建驱动把审核过的原厂输入、配方和工具复制到本次独立目录；回读和历史成品不参与构建。
+当前配方从锁定的 Quest Pro v74 原厂 `quest_product.img` 直接生成：
+
+- 大小：**339,931,136 字节**
+- SHA-256：`6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d`
+- 与 12 月 18 日手动回读的 `product_b` 基础层比较：**0 字节差异**
+- `e2fsck -fn`：退出码 `0`
+
+对应新构建输出：
+
+- `out/product/product-exact-b-test/product.candidate.img`
+- `out/product/product-exact-b-test/result.json`
+- 独立比较：`candidate_vs_manual_b_base.differing_bytes = 0`，退出码 `0`
+
+这只验收 **PRODUCT_B 基础镜像字节一致**。它不是 COW 合并态、A 槽、五分区
+整包或实机功能验收。
+
+## 源码规则与历史来源
+
+配方只把锁定原厂镜像当构建输入，历史父镜像只用于核对阶段身份和时间来源：
+
+1. **原厂输入**
+
+   `inputs/blobs/quest_pro_v74/quest_product.img`，SHA-256
+   `4752ae78d0cf103ad5a2849b26209879cefec362f22d663878832af079fc28da`
+
+2. **V2 / `probe_usb_v2` 规则**
+
+   把 `/etc/build.prop` 的 `persist.sys.usb.config=none` 改为 `adb`，保留
+   Quest 系统文件属性和 SELinux 标签。历史 `probe_usb_v2` 构建时间为
+   `2026-11-16T14:10:20Z`，阶段镜像 SHA-256：
+   `d496483c7dc33a2dfa10d49d21bb485176735fe1df31c98fe7b7527f9f05eb76`
+
+3. **TimeWarp 规则**
+
+   在同一文件把 `ro.ovr.timewarpViewportWidth=3600` 改为 `4560`。历史
+   `probe_usb_vrx_timewarp_native` 阶段镜像 SHA-256：
+   `34d454887be1f89ec79d29c7afe899f0bfbf02904804962ab13a214ea75eff69`
+
+4. **12 月 15 日清理规则**
+
+   删除两份 VRX 不支持的硬件能力声明：
+
+   - `/etc/permissions/oculus.hardware.vr.eyetracking.xml`
+   - `/etc/permissions/oculus.hardware.vr.facetracking.xml`
+
+   历史 `offline_vrx_product_features_20261215` 构建时间为
+   `2026-12-14T17:00:13Z`。最终镜像即
+   `6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d`。
+
+历史 49 字节差异对应的旧候选 `a78810cd…c9217` 及旧比较回执仍保留为历史
+记录；新配方已经补齐此前遗漏的 USB-ADB 规则和两段可追溯的 debugfs 写入时间。
+
+## 构建入口
+
+### 统一源码入口
 
 ```powershell
-python -I -B tools/build_v365_offline.py --mode components --targets product --run-name run-product-b-new
+python -B tools/build_sources.py --lanes product --run-name product-b-new
 ```
 
-每次换一个未使用的 `run-...` 名称，仅用小写字母、数字和连字符，不能覆盖旧目录。输出位于：
+### 独立驱动
+
+使用 Windows x64 Python 3.10；每次换一个未使用的 `run-...` 名称：
+
+```powershell
+python -I -B tools/build_v365_offline.py `
+  --mode components --targets product --run-name run-product-b-exact
+```
+
+输出：
 
 - 驱动回执：`out/independent_build/<运行名>/result.json`
 - 候选镜像：`out/independent_build/<运行名>/product/project/out/product/driver/product.candidate.img`
-- 配方回执：与候选镜像同目录的 `result.json`，含构建校验结果。
+- 配方回执：同目录 `result.json`
 
-需要直接用单一 PRODUCT 配方时，可另选未使用的 `out/product/` 子目录：
+### 单独运行公式
 
 ```powershell
 python -I -B -u recipes/images/product/build_product.py `
@@ -28,60 +91,33 @@ python -I -B -u recipes/images/product/build_product.py `
   --output out/product/product-b-local-new
 ```
 
-[本地输入锁](../manifests/local-inputs.lock.json) 和驱动的 [审核输入名单](../tests/v365_driver/reviewed-inputs.json) 固定原厂文件、配方和工具。原厂 Quest Pro v74 `quest_product.img` 大小为 339,931,136 字节，SHA-256 为 `4752ae78d0cf103ad5a2849b26209879cefec362f22d663878832af079fc28da`。配方使用工程随附的 Cygwin `debugfs` 和 `e2fsck` 1.44.5、DLL 及 Python ext4 读取模块，不要换成 PATH 中的同名工具。
+`--features-only` 保留旧的有限诊断模式，只删除两份 XML，不应用 USB-ADB 和
+显示视口规则，不用于精确重建 PRODUCT_B。
 
-- `debugfs` 只按现有审核配方处理新候选副本，不写入原厂输入、回读或设备。
-- `e2fsck -fn` 分别强制只读检查原厂输入和候选的文件系统。不自动修复；退出 0 不代表候选与 B 区逐字节一致、不代表功能或发布验收。
-
-## 与已授权的 12 月 18 日 B 区参考分开验收
-
-只用于比较的基准，是手动回读 `super.img` 中的 `product_b` 基础层。不是 A 槽，不包含写时复制层或合并后的运行状态，也不是 V365 发布包。查看[已有只读比较回执](../tests/product_recovery_20261218/fresh_stock_only_receipt.json)不需要打开任何镜像：
+## 只读比较
 
 ```powershell
-$r = Get-Content -Raw -LiteralPath '.\tests\product_recovery_20261218\fresh_stock_only_receipt.json' | ConvertFrom-Json
-$r.comparison.candidate_vs_manual_b_base |
-  Select-Object image_bytes, differing_bytes, bytes_equal, left_sha256, right_sha256
+python -I -B tests/product_recovery_20261218/compare_product_layout.py `
+  --candidate out/product/product-exact-b-test/product.candidate.img `
+  --reviewed-b-table-sha256 b2f19c047c4154dcd116553a39cb38d5650361fddaa9ec68049785620883fbbb
 ```
 
-该既有回执记录：候选通过只读文件系统检查，但与 B 区基准差 **49 字节**，其中主超级块 5、inode 表 25、未归类 19。它只证明对应候选的结果，不能当作新一次构建或新一次比较。新运行需有自己的构建回执，再与同一获准基准单独比较；本说明未重新构建、读取回读或验证实机功能。
+退出 `0` 表示 339,931,136 字节全部相等。比较器只读 12 月 18 日手动回读和
+候选，不把回读写进构建。
 
-## 已验证的独立构建：run-product-b-20261219-r7f2
+## 测试
 
-- [构建驱动回执](../out/independent_build/run-product-b-20261219-r7f2/result.json)：退出码 `0`，状态 `components_built_not_release`。
-- [候选镜像](../out/independent_build/run-product-b-20261219-r7f2/product/project/out/product/driver/product.candidate.img)：339,931,136 字节，SHA-256 `a78810cde5ec4a32808c2fb3ffb13f4f62b6be247ecd08fd7eb5a6b4ed0c9217`。
-- [配方回执](../out/independent_build/run-product-b-20261219-r7f2/product/project/out/product/driver/result.json)：`e2fsck_exit=0`，`reference_compared=false`，`deployable=false`。
+```powershell
+python -I -B recipes/images/product/test_product.py
+python -I -B recipes/images/product/test_product_receipt.py
+python -I -B tests/v365_driver/test_driver.py
+python -I -B tests/product_recovery_20261218/test_compare_product_layout.py
+```
 
-新候选的 SHA-256 与上面既有 B 区比较回执对应的候选一致。49 字节是那次比较记录的差异；**本轮未重新比较 B 区**。
+## 仍需区分的验收层级
 
-## 12 月 15 日改动已纳入现有配方
-
-现有 [PRODUCT 构建配方](../recipes/images/product/build_product.py) 已经把下面两份硬件能力声明列为唯一允许删除的 XML，并核对原文件的哈希。最近一次 `run-product-b-20261219-r7f2` 使用的配方与当前工程文件逐字节一致，没有重复加规则：
-
-- `/etc/permissions/oculus.hardware.vr.eyetracking.xml`
-- `/etc/permissions/oculus.hardware.vr.facetracking.xml`
-
-显示视口是单独的步骤，`--features-only` 会跳过它，不改变这两项 XML 删除规则。
-
-12 月 15 日 01:03（北京时间）的聊天回执记录，当时的清理版正常开机，系统报告的能力为眼动 `false`、硬件面捕 `false`、手部追踪 `true`。`true` 只是手部追踪能力声明，不等于已验证实机手部动作。
-
-这两项改动已在当前候选中，不能据此判整张 PRODUCT_B 一致。当前候选和先前参加比较的候选 SHA-256 相同；先前与 B 区基准仍有 49 字节差异，本轮未重新比较。
-
-## 历史 PRODUCT 产物的衔接
-
-已核对的历史顺序：V2 `product.img`（SHA-256 `d496483c…eb76`）→ timewarp 阶段的 PRODUCT（SHA-256 `34d454887be1f89ec79d29c7afe899f0bfbf02904804962ab13a214ea75eff69`）→ 12 月 15 日清理版 PRODUCT（SHA-256 `6e612ed0…c38d`）。
-
-工程上一级的 `offline_vrx_product_features_20261215/build.json` 把 `34d45488…eff69` 明确记作 12 月 15 日 `product.img` 的 `previous_sha256`；该产物大小是 339,931,136 字节。这条记录和上一阶段的 V2 来源记录能确定产物的先后关系，但不把 timewarp 产物指定为某一个版本号，也不能定位文件系统元数据差异由哪个步骤写入。
-
-这些历史产物只用于追溯，不参与当前构建。本次只补记来源，没有重建或重做 B 区比较。此前记录的 49 字节差异没有变化。
-
-## V2 原始构建回执的边界
-
-V2 的 PRODUCT 随构建完成，外层进程退出码为 `0`；历史记录中的 `debugfs` 和 `e2fsck` 都报告版本 `1.44.5`，PRODUCT 也有只读文件系统检查通过的回执。静态来源核对确认：旧流程在本地生成临时文本，再把它作为文件替换输入。这不是一条已经独立验证、可安全重建的普通改动规则，也没有找到当时可复跑的固定时钟或文件时间生成规则。
-
-后来经核实的两份能力声明删除是另一项改动，现有配方已独立实现。当前候选与先前比较的候选哈希相同；先前对 B 区的比较仍差 49 字节：主超级块 5、inode 表 25、未分类的文件系统字节 19。本次只补记证据，未重建或重新比较。
-
-## B 区三个普通项的核对结果
-
-另行对 12 月 18 日手动回读中的 `PRODUCT_B` 基础层做了单项只读复核。显示视口字段只找到一次，值为 `4560`（返回 `{"value":4560,"count":1}`，退出码 `0`）；当前 `run-product-b-20261219-r7f2` 候选的该字段也是 `4560`。两份眼动和硬件面捕声明的缺失由已有 B 区 SHA-256 与 12 月 15 日清理后文件清单的对应关系确认，并非本次重新读取这两个文件。
-
-这三个普通项与候选一致，但不是整张 PRODUCT_B 一致。本轮没有重新计算完整 B 区哈希、检查 A 区或合并层、连接实机或重新构建。仍以此前同 SHA-256 候选的比较结果为准：差 49 字节，本次单项核对不改变这个结论。
+- 已通过：PRODUCT_B 基础层的离线源码重建、完整 SHA-256 与逐字节比较、只读
+  `e2fsck`。
+- 未包含：`product_b-cow` 合并运行态、A 槽、完整五分区包、设备刷写。
+- 未进行：真机启动、应用运行、透视/追踪或性能验证。
+- 当前仍有安全策略和 AVB 尾部不修改的边界；该镜像不是刷机交付包。
