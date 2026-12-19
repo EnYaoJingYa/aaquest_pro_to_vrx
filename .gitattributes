@@ -1,4 +1,7 @@
 * -text
+# V286 source receipt covers the original CRLF line endings.
+src/system-ext/camera_v286/vrx_meta_camera_fmq_source.cpp whitespace=cr-at-eol
+src/system-ext/camera_v286/vrx_meta_camera_platform.cpp whitespace=cr-at-eol
 src/odm/qvr-pose-probe/include/openxr/* -whitespace
 src/odm/ssc-imu-temperature/vrx_ssc_imu_temperature.cpp -whitespace
 # Preserve the final blank line of the original V273 assembler source.

@@ -318,7 +318,7 @@ def cvp_policy(images: dict[str, Path]) -> bytes:
     return "\n".join(lines).encode()
 
 
-def policies(images: dict[str, Path]) -> dict[str, bytes]:
+def policies(images: dict[str, Path], *, stop_at_v284: bool = False) -> dict[str, bytes]:
     """Apply the ordered source fragments and recompute the platform mapping digest."""
     path = "etc/selinux/system_ext_sepolicy.cil"
     digest = "etc/selinux/system_ext_sepolicy_and_mapping.sha256"
@@ -337,6 +337,8 @@ def policies(images: dict[str, Path]) -> dict[str, bytes]:
         else:
             fragment = (HERE / "policy" / f"vrx_{name}.cil").read_bytes().strip()
         policy += gaps.get(name, b"\n\n") + fragment
+        if stop_at_v284 and name == "imu_mount_v284":
+            break
     policy += b"\n"
     return {path: policy, digest: sha256(policy + mapping).hexdigest().encode() + b"\n"}
 
