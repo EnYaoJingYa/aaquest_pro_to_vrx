@@ -1,6 +1,32 @@
 # Quest Pro 系统移植到 ThinkReality VRX
 
-用 PowerShell 7 在工程根目录运行 [vrx.ps1](vrx.ps1)。日常按功能和分区选目标，无需选择开发版本。所有命令都在本机离线执行，范围限 B 槽五张镜像。
+在工程根目录用 PowerShell 7 执行 `.\vrx.ps1 build`。默认离线构建一份 Virtual A/B 固件候选，自动生成运行名。删除整个 `out` 后可重新构建，需保留工程内的原厂输入、工具链、签名材料和 `reference/local/vrx_1154`。
+
+## 固件和单张镜像
+
+通过 `-ArtBackend` 选择 ART 编译位置，其他构建步骤均在 Windows 执行。默认 `windows` 完全离线。`quest` 需要 PATH 中有 adb，且仅连接一台已授权的 USB Quest Pro v74。构建会校验设备型号、版本、编译器、启动镜像及服务 JAR，在头显临时目录内编译并取回产物，清理当次临时文件。不会安装应用或刷机。设备不匹配时停止。
+
+```powershell
+.\vrx.ps1 build -ArtBackend windows
+.\vrx.ps1 build -ArtBackend quest
+.\vrx.ps1 build -Image system.img -ArtBackend quest
+.\vrx.ps1 build -Image system_ext.img -ArtBackend windows
+```
+
+只构建 PRODUCT、VENDOR、ODM 或原厂直用分区时不需要 ART，选择 `quest` 也不会连接设备。单独生成 `super.img` 时请在 `out/firmware/<运行名>/` 查找。
+
+| 需要的输出 | 命令 |
+| --- | --- |
+| 一份 Virtual A/B 固件目录 | `.\vrx.ps1 build` |
+| 仅构建 super.img，初始数据在 B | `.\vrx.ps1 build -Image super.img` |
+| 仅构建 super.img，初始数据在 A | `.\vrx.ps1 build -Target super-a` |
+| 单张开发镜像 | `.\vrx.ps1 build -Image system_ext.img` |
+| 单张 A 槽镜像 | `.\vrx.ps1 build -Image product_a.img` |
+| 单张原厂启动分区 | `.\vrx.ps1 build -Image boot_b.img` |
+
+固件目录为 `out/firmware/<运行名>/`。其中 `super.img` 保留 VRX 的 6 GiB 几何，十个逻辑分区表项共用一个物理分区。默认五张兼容系统镜像写在 B，A 的五项初始大小为 0，预留给 Virtual A/B 更新。没有两套同时可引导的系统。单张开发镜像输出在 `out/images/<运行名>/`，A 和 B 使用相同的系统内容。单张导出不修改现有 super。
+
+目录中直接输出 `system.img`、`system_ext.img`、`product.img`、`vendor.img`、`odm.img`、`super.img` 和 56 个原厂配套分区，包括原版启动镜像和 vbmeta。`manifest.json` 记录各分区校验值和逻辑范围。保留设备原有 GPT、校准、密钥和用户数据。未验证原厂 AVB 链对修改后分区的兼容性及设备启动、OTA 更新，禁止将候选目录当作已验证刷机包。
 
 **从这里开始**　[脚本与参数速查](docs/SCRIPTS.md) · [源码位置](src/README.md) · [输入清单](inputs/README.md) · [验收状态](docs/B_SLOT_VERIFICATION_STATUS.md)
 
@@ -13,7 +39,7 @@
 .\vrx.ps1 plan -Target system-ext-b
 ```
 
-`list` 查可构建的目标。`scripts` 查脚本路径、对应目标、工具用途或测试命令。`plan` 按实际顺序列出目标及依赖，省略 `-Target` 可预览五张镜像。这三项都不创建输出，可加 `-Json`。
+`list` 查可构建的目标。`scripts` 查脚本路径、对应目标、工具用途或测试命令。`plan` 按实际顺序列出目标及依赖，省略 `-Target` 可预览完整固件构建。这三项都不创建输出，可加 `-Json`。
 
 ## 选一项构建
 

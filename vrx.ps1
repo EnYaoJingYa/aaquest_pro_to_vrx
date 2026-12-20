@@ -1,4 +1,4 @@
-# Project-local offline driver. No ADB, fastboot, download or deployment commands.
+# Local build driver. Only the explicit Quest ART backend uses USB ADB.
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
@@ -6,6 +6,10 @@ param(
     [string]$Action = 'list',
     [ValidateNotNullOrEmpty()]
     [string[]]$Target,
+    [ValidatePattern('^[a-z0-9_-]+\.img$')]
+    [string]$Image,
+    [ValidateSet('windows','quest')]
+    [string]$ArtBackend = 'windows',
     [string]$Search,
     [switch]$Json,
     [string]$RunName,
@@ -62,7 +66,18 @@ try {
     if ($RunName -and $Action -notin 'build','verify') { throw '-RunName 仅用于 build 或 verify' }
     if ($SecondRunName -and $Action -ne 'verify') { throw '-SecondRunName 仅用于 verify' }
     if ($Target -and $Action -notin 'plan','build','verify') { throw '-Target 仅用于 plan、build 或 verify' }
-    if (!$Target) { $Target = $images }
+    if ($Image -and ($Target -or $Action -ne 'build')) { throw '-Image 只能单独用于 build' }
+    if ($Image -ceq 'super.img') {
+        $Target = @('super-b')
+        $Image = $null
+    }
+    if (!$Target) {
+        if ($Action -in 'plan','build') { $Target = @('firmware') } else { $Target = $images }
+    }
+    if ($Action -eq 'build' -and !$RunName) {
+        $RunName = 'run-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+        Write-Host "运行名 $RunName"
+    }
     foreach ($name in $Target) {
         if ($name -cnotmatch '^[a-z0-9][a-z0-9-]*$') { throw "无效目标 $name" }
         if ($Action -eq 'verify' -and $name -cnotin $images) { throw "verify 仅支持整图目标 $images" }
@@ -104,8 +119,16 @@ try {
             }
         }
         'build' {
+            if ($Image) {
+                if ($Image -cmatch '^(system|system_ext|product|vendor|odm)(?:_[ab])?\.img$') {
+                    $lane = $Matches[1].Replace('_','-') + '-b'
+                    Invoke-VrxLocalPython @('tools/build_sources.py','--lanes',$lane,'--sdk-root',$sdk,'--run-name',$RunName,'--art-backend',$ArtBackend)
+                }
+                Invoke-VrxLocalPython @('tools/build_firmware.py','--image',$Image,'--run-name',$RunName)
+                return
+            }
             if (!$RunName) { throw '请用 -RunName 提供未用过的运行名' }
-            Invoke-VrxLocalPython (@('tools/build_sources.py','--lanes') + $Target + @('--sdk-root',$sdk,'--run-name',$RunName))
+            Invoke-VrxLocalPython (@('tools/build_sources.py','--lanes') + $Target + @('--sdk-root',$sdk,'--run-name',$RunName,'--art-backend',$ArtBackend))
         }
         'verify' {
             if (!$RunName -or !$SecondRunName -or $RunName -eq $SecondRunName) { throw '请指定两次不同的运行名 -RunName 和 -SecondRunName' }

@@ -46,13 +46,10 @@ def validate(name: str, fields: dict, outputs: dict) -> dict:
     return member
 
 
-def compile_one(images: Inputs, name: str) -> tuple[dict, dict, dict]:
+def compile_guest(images: Inputs, argv: list[str]) -> dict[str, bytes]:
     from art_guest import Guest
 
-    argv = images.commands[name]
-    require(digest(" ".join(argv).encode()) == COMMANDS[name], "Compiler command drift")
     guest = Guest(images)
-    print("Compiling", name, flush=True)
     try:
         status = guest.run(argv)
         require(status == 0, f"Guest exit {status}")
@@ -61,7 +58,48 @@ def compile_one(images: Inputs, name: str) -> tuple[dict, dict, dict]:
         if 2 in guest.fd:
             print(bytes(guest.fd[2].data)[-1000:].decode(errors="replace"), file=sys.stderr)
         raise
-    outputs = {path.removeprefix(WORK + "/"): bytes(buf) for path, buf in guest.outputs.items()}
+    return {path.removeprefix(WORK + "/"): bytes(buf) for path, buf in guest.outputs.items()}
+
+
+def compile_quest(images: Inputs, name: str, argv: list[str]) -> dict[str, bytes]:
+    """Run only the pinned compiler in a newly created private USB shell workspace."""
+    import shlex
+    import subprocess
+    from art_inputs import PINS, SERVICES, ETHERNET, OCULUS
+
+    def adb(*args):
+        return subprocess.run(["adb", "-d", *args], stdout=subprocess.PIPE,
+                              check=True, timeout=900).stdout
+
+    def shell(*args):
+        return adb("shell", shlex.join(args)).decode().strip()
+
+    require(shell("getprop", "ro.product.device") == "seacliff"
+            and shell("getprop", "ro.build.version.incremental") == "50658080129300330",
+            "Expected a USB Quest Pro v74")
+    pins = {key: value for key, value in PINS.items() if key != SERVICES}
+    for path in (ETHERNET, OCULUS):
+        pins[path] = digest(images.read(path))
+    for path, pin in pins.items():
+        require(shell("sha256sum", path).split()[0] == pin, "Device mismatch: " + path)
+    shell("mkdir", "-m", "700", WORK)
+    paths = [p for p in TARGETS if p.startswith(name + ".")]
+    jar = WORK + "/services.jar"
+    try:
+        adb("push", str(images.jar.resolve()), jar)
+        require(shell("sha256sum", jar).split()[0] == JAR, "Uploaded JAR differs")
+        shell(*argv)
+        return {p: adb("exec-out", "cat", WORK + "/" + p) for p in paths}
+    finally:
+        shell("rm", "-f", jar, *(WORK + "/" + p for p in paths))
+        shell("rmdir", WORK)
+
+
+def compile_one(images: Inputs, name: str, quest=False) -> tuple[dict, dict, dict]:
+    argv = images.commands[name]
+    require(digest(" ".join(argv).encode()) == COMMANDS[name], "Compiler command drift")
+    print("Compiling", name, "on Quest" if quest else "on Windows", flush=True)
+    outputs = compile_quest(images, name, argv) if quest else compile_guest(images, argv)
     vdex = name + ".vdex"
     raw = outputs[vdex]
     jar = next(arg.removeprefix("--dex-file=") for arg in argv if arg.startswith("--dex-file="))
@@ -83,23 +121,26 @@ def recipe_hashes() -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", type=Path, required=True)
+    parser.add_argument("--quest", action="store_true")
     parser.add_argument("--component", choices=list(COMMANDS))
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     output = args.output.resolve()
     require(output.is_relative_to(ROOT / "out/system_art") and not output.exists(), "Choose fresh out/system_art path")
-    verify_runtime()
+    if not args.quest:
+        verify_runtime()
     recipe = recipe_hashes()
     selected = [args.component] if args.component else list(COMMANDS)
     result = {"sources": recipe, "quest_system": SYSTEM, "quest_system_ext": EXT,
-              "patched_jar": JAR, "unicorn_dll": UNICORN_DLL, "commands": {}, "members": {},
+              "patched_jar": JAR, "unicorn_dll": None if args.quest else UNICORN_DLL, "commands": {}, "members": {},
+              "backend": "quest" if args.quest else "windows",
               "historical_binary_used_as_build_input": False, "readback_used_as_input": False,
-              "device_operations": [], "complete_image": False, "vdex_order": {}}
+              "device_operations": ["usb_temp_dex2oat"] if args.quest else [], "complete_image": False, "vdex_order": {}}
     data = {}
     with Inputs(args.jar) as images:
         for name in selected:
             started = time.monotonic()
-            files, members, verifier = compile_one(images, name)
+            files, members, verifier = compile_one(images, name, args.quest)
             result["vdex_order"][name] = verifier
             result["commands"][name] = {"exit": 0, "argv_sha256": COMMANDS[name]}
             result["members"].update(members)

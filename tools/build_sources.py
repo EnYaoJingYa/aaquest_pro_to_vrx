@@ -103,6 +103,11 @@ def lanes() -> dict[str, Lane]:
              ("camera-profile", "camera-init-rc", "system-ext-vintf", "controller-scaffold", "imu-rc",
               "mrengine", "system-ext-native", "system-ext-tracking", "system-ext-xrcb", "system-ext-config",
               "imu-library", "imu-service", "system-art", "camera-from-persist", "pose-gateway")),
+        *(Lane(name, "assembly", desc, "tools/build_firmware.py",
+               ("product-b", "vendor-b", "odm-b", "system-b", "system-ext-b"))
+          for name, desc in (("firmware", "生成一份 Virtual A/B super.img 和原厂配套分区"),
+                             ("super-a", "生成仅 A 有数据的 super.img"),
+                             ("super-b", "生成仅 B 有数据的 super.img"))),
     )
     return {row.lane_id: row for row in rows}
 
@@ -119,6 +124,8 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
                 private_root: Path | None) -> tuple[list[str], int]:
     script = lanes()[lane_id].script
     base = [sys.executable, "-B", script]
+    if lane_id in ("firmware", "super-a", "super-b"):
+        return [*base, "--run-name", tag, "--target", lane_id], 3600
     if lane_id == "camera-profile":
         return [*base, "--output-dir", str(run_root / "camera-profile")], 120
     if lane_id == "camera-init-rc":
@@ -349,6 +356,8 @@ def selected_lanes(args, registry: dict[str, Lane]) -> list[str]:
         raise ValueError("Select --lanes, --group, or --all")
     # Add declared dependencies while preserving registry order.
     required = set(selected)
+    if len(required.intersection({"firmware", "super-a", "super-b"})) > 1:
+        raise ValueError("Select only one package target per run")
     changed = True
     while changed:
         changed = False
@@ -416,6 +425,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--group", choices=("core", "sdk", "private"))
     parser.add_argument("--lanes", nargs="+")
     parser.add_argument("--run-name", help="Fresh run tag; defaults to a random tag")
+    parser.add_argument("--art-backend", choices=("windows", "quest"), default="windows")
     parser.add_argument("--sdk-root", type=Path,
                         help="Android SDK containing NDK 27.3.13750724 and Build Tools 35.0.0")
     parser.add_argument("--private-camera-root", type=Path,
@@ -475,6 +485,8 @@ def main(argv: list[str] | None = None) -> int:
             command, timeout = command_for(
                 name, tag, run_root, sdk_root, private_root
             )
+            if name == "system-art" and args.art_backend == "quest":
+                command.append("--quest")
             script_sha256 = hashlib.sha256((ROOT / lane.script).read_bytes()).hexdigest()
             completed = subprocess.run(
                 command,
@@ -514,7 +526,8 @@ def main(argv: list[str] | None = None) -> int:
             "run_name": tag,
             "lanes": results,
             "outputs_gitignored": True,
-            "device_access": False,
+            "device_access": args.art_backend == "quest" and "system-art" in selected,
+            "art_backend": args.art_backend if "system-art" in selected else None,
             "readback_used_as_input": False,
             "full_package_created": False,
         }, ensure_ascii=False)

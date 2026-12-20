@@ -79,11 +79,15 @@ def checked_art(runs: list[Path], partition: str = "system_b") -> dict[str, Path
     outputs = {}
     for run in runs:
         report = json.loads(checked_output(run / "receipt.json", "system_art").read_text("utf-8"))
+        backend = report.get("backend", "windows")
+        require(backend in ("quest", "windows"), "Unknown ART backend")
         require(report["quest_system"] == SYSTEM and report["quest_system_ext"] == EXT
-                and report["patched_jar"] == JAR and report["unicorn_dll"] == build_system_art.UNICORN_DLL
+                and report["patched_jar"] == JAR
+                and report["unicorn_dll"] == (None if backend == "quest" else build_system_art.UNICORN_DLL)
                 and report["sources"] == build_system_art.recipe_hashes(), "Compiler receipt identity mismatch")
         require(report["readback_used_as_input"] is False and report["historical_binary_used_as_build_input"] is False
-                and report["device_operations"] == [], "ART inputs unverified")
+                and report["device_operations"] == (["usb_temp_dex2oat"] if backend == "quest" else []),
+                "ART inputs unverified")
         declared = set()
         for key, command in report["commands"].items():
             require(key in build_system_art.COMMANDS and isinstance(command, dict) and type(command.get("exit")) is int

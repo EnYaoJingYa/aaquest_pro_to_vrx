@@ -45,7 +45,11 @@ Quest Pro 的 `quest_system.img` 提供 ext4 底板。Quest Vendor 和 VRX SYSTE
 单独核对 Composer 和 VNDK 可用 `system-overlay`。两文件 TAR 只用于组件比对，详见[镜像配方](../recipes/images/README.md)。
 
 <a id="art"></a>
-## 离线 ART 编译
+## ART 编译
+
+默认选择 Windows 模拟执行。加 `-ArtBackend quest` 切换到 USB Quest Pro v74 的原生编译器，例如 `.\vrx.ps1 build -Image system.img -ArtBackend quest`。两条路径使用本轮生成的修改版 JAR 和同一套参数、依赖排序和文件摘要检查。头显模式要求设备上的编译器、ART 库、启动镜像与原厂锁匹配。临时目录已存在时停止，避免覆盖既有数据。实际后端记录在 ART 回执及构建结果中。
+
+### Windows 离线流程
 
 1. [JAR 配方](../recipes/images/system_services_jar/build_services_jar.py)从 Quest Pro v74 原厂 SYSTEM 生成修改版 JAR。锁定大小 16,897,337 字节，SHA-256 为 `ac182810ce727511e7cdeb4614ce72e3c9e60ea80121a883e019a6e4a22e31b5`。
 2. [输入解析](../recipes/images/system_art/art_inputs.py)按整图摘要核验 Quest 的 SYSTEM 和 SYSTEM_EXT。在内存中展开 ART、runtime、i18n、statsd 原厂 APEX。单独验证 `dex2oat64`、`libart.so`、两份 boot image 和原始 JAR。由原厂 OAT 读取 boot classpath 与类加载顺序，按三个编译任务分别生成参数。
