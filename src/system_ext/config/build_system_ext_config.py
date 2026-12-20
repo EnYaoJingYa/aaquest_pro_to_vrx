@@ -17,14 +17,14 @@ sys.path[:0] = [str(HERE.parent / "native_services"), str(ROOT / "toolchain/loca
 from build_system_ext_native import member, sha_file, verify
 
 PINS = {
-    "etc/selinux/system_ext_sepolicy.cil": "24455b696102bfb174adf7d8643c82a11431228ad421fe5dbc8d2903de23aff1",
-    "etc/selinux/system_ext_sepolicy_and_mapping.sha256": "be72564a6b6b98a108ab026d58419fb1c99d7dec92259dc4fa73d8be5f4811da",
+    "etc/selinux/system_ext_sepolicy.cil": "dc9fd9cccbae99fff77051abae6e53adcc91c36e7b08064a8a667849f90e1d91",
+    "etc/selinux/system_ext_sepolicy_and_mapping.sha256": "50c6557e53d86915a305c90f160f2054a3604c9403fb5112a899b986df6a8857",
     "etc/init/mrsystemservice.rc": "4e918b37b4ff88b4cc835a697fb5e37be64c00572cd141c43435a1b2dbbc2d1f",
-    "etc/init/trackingservice.rc": "ab583a9d8cc9506286f1d7bba4d2ccd74d78b7552e62b89b1be5c5b473e1402d",
+    "etc/init/trackingservice.rc": "9cbf9737e48aadfe9eb2260fed241907a1bf02931f2064f4ba30006337c7e3e7",
     "etc/selinux/system_ext_mac_permissions.xml": "370cb95e0b93a63625f9b88cea9f4bdc2b4deb2b7564cb95b54040fc41953365",
     "etc/selinux/system_ext_file_contexts": "ad5d121ee595308e7215a7ce0b6dfce7f98fe7c9a176f09a5b3ac7ab2637c587",
     "etc/selinux/system_ext_seapp_contexts": "a3b8566421dfb797f59be657b5256b39c3eaee4c09a627f941383302f37a61c3",
-    "etc/selinux/system_ext_property_contexts": "c7b6400f10e3e71ffd1b26cabbe8032af78dfa8263a7e11a8fd91c9e375c28b9",
+    "etc/selinux/system_ext_property_contexts": "a056dece71299301c365c699d6db425bde8549afc5d709f18228832c8b2ddc36",
     "bin/wm": "fdf876c3a68a97ba2cff48a26189c6fdb197acb4b72b917cc16ae90f2a304a4d",
     "etc/build.prop": "974fad065c1132935a6d452538e9464a6134386e6d934e416a6e0e3e49bbbbf7",
     "etc/init/vrx-controller-scaffold.rc": "174a812ab6b993fe0defd2a278f623551e72c973fa7581402447cce893ad40ad",
@@ -244,6 +244,24 @@ on property:sys.hmt.mounted=1
 # Only cancel an already dead process's restart while the headset is off.
 on property:init.svc.trackingservice=restarting && property:sys.hmt.mounted=0
     stop trackingservice
+
+# Only init owns the per-boot budget. Consume before the service changes state.
+on boot
+    setprop sys.vrx.tracking_budget ready
+
+on property:sys.vrx.tracking_recovery=1 && property:sys.vrx.tracking_budget=ready && property:sys.hmt.mounted=1 && property:init.svc.trackingservice=running
+    setprop sys.vrx.tracking_budget spent
+    setprop sys.vrx.tracking_recovery 0
+    restart trackingservice
+
+on property:sys.hmt.mounted=0
+    setprop sys.vrx.tracking_recovery 0
+
+on property:init.svc.trackingservice=stopped
+    setprop sys.vrx.tracking_recovery 0
+
+on property:init.svc.trackingservice=restarting
+    setprop sys.vrx.tracking_recovery 0
 """
 
 
@@ -289,7 +307,7 @@ def file_contexts(data: bytes) -> bytes:
 
 
 POLICY_ORDER = (
-    "xrcb_rom", "powerstate_hal", "mount_property", "qxr_bootstrap", "meta_dsp_access",
+    "xrcb_rom", "powerstate_hal", "mount_property", "tracking_monitor", "qxr_bootstrap", "meta_dsp_access",
     "meta_dsp_property", "native_camera_validation", "devicecert_unavailable", "controller_unavailable",
     "hws_registration_policy", "controller_nordic_query", "meta_imu_service", "meta_camera_service",
     "tracking_clients_v244", "meta_iad_service", "nordic_source_v246", "nordic_allocator_v247",
@@ -318,7 +336,7 @@ def cvp_policy(images: dict[str, Path]) -> bytes:
     return "\n".join(lines).encode()
 
 
-def policies(images: dict[str, Path], *, stop_at_v284: bool = False) -> dict[str, bytes]:
+def policies(images: dict[str, Path]) -> dict[str, bytes]:
     """Apply the ordered source fragments and recompute the platform mapping digest."""
     path = "etc/selinux/system_ext_sepolicy.cil"
     digest = "etc/selinux/system_ext_sepolicy_and_mapping.sha256"
@@ -337,8 +355,6 @@ def policies(images: dict[str, Path], *, stop_at_v284: bool = False) -> dict[str
         else:
             fragment = (HERE / "policy" / f"vrx_{name}.cil").read_bytes().strip()
         policy += gaps.get(name, b"\n\n") + fragment
-        if stop_at_v284 and name == "imu_mount_v284":
-            break
     policy += b"\n"
     return {path: policy, digest: sha256(policy + mapping).hexdigest().encode() + b"\n"}
 
@@ -373,6 +389,8 @@ def assemble(images: dict[str, Path]) -> dict[str, bytes]:
                 b"user=_app seinfo=vrx_pose_gateway name=local.vrx.posegateway.v2 "
                 b"domain=vrx_pose_gateway_app type=app_data_file levelFrom=all\n"),
         props: (stock(props).rstrip() + b"\nsys.vrx.head_mounted u:object_r:vrx_head_mount_prop:s0 exact bool\n"
+                b"sys.vrx.tracking_budget u:object_r:vrx_tracking_budget_prop:s0 exact string\n"
+                b"sys.vrx.tracking_recovery u:object_r:vrx_tracking_recovery_prop:s0 exact bool\n"
                 b"persist.debug_sctrlloglevel u:object_r:vendor_public_vendor_default_prop:s0 exact string\n"),
         "bin/wm": (HERE / "vrx_wm.sh").read_bytes(),
         "etc/build.prop": properties(stock("etc/build.prop")),

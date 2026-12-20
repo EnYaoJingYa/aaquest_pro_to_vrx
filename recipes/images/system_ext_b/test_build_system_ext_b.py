@@ -151,58 +151,24 @@ class LayoutTests(unittest.TestCase):
             with patch.object(writer, "KEY_SOURCE", altered), self.assertRaises((ValueError, RuntimeError)):
                 writer.install_keys(folder)
 
-    def test_complete_tree_delta(self):
+    def test_current_member_inventory(self):
         info = writer.plan()
-        data = json.loads((writer.ROOT / "tests/package_validation/system_tree_delta.lock.json").read_text("utf-8"))
-        ext = data["partitions"]["system_ext_b"]
-        delta = ext["diff"]
-        names = set(delta["added"]) | set(delta["changed"])
-        targets = {name for name in info["members"] if name.startswith("/")} | info["inplace"].keys()
-        self.assertEqual(names - targets, {"/", "/app", "/lib64"})
-        self.assertFalse(targets - names)
-        self.assertEqual(len(targets), 69)
-        self.assertEqual(ext["reference"]["sha256"], writer.TARGET)
-        self.assertEqual(ext["reference"]["bytes"], writer.SIZE)
-        self.assertEqual(len(info["members"]), 77)
-        self.assertEqual(len(writer.OLD), 10)
+        self.assertEqual({k for k,v in info["members"].items() if v.get("source_receipt")},
+                         {writer.IMU, writer.SERVICE, writer.CAMERA,
+                          "/bin/vrx-controller-scaffold", "/" + writer.sources.POSE})
+        dirs = {k for k,v in info["members"].items() if v["mode"].startswith("0o4")}
+        self.assertEqual(dirs, {"/priv-app/xrcbservice", "/overlay", "/lib64/vrx_qxr",
+                                "/app/VrxPoseGatewayV7"})
+        self.assertEqual(len(info["members"]) - len(dirs) + len(info["inplace"]), 60)
+        self.assertTrue(set(info["inplace"]).isdisjoint(info["remove"]))
+        self.assertIn(writer.UPDATER, info["remove"])
+        for path, pin in writer.sources.LANES["system-ext-config"].items():
+            self.assertEqual(info["members"]["/" + path]["sha256"], pin)
 
-    def test_allocations_do_not_overlap(self):
-        info = writer.plan()
-        placed = {info["lib64_expand"]} | writer.SHARED
-        active = {}
-        retired = set()
-        for stage in info["history"]:
-            for action in stage["operations"]:
-                op, name = action.split("/", 1)
-                name = "/" + name
-                if op in ("r", "-"):
-                    if name in active:
-                        stage_key, pages = active.pop(name)
-                        placed -= pages
-                        if stage_key in writer.OLD:
-                            retired.add(stage_key)
-                    continue
-                self.assertNotIn(name, active)
-                if op == "~":
-                    active[name] = (None, set())
-                    continue
-                key = op if op in writer.OLD else name
-                runs = info["members"][key]["runs"]
-                self.assertTrue(all(b > 0 and length > 0 and b + length <= 326237 for b, length in runs))
-                pages = writer.points(runs)
-                self.assertFalse(placed & pages, (name, stage["step"]))
-                self.assertEqual(len(pages), sum(n for _, n in runs))
-                active[name] = (key, pages)
-                placed.update(pages)
-        self.assertEqual(retired, writer.OLD.keys())
-        self.assertEqual(set(active), set(info["members"]) - writer.OLD.keys())
-        self.assertFalse(any(key != name for name, (key, _) in active.items()))
-
-    def test_allocation_coalescing(self):
-        self.assertEqual(list(writer.compact(set())), [])
-        runs = list(writer.compact({17, 8, 7, 9, 12, 18}))
-        self.assertEqual(runs, [(7, 3), (12, 1), (17, 2)])
-        self.assertEqual(writer.points(runs), {7, 8, 9, 12, 17, 18})
+    def test_no_shared_unlink(self):
+        inode = SimpleNamespace(has_extents=True, extents=[SimpleNamespace(ee_start=5497, len=1)])
+        with self.assertRaisesRegex(RuntimeError, "Unsafe unlink"):
+            writer.schedule(None, SimpleNamespace(inode_at=lambda _: inode), writer.plan(), {})
 
     def test_no_shared_removal_on_wrong_source(self):
         volume = SimpleNamespace(block_size=4096, superblock=SimpleNamespace(
@@ -226,12 +192,6 @@ class LayoutTests(unittest.TestCase):
         with patch.object(writer, "LAYOUT", "0" * 64):
             with self.assertRaisesRegex(RuntimeError, "Layout recipe changed"):
                 writer.plan()
-
-    def test_closed_retired_set(self):
-        with patch.object(writer, "OLD", {}):
-            with self.assertRaisesRegex(RuntimeError, "superseded"):
-                writer.plan()
-
 
 if __name__ == "__main__":
     unittest.main()

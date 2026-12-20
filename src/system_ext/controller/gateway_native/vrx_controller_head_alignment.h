@@ -191,6 +191,33 @@ inline int AlignControllerBodyToQuest(const HeadPose3D& quest_from_head,
     return ValidHeadPose(quest_from_body) ? 0 : -EPROTO;
 }
 
+// Predict the Quest head from the new QVR head using the preceding
+// registration. Common head motion cancels, including a fast head turn.
+// A discontinuity invalidates the pair, never add a correction to the hand.
+struct RegistrationContinuity {
+    HeadPose3D previous{};
+    uint64_t stamp = 0;
+    bool Jumped(const HeadPose3D& quest, const HeadPose3D& qvr,
+                const std::array<float,4>& rotation, uint64_t target) {
+        if (!target || (stamp && target <= stamp)) return false;
+        const auto predicted = Compose3(previous, qvr);
+        const auto offset = Rotate3(rotation, qvr.position);
+        float distance2 = 0, dot = 0;
+        for (int i = 0; i < 3; ++i) {
+            const float d = predicted.position[i] - quest.position[i];
+            distance2 += d*d;
+            previous.position[i] = quest.position[i] - offset[i];
+        }
+        for (int i = 0; i < 4; ++i) dot += predicted.rotation[i] * quest.rotation[i];
+        // Only compare recent, time-aligned pairs. A gap already expires acquisition.
+        const bool reset = stamp && target - stamp < 250'000'000ULL &&
+            (distance2 > 0.12f * 0.12f || std::abs(dot) < 0.991445f); // 15 degrees
+        previous.rotation = rotation;
+        stamp = target;
+        return reset;
+    }
+};
+
 inline bool ControllerTargetFresh(uint64_t target, uint64_t now) {
     return target && now && (target > now ? target - now <= 5'000'000ULL
                                          : now - target <= 80'000'000ULL);

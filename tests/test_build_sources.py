@@ -24,11 +24,10 @@ SPEC.loader.exec_module(build_sources)
 class SourceBuildTests(unittest.TestCase):
     def test_controller_entry_points_require_registration(self) -> None:
         dev, _ = build_sources.command_for("controller-registered", "test", ROOT, None, None)
-        replay, _ = build_sources.command_for("controller-scaffold", "test", ROOT, None, None)
+        self.assertNotIn("controller-scaffold", build_sources.lanes())
         self.assertIn("--local-deps", dev)
         self.assertNotIn("--match-target", dev)
-        self.assertNotIn("--match-target", replay)
-        self.assertNotEqual(dev[-1], replay[-1])
+        self.assertEqual(dev[-1], "aligned-test")
 
     def test_plan_expands_dependencies_without_writing(self) -> None:
         with tempfile.TemporaryDirectory(dir=ROOT) as folder, patch.object(build_sources, "ROOT", Path(folder)):
@@ -100,6 +99,25 @@ class SourceBuildTests(unittest.TestCase):
                 self.assertRegex(path.name, r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)+\.(?:py|ps1|sh)$")
                 self.assertNotRegex(path.stem, r"(?:^|_)(?:v\d+|20\d{6})(?:_|$)")
                 self.assertNotIn(path.stem, {"test_build", "test_run", "test_verify", "test_driver"})
+
+    def test_art_backend_selection_never_leaks_to_other_lanes(self):
+        names = ("system-base", "system-services-jar", "system-art", "system-b")
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp, patch.object(build_sources, "ROOT", Path(tmp)):
+            for name in names:
+                script = Path(tmp) / build_sources.lanes()[name].script
+                script.parent.mkdir(parents=True, exist_ok=True)
+                script.write_bytes(b"# no device access")
+            for backend in ("windows", "quest"):
+                done = subprocess.CompletedProcess([], 0, "", "")
+                with patch.object(build_sources.subprocess, "run", return_value=done) as run, redirect_stdout(io.StringIO()):
+                    status = build_sources.main(["--lanes", "system-b", "--sdk-root", tmp,
+                                                 "--run-name", backend, "--art-backend", backend])
+                self.assertEqual(status, 0)
+                self.assertEqual(len(run.call_args_list), len(names))
+                for call, name in zip(run.call_args_list, names, strict=True):
+                    command = call.args[0]
+                    self.assertIn(build_sources.lanes()[name].script, command)
+                    self.assertEqual("--quest" in command, name == "system-art" and backend == "quest")
 
     def test_run_receipt_and_failed_build(self) -> None:
         with tempfile.TemporaryDirectory(dir=ROOT) as folder, patch.object(build_sources, "ROOT", Path(folder)):
@@ -185,8 +203,10 @@ class SourceBuildTests(unittest.TestCase):
         self.assertEqual(Path(writer[writer.index("--art") + 1]), ROOT / "out/system_art/source-test")
         for arg in ("--camera", "--run", "--earlier", "--pose-run"):
             self.assertEqual(writer[writer.index(arg) + 1], "test")
+        self.assertNotIn("--sdk-root", writer)
+        self.assertEqual(build_sources.command_for("system-ext-b", "test", ROOT, None, None)[0], writer)
         with self.assertRaises(ValueError):
-            build_sources.command_for("system-ext-b", "test", ROOT, None, None)
+            build_sources.command_for("system-ext-b", "test", ROOT, ROOT, ROOT)
         args = Args()
         args.private_camera_root = ROOT
         with self.assertRaises(ValueError):

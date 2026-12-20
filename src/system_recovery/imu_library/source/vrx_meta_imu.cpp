@@ -468,9 +468,43 @@ private:
         }
         ready_cv_.notify_one();
         std::optional<std::chrono::steady_clock::time_point> last_reopen;
+        const auto monotonic = [] {
+            return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        };
+        uint64_t started = 0;
+        bool recovered_silence = false;
+        const auto* mount = __system_property_find("sys.hmt.mounted");
         while (result == 0 && !stop_) {
-            const int read = source.ReadAvailable(OnSample, this, 20);
-            if (read >= 0) continue;
+            int read = source.ReadAvailable(OnSample, this, 20);
+            if (read >= 0) {
+                const auto now = monotonic();
+                if (!started) started = now;
+                const auto quiet = continuity_.QuietChannels(started, now);
+                if (!quiet) {
+                    if (now - started >= 1'000'000'000ULL && continuity_.timing.pairs)
+                        recovered_silence = false;
+                    continue;
+                }
+                if (!mount) mount = __system_property_find("sys.hmt.mounted");
+                bool active;
+                {
+                    const std::lock_guard streams(stream_mutex_);
+                    active = HasActiveStream();
+                }
+                if (stop_ || !active || !MountState::Snapshot(mount).mounted) {
+                    started = 0;
+                    continue;
+                }
+                __android_log_print(ANDROID_LOG_WARN, tag,
+                    "IMU no progress mask=%u pairs=%u retry=%d", quiet,
+                    continuity_.timing.pairs, !recovered_silence);
+                if (recovered_silence) { result = -ETIMEDOUT; break; }
+                recovered_silence = true;
+                // Use the existing mount-aware reopen and discard stale epochs.
+                read = -ESTALE;
+            }
+            started = 0;
             result = read;
             if (ImuContinuity::Recoverable(read)) {
                 result = ResumeDirect(source, period_us, read);

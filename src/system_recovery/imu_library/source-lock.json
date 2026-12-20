@@ -20,8 +20,8 @@
       "sha256": "01605b37c20f75d7bcf99fa958f1877b39abd7dc7ebc6203a304c58ec7f09f65"
     },
     "vrx_imu_startup_rate.h": {
-      "bytes": 3559,
-      "sha256": "8a2171d6736d8c4480edc3f3e690566c17498e60bfc05c2a079290d1d184e91e"
+      "bytes": 4092,
+      "sha256": "cf88fed8b67d30616b83fac791dade22201e120370a1457dd777905c6c02aeb9"
     },
     "vrx_meta_camera_calibration.cpp": {
       "bytes": 21089,
@@ -40,8 +40,8 @@
       "sha256": "468ca925243780a9be822e224b93873201d9d59ecee14436831c04fb3764dbc2"
     },
     "vrx_meta_imu.cpp": {
-      "bytes": 27231,
-      "sha256": "e6a83196593b05b4528fe98f304901280019f55672f2ef0074e0e578d6147581"
+      "bytes": 28844,
+      "sha256": "ff1deb3ecf74ad59d3b2e44e47e8fd80dcb0c7ead4b21e7948ff0dccd2788698"
     },
     "vrx_meta_imu.h": {
       "bytes": 6436,

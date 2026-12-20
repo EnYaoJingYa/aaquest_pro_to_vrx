@@ -65,7 +65,6 @@ def lanes() -> dict[str, Lane]:
         Lane("odm-xr-apex", "sdk", "从原厂分区重建 XR APEX", "recipes/images/odm_apex/build_xr_apex.py"),
         Lane("odm-b", "sdk", "构建 ODM B 槽镜像", "recipes/images/odm_b/build_odm_b.py"),
         Lane("controller-registered", "core", "仅注入完成头姿对齐的手柄位姿", "src/system_ext/build_controller_scaffold.py"),
-        Lane("controller-scaffold", "core", "编译手柄服务框架", "src/system_ext/build_controller_scaffold.py"),
         Lane("imu-rc", "core", "生成 IMU 服务启动声明", "src/system_recovery/imu_service_rc/generate_imu_service_rc.py"),
         Lane("camera-catalog", "core", "生成相机世界追踪目录", "src/system_recovery/camera_catalog/generate_camera_catalog.py"),
         Lane("camera-core", "core", "编译相机核心对象", "src/system_ext/camera_core_recovery/build_camera_core.py"),
@@ -187,8 +186,6 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         ], 2400
     if lane_id == "controller-registered":
         return [*base, "--local-deps", "--run-name", f"aligned-{tag}"], 900
-    if lane_id == "controller-scaffold":
-        return [*base, "--local-deps", "--run-name", tag], 900
     if lane_id == "imu-rc":
         return [*base, "--run-id", f"rc-{tag}"], 120
     if lane_id == "camera-catalog":
@@ -280,10 +277,10 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
     if lane_id == "camera-from-persist":
         return [*base, "--run-name", tag], 1800
     if lane_id == "system-ext-b":
-        if sdk_root is None or private_root is not None:
-            raise ValueError("SYSTEM_EXT_B needs --sdk-root and the factory camera build")
+        if private_root is not None:
+            raise ValueError("SYSTEM_EXT_B requires the factory camera build")
         return [
-            *base, "--sdk-root", str(sdk_root), "--run", tag, "--earlier", tag, "--camera", tag,
+            *base, "--run", tag, "--earlier", tag, "--camera", tag,
             "--art", str(ROOT / "out/system_art" / f"source-{tag}"), "--pose-run", tag,
             "--output", str(ROOT / "out/system_ext_b" / f"source-{tag}"),
         ], 3600

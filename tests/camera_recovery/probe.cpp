@@ -30,7 +30,7 @@ struct MetaCameraFmqSource {
     }
     int control_ = 0, error_ = 0, native = -EIO, reopen = 0;
     unsigned capture_reopens_ = 0, starts = 0, stops = 0, release_reopens = 0;
-    unsigned committed_since_start_ = 0;
+    unsigned committed_since_start_ = 0, returned_since_start_ = 0;
     bool accepting_ = true, disconnected_ = false;
     Flag stop_requested_;
     int LastError() { return native; }
@@ -153,12 +153,23 @@ extern "C" int probe(void*, long, long, long, void*, unsigned scenario) {
     if (scenario == 16) {
         s.capture_reopens_ = 2;
         s.committed_since_start_ = 90;
+        s.returned_since_start_ = 89;
         s.DrainReturned();
         return s.starts != 1 || !s.accepting_ || s.capture_reopens_ != 1;
     }
     if (scenario == 17) {
         return StalledReader(false, -11, 1000) || StalledReader(true, -105, 1000) ||
                StalledReader(true, -11, 449) || !StalledReader(true, -11, 450);
+    }
+    if (scenario == 18) {
+        return StalledReader(false, -11, 2999) || !StalledReader(false, -11, 3000) ||
+               StalledReader(false, -105, 9000);
+    }
+    if (scenario == 19) {
+        s.capture_reopens_ = 2;
+        s.committed_since_start_ = 90;
+        s.DrainReturned();
+        return s.starts != 0 || s.accepting_;
     }
     return 99;
 }

@@ -1,5 +1,5 @@
 #include "vrx_quest_tracking_injection.h"
-#include "vrx_controller_head_alignment.h"
+#include "vrx_controller_heads.h"
 
 #include <android/binder_ibinder.h>
 #include <android/binder_parcel.h>
@@ -110,6 +110,8 @@ public:
         Sample& pending = pending_[hand];
         if (pending.valid && pending.address == address && target_ns <= pending.target_ns)
             return false;
+        if (pending.address != address) ++epoch_[hand];
+        pending.epoch = epoch_[hand];
         pending.valid = true;
         pending.retry_at = {};
         pending.hand = hand;
@@ -130,6 +132,7 @@ public:
         std::lock_guard lock(mutex_);
         if (stopping_) return;
         Sample& pending = pending_[hand];
+        ++epoch_[hand];
         pending.valid = false;
         pending.retry_at = {};
         pending.hand = hand;
@@ -150,6 +153,7 @@ public:
 
 private:
     struct Sample {
+        uint64_t epoch = 0;
         bool valid = false;
         std::chrono::steady_clock::time_point retry_at{};
         unsigned hand = 0;
@@ -298,33 +302,31 @@ private:
                 sample.angular_velocity.begin(),
                 sample.angular_velocity.end());
 
-        const CallResult position_result = CallRemotePoseField(
-                binder_, device_id, 0, position.data(),
-                static_cast<int32_t>(position.size()));
-        const CallResult orientation_result = CallRemotePoseField(
-                binder_, device_id, 1, orientation.data(),
-                static_cast<int32_t>(orientation.size()));
-        const CallResult acceleration_result = CallRemotePoseField(
-                binder_, device_id, 2, linear_acceleration.data(),
-                static_cast<int32_t>(linear_acceleration.size()));
-        const CallResult linear_velocity_result = CallRemotePoseField(
-                binder_, device_id, 3, linear_velocity.data(),
-                static_cast<int32_t>(linear_velocity.size()));
-        const CallResult angular_velocity_result = CallRemotePoseField(
-                binder_, device_id, 4, angular_velocity.data(),
-                static_cast<int32_t>(angular_velocity.size()));
-
-        const bool accepted =
-                position_result.transact == STATUS_OK && position_result.accepted &&
-                orientation_result.transact == STATUS_OK &&
-                orientation_result.accepted &&
-                acceleration_result.transact == STATUS_OK &&
-                acceleration_result.accepted &&
-                linear_velocity_result.transact == STATUS_OK &&
-                linear_velocity_result.accepted &&
-                angular_velocity_result.transact == STATUS_OK &&
-                angular_velocity_result.accepted;
-
+        // New samples within this epoch must not split a five-field pose.
+        // An invalidation, age limit or a rejected field ends the batch.
+        bool accepted = true, any = false, transport_error = false;
+        auto send = [&](int field, const auto& data) {
+            if (!accepted) return CallResult{};
+            {
+                std::lock_guard lock(mutex_);
+                if (stopping_ || TrackingFrozen() || sample.epoch != epoch_[sample.hand] ||
+                    !ControllerTargetFresh(sample.target_ns, MonotonicNs())) {
+                    accepted = false;
+                    return CallResult{};
+                }
+            }
+            const auto r = CallRemotePoseField(binder_, device_id, field, data.data(),
+                                               static_cast<int32_t>(data.size()));
+            transport_error = r.transact != STATUS_OK;
+            accepted = !transport_error && r.accepted;
+            any |= r.accepted;
+            return r;
+        };
+        const auto position_result = send(0, position);
+        const auto orientation_result = send(1, orientation);
+        send(2, linear_acceleration);
+        send(3, linear_velocity);
+        send(4, angular_velocity);
         if (accepted) {
             ++accepted_[sample.hand];
             if (accepted_[sample.hand] <= 3 ||
@@ -366,12 +368,6 @@ private:
                   int(orientation_result.accepted));
         }
         // Five independent setters. Never replay a partially applied pose.
-        const bool any = position_result.accepted || orientation_result.accepted ||
-                acceleration_result.accepted || linear_velocity_result.accepted ||
-                angular_velocity_result.accepted;
-        const bool transport_error = position_result.transact != STATUS_OK ||
-                orientation_result.transact != STATUS_OK || acceleration_result.transact != STATUS_OK ||
-                linear_velocity_result.transact != STATUS_OK || angular_velocity_result.transact != STATUS_OK;
         if (any) {
             if (transport_error) DropBinder();
             return Delivery::Partial;
@@ -381,6 +377,7 @@ private:
 
     std::mutex mutex_;
     std::condition_variable changed_;
+    std::array<uint64_t, 2> epoch_{};
     std::array<Sample, 2> pending_{};
     std::array<bool, 2> dirty_{};
     uint64_t sequence_ = 0;

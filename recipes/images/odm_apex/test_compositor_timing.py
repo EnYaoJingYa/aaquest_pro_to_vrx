@@ -248,50 +248,23 @@ class CompositorTimingTests(unittest.TestCase):
             vm.emu_start(0x704B88, 0x704BB4, count=5)
             self.assertEqual(vm.reg_read(arm.UC_ARM64_REG_PC), 0x704BB4 if expected else 0x704B9C)
 
-    def test_activated_panel_paces_once_and_preserves_swap(self):
+    def test_activation_preserves_driver_pacing_and_original_swap(self):
         self.events = []
-        for props, mode, draw, symbol, ok, expected in (
-                (BOARD, 1, 0x1234, True, True, ["set"]),
-                (BOARD, 1, 0x1234, True, False, ["set", "error"]),
-                (BOARD, 1, 0x1234, False, False, []),
-                (BOARD, 1, 0x1235, True, True, []),
-                (BOARD, 1, 0, True, True, []),
-                (BOARD, 0, 0x1234, True, True, []),
-                ({**BOARD, b"debug.vrx.swap_interval": b"1"}, 1, 0x1234, True, True, []),
-                ({}, 1, 0x1234, True, True, [])):
+        for props in (BOARD, {}):
             vm = self.machine(-1, props)
             vm.mem_map(0x47d000, 4096)
             vm.mem_write(0x47d000, bytes(self.window))
             vm.reg_write(arm.UC_ARM64_REG_X19, 0x20000)
             vm.mem_write(0x20030, struct.pack("<II", 4560, 2280))
             vm.mem_write(0x200d8, struct.pack("<Q", 0x20400))
-            vm.mem_write(0x20400, struct.pack("<QI", 0x20500, mode))
+            vm.mem_write(0x20400, struct.pack("<QI", 0x20500, 1))
             vm.mem_write(0x20420, struct.pack("<QQ", 0xabcd, 0x1234))
-            calls = []
 
-            def egl(cpu, pc, size, data):
-                a, b = [cpu.reg_read(reg) for reg in (arm.UC_ARM64_REG_X0, arm.UC_ARM64_REG_X1)]
-                if pc == 0x94f980:
-                    self.assertEqual(a, 0x3059)
-                    ret = draw
-                elif pc == 0x94eb30:
-                    self.assertEqual((a, bytes(cpu.mem_read(b, 16))), (0, b"eglSwapInterval\0"))
-                    ret = 0x950080 if symbol else 0
-                elif pc == 0x950080:
-                    self.assertEqual((a, b), (0xabcd, 0))
-                    calls.append("set")
-                    ret = int(ok)
-                elif pc == 0x94eec0:
-                    calls.append("error")
-                    ret = 0x300d
-                else:
-                    return
-                cpu.reg_write(arm.UC_ARM64_REG_X0, ret)
-                cpu.reg_write(arm.UC_ARM64_REG_PC, cpu.reg_read(arm.UC_ARM64_REG_LR))
+            def unexpected_egl(cpu, pc, size, data):
+                self.assertNotIn(pc, (0x94f980, 0x94eb30, 0x94eec0))
 
-            vm.hook_add(UC_HOOK_CODE, egl)
+            vm.hook_add(UC_HOOK_CODE, unexpected_egl)
             vm.emu_start(0x47d660, 0x47d674, count=250)
-            self.assertEqual(calls, expected)
             self.assertEqual(vm.reg_read(arm.UC_ARM64_REG_PC), 0x47d674)
             self.assertEqual(vm.reg_read(arm.UC_ARM64_REG_SP), 0x10800)
             self.assertEqual(vm.reg_read(arm.UC_ARM64_REG_X0), 0x20400)

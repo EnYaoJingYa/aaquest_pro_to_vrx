@@ -1,4 +1,4 @@
-"""Rebuild the V336 SYSTEM_EXT_B IMU shared library without a device."""
+"""Build the source-locked VRX IMU service dependency without a device."""
 
 from __future__ import annotations
 
@@ -392,7 +392,9 @@ def build(sdk: Path, destination: Path) -> dict:
         size, digest, exact = verify_elf(binary)
     result = {
         "schema": "vrx_imu_v336_build_result_v1",
-        "status": "component_byte_match" if exact else "component_byte_mismatch",
+        "status": "source_build_passed",
+        "source_lock_sha256": hashlib.sha256((HERE / "source-lock.json").read_bytes()).hexdigest(),
+        "recipe_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "component": "imu-v336",
         "artifact": binary.relative_to(PROJECT).as_posix(),
         "bytes": size,
@@ -419,7 +421,7 @@ def build(sdk: Path, destination: Path) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run only the explicit SO component and return nonzero for missing inputs or mismatches."""
+    """Run only the explicit SO component and return nonzero for invalid source, toolchain or ELF."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sdk-root", type=Path, default=BLOBS / "dependencies/toolchains" / "android-sdk")
     parser.add_argument("--run-id", required=True)
@@ -430,7 +432,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"status": "build_failed", "component": "imu-v336", "error": str(error)}, ensure_ascii=False))
         return 1
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
-    return 0 if result["exact_b"] else 1
+    return 0
 
 
 if __name__ == "__main__":

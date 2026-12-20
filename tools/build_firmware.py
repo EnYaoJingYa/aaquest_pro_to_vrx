@@ -111,11 +111,9 @@ def generated_image(tag, key):
     prefix = "" if key == "odm_b" else "candidate_"
     expected, size = row[prefix + "sha256"], row[prefix + "bytes"]
     require(source.stat().st_size == size and digest(source) == expected, "Bad input " + key)
-    if key == "odm_b":
-        # The standalone export and all super/firmware paths must use the same
-        # signed runtime, panel record and optics checks as the ODM lane.
-        verified = verify_development(key, [directory])
-        require(verified["outputs"][0]["sha256"] == expected, "ODM verification changed")
+    # Standalone exports and full packages use the same tree and filesystem checks.
+    verified = verify_development(key, [directory])
+    require(verified["outputs"][0]["sha256"] == expected, key + " verification changed")
     return source, expected, size
 
 

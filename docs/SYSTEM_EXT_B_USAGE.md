@@ -25,13 +25,13 @@
 | [ART](SYSTEM_B_USAGE.md#art) | 3 | Oculus 系统服务的 ART、ODEX、VDEX |
 | [pose-gateway](POSE_GATEWAY.md) | 1 | 从源码构建并签名的手柄网关 APK |
 
-使用 `.\vrx.ps1 list -Search 相机` 或 `.\vrx.ps1 scripts -Search tracking` 查具体组件。`tools/verify_system_ext_members.py` 可单独比较两次成员构建，`tools/validate_system_ext_b_staging.py` 只检查暂存清单。两者都不能替代整图核验。
+使用 `.\vrx.ps1 list -Search 相机` 或 `.\vrx.ps1 scripts -Search tracking` 查具体组件。`tools/verify_system_ext_members.py` 可单独比较两次成员构建，`tools/validate_system_ext_b_staging.py --run-name <构建名>` 调用同一装配清单和来源校验，不写入镜像。两者都不能替代整图核验。
 
 ## 文件系统写入
 
-1. [底板脚本](../recipes/images/system_ext_b/replay_system_ext_base.py)从原厂重建配置和 VNDK 声明，逐步核对文件系统。对 `mrsystemservice` 和 `libcmsservice-headset.so` 使用等长改写。移除 OSUpdater 时只去掉该文件对四个共享页的引用。
-2. [布局锁](../recipes/images/system_ext_b/layout.lock.json)规定操作顺序及分配范围。使用锁定的 debugfs 先保留空闲块，再按计划释放给分配器。空闲页上仍有内容的十个成员也从源码和原厂输入重建。数据会被彻底覆盖的临时写入只复现分配顺序。
-3. 装配结束前移除临时项并解除保留。超级块关闭时间和累计写入量由配方固定。核对所有成员、整图摘要和文件系统后保留输出。
+1. [装配入口](../recipes/images/system_ext_b/build_system_ext_b.py)复制和校验原厂 Quest Pro SYSTEM_EXT，在副本上等长改写 `mrsystemservice` 和 `libcmsservice-headset.so`。移除 OSUpdater 前只解除其对四个共享页的引用。
+2. [最终清单](../recipes/images/system_ext_b/layout.lock.json)规定原厂移除项、当前目录、权限和标签。先删除原厂替换项，再按父目录优先写入。控制器、IMU 库及服务、相机后端与网关按当前源码回执核对。IMU 服务链接库还要和独立编出的库吻合。增量装配可分别指定 `--controller-run`、`--imu-run`、`--config-run`。日常统一入口使用同一轮标识。
+3. GPIO 映射与 Guardian 共享页独立检查。对照源码核验成员、剩余空间和 `e2fsck -fn`，导出前再校验整图及标签。旧成品和设备回读不参与装配。
 
 <a id="acceptance"></a>
 ## 机身透视键
@@ -50,7 +50,7 @@ Quest Pro 和 Quest 3 v74 的 Guardian 使用相同的 `SetFloorHeightChildState
 
 实机须确认 Guardian 使用该库。按键应触发 `MR button pressed to enable/disable Passthrough` 和 `method: 6`，再核对状态转换与实际画面。面板的 `method: 5` 不计作实体键验收。原有状态检查依旧可能拒绝切换。
 
-2026-12-20 实机确认机身按键可用。一次连续操作中 Guardian 记录了关闭、开启、关闭三次 `method: 6` 请求并完成过渡。该结论只覆盖机身键，不能据此确认透视画面质量、房间重定位或手柄位姿。
+早先单次实测机身按键可用，后续已有失效反馈，当前版本待复测。一次连续操作中 Guardian 记录了关闭、开启、关闭三次 `method: 6` 请求并完成过渡。该结论只覆盖机身键，不能据此确认透视画面质量、房间重定位或手柄位姿。
 
 ## 单手输入、重定位和可选日志
 
@@ -70,7 +70,7 @@ Quest Pro 和 Quest 3 v74 的 Guardian 使用相同的 `SetFloorHeightChildState
 
 两轮原厂采样共 401 条，按手分组，间隔小于 75 ms 且末帧角速度超过 0.35 rad/s 的 338 对用来区分角速度坐标系。对比 `inverse(q0) * q1` 和 `q1 * inverse(q0)` 与两帧角速度均值的误差。四组均支持本体轴。该证据只覆盖联想输入端，Quest 消费后的动态位置、静态偏差和模型原点仍需分开验收。
 
-默认装配 `controller-registered`。单独编译可用 `.\vrx.ps1 build -Target controller-registered -RunName test01`，输出目录为 `out/system_ext/controller-aligned-test01/`。兼容入口 `controller-scaffold` 同样使用标定位姿路径。
+默认装配 `controller-registered`。单独编译可用 `.\vrx.ps1 build -Target controller-registered -RunName test01`，输出目录为 `out/system_ext/controller-aligned-test01/`。
 
 - [ODM 头姿服务](../src/odm/vrx_controller_qvr_helper.cpp)从本机 S1154 工厂配置生成标定参数。先在传感器原点对相邻 QVR 观测插值或短时外推，再按目标朝向旋转传感器到头部的偏移。外推采用两帧差分，未复刻原厂完整 IMU 预测器。
 - [手柄服务](../src/system_ext/controller/gateway_state/source/vrx_controller_state_stream.cpp)按联想预测目标时间取得两套头姿，通过 Quest 的 `ITrackingDataInjectionService` 提交。位置和朝向使用同一套刚体变换。线速度和线加速度沿用世界坐标系间的旋转。联想手柄角速度以手柄自身为坐标系，使用配准后的手柄完整朝向转换到 Quest 参考系。没有额外平移、缩放或调平。两套头姿的相对误差也会传递到手柄，需在实机核对。

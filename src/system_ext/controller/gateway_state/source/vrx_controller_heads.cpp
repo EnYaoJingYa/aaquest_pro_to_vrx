@@ -6,6 +6,12 @@
 #include <android/hidl/manager/1.0/IServiceManager.h>
 #include <android/log.h>
 #include <array>
+#include "vrx_tracking_progress.h"
+#include <android/binder_ibinder.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <unistd.h>
 #include <atomic>
 #include <cerrno>
 #include <cstddef>
@@ -38,6 +44,106 @@ uint64_t TrackingGeneration() {
                 *static_cast<uint64_t*>(dst) = (1ULL << 32) | serial;
         }, &generation);
     return generation;
+}
+
+std::atomic<bool> head_frozen{false};
+
+uint64_t MountEpoch() {
+    uint64_t epoch = 0;
+    const auto* p = __system_property_find("sys.hmt.mounted");
+    if (p) __system_property_read_callback(p,
+        [](void* dst, const char*, const char* value, uint32_t serial) {
+            if (!std::strcmp(value, "1")) *static_cast<uint64_t*>(dst) = (1ULL << 32) | serial;
+        }, &epoch);
+    return epoch;
+}
+
+struct DumpReader {
+    int fd;
+    TrackingSample sample{};
+};
+
+void* DrainTracking(void* arg) {
+    auto& reader = *static_cast<DumpReader*>(arg);
+    FILE* stream = fdopen(reader.fd, "r");
+    if (!stream) { close(reader.fd); return nullptr; }
+    auto& s = reader.sample;
+    bool seen = false, continuation = false;
+    char row[1024];
+    while (fgets(row, sizeof(row), stream)) {
+        const bool skip = continuation;
+        continuation = !strchr(row, '\n');
+        if (continuation || skip) continue;
+        const char* line = row + strspn(row, " \t.*");
+        if (!seen && strstr(line, "Tracking Level:") && !strstr(line, "READ AS POSE") &&
+            !strstr(line, "InHand:")) {
+            seen = true;
+            s.valid = strstr(line, "Valid: Yes") && strstr(line, "Tracking Level: 6DOF") &&
+                sscanf(line, "Time: %lf", &s.head) == 1;
+        }
+        if (!strncmp(line, "Engine State: ", 14))
+            s.running = !strncmp(line + 14, "Running", 7);
+        if (!s.dump) sscanf(line, "Dump Timestamp: %lf", &s.dump);
+        long long count;
+        if (s.frames < 0 && sscanf(line, "Total Frame Count: %lld", &count) == 1)
+            s.frames = count;
+        if (s.imu < 0 && sscanf(line, "Total Sample Count: %lld", &count) == 1)
+            s.imu = count;
+    }
+    fclose(stream);
+    return nullptr;
+}
+
+// Only this low-frequency worker can block in dump. No binder calls from the
+// pose loop, no snapshots written to disk, no retry threads on a stalled peer.
+TrackingSample ReadProgress() {
+    const auto mount = MountEpoch(), gen = TrackingGeneration();
+    if (!mount || !gen) return {};
+    using Check = AIBinder* (*)(const char*);
+    static const auto check = reinterpret_cast<Check>(dlsym(RTLD_DEFAULT, "AServiceManager_checkService"));
+    if (!check) return {};
+    auto* service = check("TrackingService");
+    if (!service) return {};
+    int fds[2];
+    TrackingSample s{};
+    if (pipe2(fds, O_CLOEXEC) == 0) {
+        DumpReader reader{fds[0], {}};
+        pthread_t worker;
+        if (!pthread_create(&worker, nullptr, DrainTracking, &reader)) {
+            const auto status = AIBinder_dump(service, fds[1], nullptr, 0);
+            close(fds[1]);
+            pthread_join(worker, nullptr);
+            if (!status && mount == MountEpoch() && gen == TrackingGeneration()) {
+                s = reader.sample;
+                s.mount = mount;
+                s.generation = gen;
+            }
+        } else { close(fds[0]); close(fds[1]); }
+    }
+    AIBinder_decStrong(service);
+    return s;
+}
+
+void* Monitor(void*) {
+    TrackingProgress state;
+    unsigned polls = 0;
+    for (;;) {
+        sleep(2);
+        const auto s = ReadProgress();
+        char budget[PROP_VALUE_MAX]{};
+        __system_property_get("sys.vrx.tracking_budget", budget);
+        const bool request = state.Observe(s, !strcmp(budget, "ready"));
+        const bool changed = head_frozen.exchange(state.frozen) != state.frozen;
+        if (changed || request || (++polls % 30 == 1 && MountEpoch()))
+            __android_log_print(ANDROID_LOG_INFO, kTag,
+                "progress running=%d valid=%d dump=%.3f head=%.3f frames=%lld imu=%lld frozen=%d consumed=%d",
+                s.running, s.valid, s.dump, s.head, (long long)s.frames, (long long)s.imu,
+                state.frozen, state.attempted);
+        if (request && MountEpoch() == s.mount && TrackingGeneration() == s.generation) {
+            const int rc = __system_property_set("sys.vrx.tracking_recovery", "1");
+            __android_log_print(ANDROID_LOG_WARN, kTag, "tracking recovery requested rc=%d", rc);
+        }
+    }
 }
 
 bool PrepareQuestBinderProcess() {
@@ -285,11 +391,20 @@ int ControllerHeadReader::Start() {
     return qvr;
 }
 
+bool TrackingFrozen() { return head_frozen.load(); }
+
+void StartTrackingMonitor() {
+    pthread_t worker;
+    if (!pthread_create(&worker, nullptr, Monitor, nullptr)) pthread_detach(worker);
+    else __android_log_print(ANDROID_LOG_WARN, kTag, "tracking progress unavailable");
+}
+
 void ControllerHeadReader::Stop() { impl_->Stop(); }
 
 int ControllerHeadReader::Sample(uint64_t target_ns, HeadPose3D& quest_from_head,
                                  HeadPose3D& lenovo_world_from_head) {
     if (!target_ns) return -EINVAL;
+    if (TrackingFrozen()) return Frozen;
     const uint64_t now = NowNs();
     const auto generation = TrackingGeneration();
     if (impl_->session.Changed(generation)) return impl_->ResetSession("service_changed");
@@ -354,6 +469,7 @@ int ControllerHeadReader::Sample(uint64_t target_ns, HeadPose3D& quest_from_head
     uint64_t captured_ns = 0;
     const int qvr = impl_->qvr.Read(
         target_ns, lenovo_world_from_head, captured_ns);
+    if (TrackingFrozen()) return Frozen;
     if (impl_->session.Changed(TrackingGeneration()))
         return impl_->ResetSession("changed_during_sample");
     if (qvr) {

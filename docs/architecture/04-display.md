@@ -41,7 +41,7 @@ flowchart TB
 | --- | --- | --- |
 | 设备识别与时序 | [面板提取](../../src/odm/display/extract_panel_config.py)核对两份 DTBO。[调度代码](../../src/odm/xr_apex/vrx_compositor_timing.S)检查 `Lenovo / kona / VRX`、尺寸、刷新率和事件间隔。原接口提供有效时序时沿用原值。 | XML 和 DTBO 无法证明背光的实际点亮时刻。 |
 | 自适应调度 | 用内屏 `/sys/class/drm/sde-crtc-0/vsync_event` 检查事件新鲜度。条件成立时启用原有调度路径。唤醒时频率未稳定或事件不可信时保留基础合成。 | `VRX timing ACK on` 只表示调度条件成立。 |
-| 缓冲模式与交换 | [适配入口](../../src/odm/xr_apex/vrx_compositor_timing.py)在 XR 运行库中接入代码。目标主屏使用背缓冲。激活时确认当前 EGL 绘制表面匹配，再请求交换间隔 0，保留原交换和栅栏。 | `VRX swap interval 0 requested` 表示调用返回成功。驱动实际等待时间要另测。 |
+| 缓冲模式与交换 | [适配入口](../../src/odm/xr_apex/vrx_compositor_timing.py)对 VRX 主屏使用背缓冲，保留驱动默认交换间隔、原生交换和栅栏。 | 栅栏完成不能证明面板已经显示该帧。 |
 
 [XR APEX 配方](../../recipes/images/odm_apex/build_xr_apex.py)处理 XR 运行时，[ODM 装配](../../recipes/images/odm_b/build_odm_b.py)写入 `/odm/apex/com.meta.xr.apex`。设备上的实际检查位置为 `/apex/com.meta.xr/priv-app/VrDriver/lib/arm64/libvrruntimeservice.so`。产品属性由[PRODUCT 配方](../../recipes/images/product_b/build_product_b.py)提供，显示接口标签由[VENDOR 配方](../../recipes/images/vendor_b/build_vendor_b.py)处理。
 
@@ -52,3 +52,5 @@ flowchart TB
 3. 对照取缓冲、GPU 完成、交换和显示节奏。同步日志正常仍可能存在旧帧。最近一次实测出现 `Tear=0` 与高 `Stale` 同时存在，不能把减少交换等待记作重影已修复。
 
 [显示回归测试](../../recipes/images/odm_apex/test_compositor_timing.py)　·　[图形时序分析](../../tools/audit_timewarp.py)　·　[ODM 说明](../ODM_B_USAGE.md)
+
+同次启动、同一采集窗口的 trace 可加入 `--epoch-log device.log --tracking tracking.jsonl`。仅将完整落在两个头姿时间推进观测点之间的帧纳入对照，并列出附近的 SDE 事件。缺少设备时钟或跨休眠、重启、倒退和采样缺口的区间不参与。取缓冲时间只能作为可观测的工作起点，精确预测时刻与物理扫描仍未知。

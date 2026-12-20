@@ -12,6 +12,18 @@ from capture_vrx_compat import record, restore_tag, snapshot
 
 
 class TrackingReport(unittest.TestCase):
+    def test_progress_uses_source_time_and_fences_sessions(self):
+        def row(t, pose=74.76, session=1, wake="Awake"):
+            data = snapshot(f"Dump Timestamp: {t}\n * Engine State: Running\n"
+                            f"Time: {pose} Tracking Level: 6DOF (PT=1, PV=1, OT=1, OV=1) Valid: Yes\n"
+                            f"Total Frame Count: {t*30}\nTotal Sample Count: {t*1000}", "mWakefulness=" + wake)
+            return json.dumps(dict(data, session=session))
+        progress = audit([], [row(75 + 2*i) for i in range(18)])["head_progress"]
+        self.assertEqual(progress["observations"], {"baseline": 1, "unchanged": 1, "frozen": 16})
+        moving = [row(90, 90), row(92, 92), row(94, wake="Dozing"), row(96),
+                  row(98, session=2), row(100, 1, 2), row(110, 1, 2)]
+        self.assertEqual(audit([], moving)["head_progress"]["observations"], {"baseline": 5, "advancing": 1})
+
     def test_camera_reopen_is_not_proof_of_tracking(self):
         row = "1.033 3523 8355 native read stopped stream=tracking result=-22"
         result = audit([
@@ -24,14 +36,12 @@ class TrackingReport(unittest.TestCase):
             "2.0 VrApi : FPS=89/90,Tear=45,Stale=44,",
             "3.0 VrApi : FPS=20/90,Tear=45,Stale=5,",
             "4.0 native tracking stage=acquire raw=-22 status=-5",
-            "4.1 VRX swap interval 0 requested",
             "4.2 head session reset reason=service_changed",
         ], [])
         self.assertEqual(result["image_losses"], [{"time": 1.751, "tracking_stops_prior_2s": 2}])
         self.assertEqual(result["to_3dof"], [])
         self.assertEqual(result["camera_events"][-1]["raw"], -22)
         self.assertEqual(result["camera_events"][-1]["status"], -5)
-        self.assertEqual(result["events"]["swap_interval_requested"], 1)
         self.assertEqual(result["events"]["head_session_reset"], 1)
         self.assertEqual(result["vrapi_stale_histogram_89_91_of_90"],
                          {"before_stop": {45: 1}, "from_stop": {44: 1}})
@@ -48,7 +58,7 @@ class TrackingReport(unittest.TestCase):
                        {"event": "HMD-Tracking Level Update", "additional_data": None}],
         })
         result = audit([f"2.31 31 {tid} return worker stopped result=-5" for tid in [1, 2, 3, 3]], [record])
-        self.assertEqual(result["valid_6dof_samples"], 1)
+        self.assertEqual(result["reported_6dof_samples"], 1)
         self.assertEqual([(x["engine"], x["recycle_exits_prior_2s"]) for x in result["to_3dof"]],
                          [("Running", 3), ("Standby", 0)])
 
@@ -82,7 +92,7 @@ class TrackingReport(unittest.TestCase):
         self.assertEqual(samples[0]["controllers"]["left"]["relative_age_ms"], 40)
         report = audit([], [json.dumps(item) for item in samples])
         self.assertEqual(report["awake_cached_controller_samples"], {"right": 1})
-        self.assertEqual(report["valid_6dof_samples"], 1)
+        self.assertEqual(report["reported_6dof_samples"], 1)
 
     def test_log_restore_only_same_session(self):
         with patch("capture_vrx_compat.time.sleep"):
@@ -119,12 +129,28 @@ class TrackingReport(unittest.TestCase):
         report = audit(logs, [])
         session, = report["boundary_sessions"]
         self.assertEqual(session["timeouts"], [0, 1])
+        self.assertEqual(session["mode"], "stationary_preset")
+        self.assertFalse(session["floor_events"])
         window, = session["ray_windows"]
         self.assertEqual(window["seconds"], 2)
         self.assertEqual(window["peak_trigger"], [None, 0.986])
         self.assertEqual(window["trigger_samples"], [0, 1])
         self.assertEqual(report["guardian"][0]["floor_m"], -1.67)
         self.assertFalse(report["boundary_verified"])
+
+    def test_button_guard_and_new_request_do_not_inherit_frames(self):
+        report = audit([
+            "1.0 MR button pressed, but currently not allowed",
+            "1.1 frames=2 native=0 committed=1",
+            "1.2 MR button pressed to enable",
+            "1.3 RequestPassthroughWithTriggerStatusAndMethod status: 2 and method: 6",
+            "1.4 streamControl command=0 result=0 purpose=mr_monochrome",
+            "1.5 frames=2 native=0 committed=1",
+            "1.6 RequestPassthroughWithTriggerStatusAndMethod status: 2 and method: 5",
+            "1.7 frames=2 native=0 committed=1"], [])
+        self.assertEqual([r["stage"] for r in report["passthrough_attempts"]],
+                         ["denied", "pair_committed", "enable_requested"])
+        self.assertFalse(report["passthrough_visible_verified"])
 
     def test_room_localization_does_not_prove_boundary(self):
         sample = json.dumps({"h": "", "events": [{"event": "LocalizationAttempt",

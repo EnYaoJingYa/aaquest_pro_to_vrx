@@ -1,6 +1,6 @@
 # Quest Pro v74 × ThinkReality VRX
 
-**设计审核**　[风险、证据与优先级](07-review.md)　·　[建议架构与恢复流程](08-target.md)　·　以下为当前实现。
+**运行架构**　[运行控制图](08-runtime.md)　·　[故障证据与验收范围](07-review.md)
 
 **系统架构与适配边界**　·　[构建与分区](01-build.md)　[相机与追踪](02-tracking.md)　[手柄](03-controllers.md)　[显示](04-display.md)　[透视与边界](05-guardian.md)　[启动与恢复](06-startup.md)
 

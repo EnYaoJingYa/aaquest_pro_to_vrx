@@ -51,6 +51,17 @@ public:
 class ImuContinuity {
     std::array<uint64_t, 2> last_{};
 public:
+    // Check the source counters independently. The FMQ may be full even
+    // while both physical channels continue to produce fresh observations.
+    constexpr unsigned QuietChannels(uint64_t start, uint64_t now) const {
+        constexpr uint64_t limit = 250'000'000ULL;
+        unsigned mask = 0;
+        for (unsigned i = 0; i < 2; ++i) {
+            const auto sample = last_[i] > start ? last_[i] : start;
+            if (start && now >= sample && now - sample >= limit) mask |= 1u << i;
+        }
+        return mask;
+    }
     struct Timing {
         unsigned gyros{}, gaps{}, late{}, pairs{}, late_pairs{};
         uint64_t max_pair_ns{};

@@ -1,10 +1,8 @@
-"""Offline SYSTEM_EXT_B writer using source members and a verified allocation plan."""
-
+"""Assemble current SYSTEM_EXT members from verified source builds."""
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import shutil
 import struct
@@ -12,28 +10,28 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from hashlib import sha256
-from itertools import groupby
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUT = ROOT / "out/system_ext_b"
-sys.path[:0] = [str(ROOT / "src/system_ext/config"), str(HERE), str(ROOT / "tools"), str(ROOT / "src/system_ext/camera_replay")]
+sys.path[:0] = [str(ROOT / "src/system_ext/config"), str(HERE), str(ROOT / "tools")]
 import guardian_mr_button as guardian
-import replay_system_ext_base
-import build_system_ext_replay_members
-import build_system_ext_replay_motion
-import build_camera_replay_files as earlier_camera
+TOOLS = ROOT / "toolchain/local/ext4"
+READER = ROOT / "toolchain/local/python-ext4"
+QUEST = ROOT / "inputs/quest_pro_v74/partitions/quest_system_ext.img"
+QUEST_SHA = "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"
+sys.path[:0] = [str(HERE.parent / "system_base"), str(READER)]
+import build_system_base as base
+from ext4 import Volume
 import verify_system_ext_members as sources
-from replay_system_ext_base import Volume, base, TOOLS
+import build_camera_factory_pair as camera_pair
 
-LAYOUT = "2e88edcb39c8dd4d730e10ce7ff228be626e02918360cb87f3f653ec8f74cd2a"
-TARGET = "ab1fcbb19d96de4d52d656e2183a2771a9d9e29e47c61896bf0d7c41d96241f4"
+LAYOUT = "5c3911cf7cb435c18d467b4e7a48274cd10d1fbc430615d2b401fc1498ac0818"
 SIZE = 1357778944
 BS = 4096
 UPDATER = "/priv-app/OSUpdater/oat/arm64/OSUpdater.odex"
 SHARED = {5497, 246496, 246497, 246498}
-OLD = build_system_ext_replay_members.PINS | build_system_ext_replay_motion.TARGETS | earlier_camera.TARGETS
 require = base.require
 
 
@@ -41,13 +39,37 @@ def plan() -> dict:
     raw = (HERE / "layout.lock.json").read_bytes()
     require(sha256(raw).hexdigest() == LAYOUT, "Layout recipe changed")
     data = json.loads(raw)
-    require(data["schema"] == 1 and data["base"] == replay_system_ext_base.STAGES[-1].image_sha, "Unexpected baseline")
-    history = data["history"]
-    require([s["step"] for s in history] == [1, 2, 3, 4, *range(7, 149)], "Wrong parent sequence")
-    require(history[-1]["image"] == TARGET, "Wrong last stage")
-    require({k: v["sha256"] for k, v in data["members"].items() if k.startswith("V")} == OLD,
-            "Missing superseded member recipes")
+    require(data["schema"] == 2 and data["base"] == QUEST_SHA,
+            "Unexpected baseline")
+    for key in ("members", "remove", "rmdir", "inplace"):
+        require(len(data[key]) == len(set(data[key])), "Duplicate path")
+        for path in data[key]:
+            require(re.fullmatch(r"/[a-zA-Z0-9_+@./-]+", path) and ".." not in path, "Invalid member")
     return data
+
+
+IMU = "/lib64/libvrx_meta_imu.so"
+SERVICE = "/bin/vrx-meta-imu-service"
+
+
+def verified_imu(tag):
+    paths = sources.earlier(tag)
+    lib, service = paths[IMU[1:]], paths[SERVICE[1:]]
+    code = ROOT / "src/system_recovery"
+    lock = base.sha256(code / "imu_library/source-lock.json")
+    a = json.loads(lib.with_name("result.json").read_text("utf8"))
+    b = json.loads(service.with_name("service-result.json").read_text("utf8"))
+    for path, row, size in ((lib, a, "bytes"), (service, b, "size")):
+        require(row["status"] == "source_build_passed" and row["device_access"] is False and
+                row["source_lock_sha256"] == lock and row[size] == path.stat().st_size and
+                row["sha256"] == base.sha256(path) and row["deployable"] is False, "Invalid IMU receipt")
+    require(a["recipe_sha256"] == base.sha256(code / "imu_library/build_imu_library.py") and
+            a["historical_binary_used_as_build_input"] is False and a["readback_used_as_build_input"] is False and
+            b["source_sha256"] == base.sha256(code / "imu_service/vrx_meta_imu_service.cpp") and
+            b["historic_binary_used"] is False and b["stock_only_dependencies"] is True and
+            b["fresh_dependency_sha256"] == a["sha256"] == base.sha256(service.with_name(lib.name)),
+            "Different IMU source or link dependency")
+    return {IMU: lib, SERVICE: service}
 
 
 def collect(args, data: dict) -> dict[str, Path]:
@@ -66,8 +88,16 @@ def collect(args, data: dict) -> dict[str, Path]:
     data["members"][key]["sha256"] = receipt["sha256"]
     earlier = sources.earlier(args.earlier)
     earlier[key[1:]] = controller
+    for name, artifact in verified_imu(args.imu_run or args.earlier).items():
+        earlier[name[1:]] = artifact
+        data["members"][name]["sha256"] = base.sha256(artifact)
+    config_tag = args.config_run or args.run
+    sources.validate_tag(config_tag)
+    lanes = sources.LANES.copy()
+    config = {"system-ext-config": lanes.pop("system-ext-config")}
     files = {}
-    for group in (sources.check_run(ROOT / "out/source_build" / args.run, sources.LANES),
+    for group in (sources.check_run(ROOT / "out/source_build" / args.run, lanes),
+                  sources.check_run(ROOT / "out/source_build" / config_tag, config),
                   earlier, sources.private_camera(args.camera),
                   sources.art_members(args.art), sources.gateway(args.pose_run)):
         for name, path in group.items():
@@ -84,18 +114,6 @@ def collect(args, data: dict) -> dict[str, Path]:
     for key, path in files.items():
         require(base.sha256(path) == expected[key], "Unexpected source build: " + key)
     return files
-
-
-def historical(sdk: Path, work: Path) -> dict[str, bytes]:
-    """Only recompile old files whose allocations have observable effects in the final partition."""
-    with tempfile.TemporaryDirectory(dir=work) as folder:
-        result = build_system_ext_replay_members.members(sdk, Path(folder))
-    for version in build_system_ext_replay_motion.TARGETS:
-        result[version] = build_system_ext_replay_motion.build(version, sdk)
-    print("Verified eight previous non-camera stages", flush=True)
-    result.update(earlier_camera.build())
-    require({k: sha256(v).hexdigest() for k, v in result.items()} == OLD, "Superseded member identity failure")
-    return result
 
 
 def detach(stream, volume) -> None:
@@ -123,13 +141,6 @@ def points(runs) -> set[int]:
     return {b for start, length in runs for b in range(start, start + length)}
 
 
-def compact(blocks: set[int]):
-    """Combine consecutive bitmap reservations in increasing order."""
-    for _, rows in groupby(enumerate(sorted(blocks)), lambda item: item[1] - item[0]):
-        items = [b for i, b in rows]
-        yield items[0], len(items)
-
-
 def write_inplace(stream, volume, path: str, content: bytes) -> None:
     """Equal-length in-place edits cannot alter the inode or a shared physical page."""
     n = volume.inode_at(path)
@@ -155,7 +166,6 @@ def clock(epoch: int) -> str:
     return "set_current_time " + datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y%m%d%H%M%S")
 
 
-# Reserve variable allocations until all fixed-size members are placed.
 CAMERA = "/lib64/libvrx_meta_camera_backend.so"
 KEYLAYOUT = "/usr/keylayout/gpio-keys.kl"
 KEY_SOURCE = ROOT / "src/system_ext/config/gpio-keys.kl"
@@ -183,137 +193,66 @@ def install_keys(work: Path) -> list[str]:
                          f"ea_set -f gpio.label {path} security.selinux"])
     return commands
 
-VARIABLE_MEMBERS = ("/bin/vrx-controller-scaffold", "/" + sources.POSE, CAMERA)
-
-
-def schedule(work: Path, volume, info: dict, files: dict, previous: dict) -> list[str]:
-    """Use the original allocator with reservations, preserving directory reuse and sparse files."""
-    require(volume.superblock.s_free_blocks_count_lo == 986, "Unexpected V4 free space")
-    free = set(range(325251, 326237))
-    commands = []
-    tracked = {}
-    deferred = {}
-    installed = set()
-    empty = work / "empty"
-    empty.write_bytes(b"")
-
-    def mark(blocks, reserve):
-        if reserve:
-            require(not (free & blocks), "Duplicate block release")
-            free.update(blocks)
+def schedule(work: Path, volume, info: dict, files: dict) -> list[str]:
+    """Unlink stock replacements once, then install the final tree parent first."""
+    commands = [clock(info["last_time"])]
+    for path in info["remove"]:
+        require(not points(ranges(volume.inode_at(path))) & SHARED, "Unsafe unlink: " + path)
+        commands.append("rm " + path)
+    commands.extend("rmdir " + path for path in info["rmdir"])
+    for index, (path, member) in enumerate(info["members"].items()):
+        token = f"file{index}"
+        commands.append(clock(member["mtime"]))
+        if int(member["mode"], 8) & 0o170000 == 0o040000:
+            commands.extend(["cd /", "mkdir " + path])
         else:
-            require(blocks <= free, f"Reservation conflict: {sorted(blocks - free)[:4]}")
-            free.difference_update(blocks)
-        for start, length in compact(blocks):
-            commands.append(f"{'setb' if reserve else 'freeb'} {start} {length}")
-
-    commands.append("setb 325251 986")
-    for stage in info["history"]:
-        for action in stage["operations"]:
-            op, tail = action.split("/", 1)
-            path = "/" + tail
-            require(re.fullmatch(r"/[a-zA-Z0-9_+@./-]+", path) and ".." not in path, "Invalid member name")
-            if op in ("-", "r"):
-                blocks = tracked.pop(path, None)
-                if blocks is None:
-                    blocks = points(ranges(volume.inode_at(path)))
-                require(not blocks & SHARED, "Unsafe removal of a shared extent")
-                commands.append(("rm " if op == "-" else "rmdir ") + path)
-                mark(blocks, True)
-                continue
-            require(path not in tracked, "Missing unlink before " + path)
+            shutil.copyfile(files[path], work / token)
+            require(base.sha256(work / token) == member["sha256"], "Staged member changed")
             parent, name = path.rsplit("/", 1)
-            parent = parent or "/"
-            if op == "~":
-                # This temporary entry is unlinked later and none of its data survives.
-                commands.extend(["cd " + parent, "write empty " + name])
-                tracked[path] = set()
-                continue
-            key = op if op in OLD else path
-            require(op in {"+", "d"} or op in OLD, "Unknown operation")
-            member = info["members"][key]
-            require(key not in installed, "Duplicate installation " + key)
-            installed.add(key)
-            allocated = points(member["runs"])
-            if path == "/lib64/libcvp2.so":
-                mark({info["lib64_expand"]}, False)
-            if key in VARIABLE_MEMBERS:
-                require(allocated <= free, "Controller pages still live")
-            else:
-                mark(allocated, False)
-            start = len(commands)
-            commands.append(clock(member["mtime"]))
-            token = f"file{len(installed)}"
-            if op == "d":
-                commands.append("mkdir " + path)
-            else:
-                if key in previous:
-                    (work / token).write_bytes(previous[key])
-                else:
-                    shutil.copyfile(files[key], work / token)
-                require(base.sha256(work / token) == member["sha256"], "Staged member changed")
-                commands.extend(["cd " + parent, f"write {token} {name}"])
-            label = f'u:object_r:{member["label"]}:s0\0'.encode("ascii")
-            (work / (token + ".label")).write_bytes(label)
-            commands.extend([
-                f"set_inode_field {path} uid 0",
-                f"set_inode_field {path} gid {member['gid']}",
-                f"set_inode_field {path} mode 0{int(member['mode'], 8):o}",
-                f"ea_set -f {token}.label {path} security.selinux",
-            ])
-            if key in VARIABLE_MEMBERS:
-                deferred[key] = commands[start:]
-                del commands[start:]
-            tracked[path] = allocated
-    require(installed == info["members"].keys(), "Incomplete installation")
-    require(tracked.keys() == installed - OLD.keys(), "Temporary entry left behind")
-    capacity = 1169 + sum(len(points(info["members"][p]["runs"])) for p in VARIABLE_MEMBERS)
-    require(set(deferred) == set(VARIABLE_MEMBERS) and len(free) == capacity, f"Free count: {len(free)}")
-    mark(free.copy(), False)
-    for key in VARIABLE_MEMBERS:
-        commands.extend(deferred[key])
+            commands.extend(["cd " + (parent or "/"), f"write {token} {name}"])
+        (work / (token + ".label")).write_bytes(f'u:object_r:{member["label"]}:s0\0'.encode("ascii"))
+        commands.extend([
+            f"set_inode_field {path} uid 0",
+            f"set_inode_field {path} gid {member['gid']}",
+            f"set_inode_field {path} mode 0{int(member['mode'], 8):o}",
+            f"ea_set -f {token}.label {path} security.selinux",
+        ])
     commands.append(clock(info["last_time"]))
     return commands
 
 
-def assemble(work: Path, info: dict, files: dict, previous: dict) -> tuple[Path, dict]:
-    image, stages = replay_system_ext_base.replay(work)
+def assemble(work: Path, info: dict, files: dict) -> tuple[Path, dict]:
+    for name, pin in base.TOOLS.items():
+        require(base.sha256(TOOLS / name) == pin, "Unverified tool " + name)
+    require(base.ext4_fingerprint(READER) == base.EXT4_PY_SHA, "Wrong ext4 reader")
+    image = work / "system_ext.img"
+    with QUEST.open("rb") as source, image.open("xb") as dest:
+        shutil.copyfileobj(source, dest, 4 << 20)
+    require(base.sha256(image) == QUEST_SHA, "Unexpected stock SYSTEM_EXT")
     with image.open("r+b") as stream:
         volume = Volume(stream)
         for path in info["inplace"]:
             write_inplace(stream, volume, path, files[path].read_bytes())
         detach(stream, volume)
-        batch = schedule(work, Volume(stream), info, files, previous)
+        batch = schedule(work, Volume(stream), info, files)
         batch.extend(install_keys(work))
         batch.extend(guardian.stage(work, Volume(stream)))
-    script = work / "replay.txt"
+    script = work / "install.txt"
     script.write_text("\n".join(batch) + "\n", encoding="ascii")
     log = work / "debugfs.log"
     code = base.run_tool([str(TOOLS / "debugfs.exe"), "-w", "-f", script.name, image.name], log, cwd=work)
     errors = [line for line in log.read_text("utf-8", errors="replace").splitlines()
               if line.strip() and not line.startswith(("debugfs ", "debugfs:", "Allocated inode:", "Setting current time"))]
     if errors:
-        print("debugfs diagnostics", len(errors), errors[:5], flush=True)
+        print("debugfs diagnostics", len(errors), errors[:16], flush=True)
     require(code == 0 and not errors, "debugfs failed")
-    # The 146 batches now use one process. Restore the recorded cumulative
-    # filesystem write counter after eliminating the superseded writes.
     with image.open("r+b") as stream:
         guardian.link_pages(stream, Volume(stream))
         volume = Volume(stream)
         sb = volume.superblock
-        before = sb.s_kbytes_written
-        require(sb.s_wtime == info["last_time"], "Unexpected close time")
-        remaining = 1169 - 3 - 2 - guardian.PRIVATE_BLOCKS  # Key layout and two directories
-        for path in VARIABLE_MEMBERS:
-            sectors = volume.inode_at(path).i_blocks_lo
-            require(sectors > 0 and sectors % (BS // 512) == 0, "Invalid allocation: " + path)
-            remaining += len(points(info["members"][path]["runs"])) - sectors // (BS // 512)
-        require(sb.s_free_blocks_count_lo == remaining and sb.s_free_inodes_count == 7,
-                f"Wrong free counts: blocks {sb.s_free_blocks_count_lo}, inodes {sb.s_free_inodes_count}")
-        stream.seek(1024 + 0x178)
-        require(stream.read(8) == struct.pack("<Q", before), "Unexpected ext4 counter location")
-        stream.seek(1024 + 0x178)
-        stream.write(struct.pack("<Q", info["last_kbytes"]))
+        free_blocks = sb.s_free_blocks_count_lo
+        free_inodes = sb.s_free_inodes_count
+        require(free_blocks > 0 and free_inodes > 0, "No SYSTEM_EXT space left")
     check = work / "check.log"
     rc = base.run_tool([str(TOOLS / "e2fsck.exe"), "-fn", image.name], check, cwd=work)
     if rc:
@@ -321,9 +260,9 @@ def assemble(work: Path, info: dict, files: dict, previous: dict) -> tuple[Path,
     actual = base.sha256(image)
     return image, {
         "partition": "system_ext_b", "candidate_bytes": image.stat().st_size, "candidate_sha256": actual,
-        "base_stages": stages, "e2fsck_exit": rc, "debugfs_exit": code, "layout": LAYOUT,
-        "batch_write_counter": before, "original_write_counter": info["last_kbytes"],
-        "source_file_count": len(files), "superseded_built": sorted(previous),
+        "input_sha256": QUEST_SHA, "e2fsck_exit": rc, "debugfs_exit": code, "layout": LAYOUT,
+        "free_blocks": free_blocks, "free_inodes": free_inodes,
+        "source_file_count": len(files), "assembly": "final-members",
         "prebuilt": {}, "pose_sha256": info["members"]["/" + sources.POSE]["sha256"], "device_access": False, "deployable": False,
         "readback_used_as_build_input": False, "historical_binary_used_as_build_input": False,
     }
@@ -333,11 +272,12 @@ def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True)
     parser.add_argument("--controller-run", help="Separate incremental controller build tag")
+    parser.add_argument("--imu-run")
+    parser.add_argument("--config-run")
     parser.add_argument("--earlier", required=True)
     parser.add_argument("--camera", required=True)
     parser.add_argument("--art", required=True, type=Path)
     parser.add_argument("--pose-run", required=True, help="Source-built V32 gateway run tag")
-    parser.add_argument("--sdk-root", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args()
 
@@ -352,10 +292,8 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT) as folder:
         work = Path(folder) / "work"
-        earlier_camera.pair.create_private(work)
-        previous = historical(args.sdk_root.resolve(), work)
-        print("Verified all ten previous versions", flush=True)
-        image, report = assemble(work, info, files, previous)
+        camera_pair.create_private(work)
+        image, report = assemble(work, info, files)
         require(report["e2fsck_exit"] == 0, "Filesystem check failed")
         require(image.stat().st_size == SIZE, "SYSTEM_EXT partition length changed")
         key = "/bin/vrx-controller-scaffold"
@@ -366,13 +304,14 @@ def main() -> int:
             for name, source in files.items():
                 require(sha256(fs.inode_at(name).open().read()).hexdigest() == base.sha256(source),
                         "Assembled file differs from source: " + name)
-        report.update(controller_run=args.controller_run or args.run,
+        report.update(imu_run=args.imu_run or args.earlier, config_run=args.config_run or args.run,
+                      controller_run=args.controller_run or args.run,
                       controller_sha256=info["members"][key]["sha256"],
                       keylayout_sha256=base.sha256(KEY_SOURCE),
                       camera_sha256=info["members"][CAMERA]["sha256"],
-                      matches_historical_image=report["candidate_sha256"] == TARGET, runtime_validated=False)
+                      runtime_validated=False)
         report.update(run=args.run, earlier=args.earlier, camera=args.camera, art=args.art.name, pose_run=args.pose_run)
-        earlier_camera.pair.create_private(dest)
+        camera_pair.create_private(dest)
         image.rename(dest / "system_ext_b.img")
         (dest / "result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report))

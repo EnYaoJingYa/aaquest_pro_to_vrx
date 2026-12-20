@@ -49,14 +49,13 @@ $py = '.\toolchain\local\python310\python.exe'
 
 ## 目录命名
 
-源码、配方和测试目录统一用小写英文和下划线表示功能，不加开发版本、构建批次或日期。需要还原文件系统写入顺序的源码放在 `*_replay`，整图配方自动调用。原厂型号、固件版本、Android 安装路径和回读身份仍按原件登记。
+源码、配方和测试目录统一用小写英文和下划线表示功能，不加开发版本、构建批次或日期。SYSTEM_EXT 按最终清单直接装配。原厂型号、固件版本、Android 安装路径和回读身份仍按原件登记。
 
 | 要查的内容 | 工程目录 |
 | --- | --- |
 | IMU 库、服务和启动声明 | [imu_library](../src/system_recovery/imu_library/) · [imu_service](../src/system_recovery/imu_service/) · [imu_service_rc](../src/system_recovery/imu_service_rc/) |
 | 位姿网关和手柄 | [pose_gateway](../src/system_ext/pose_gateway/) · [controller](../src/system_ext/controller/) |
 | 相机后端和相机服务 | [camera_backend](../src/system_ext/camera_backend/) · [camera_service](../src/system_ext/camera_service/) |
-| 镜像装配和布局重放 | [分区配方](../recipes/images/) · [相机](../src/system_ext/camera_replay/) · [手柄](../src/system_ext/controller_replay/) · [IMU](../src/system_ext/imu_replay/) |
 | 验证工具和组件测试 | [package_validation](../tests/package_validation/) · [stock_partitions](../tests/stock_partitions/) · [offline_components](../tests/offline_components/) |
 
 ## 日常构建和验收
@@ -73,7 +72,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | [build_controller_probe.py](../tools/controller_probe/build_controller_probe.py) | 编译原厂手柄只读采样 APK，仅供独立诊断 | `无参数，仅构建` |
 | [analyze_controller_motion.py](../tools/controller_probe/analyze_controller_motion.py) | 分左右手比较机身轴和世界轴角速度误差 | `采样日志 [更多日志]` |
 | [verify_controller_alignment.py](../tools/verify_controller_alignment.py) | 检查相对距离、目标时间、SCTRL 警告及恢复间隔 | `日志文件 [--hand left或right] [--allow-legacy]` |
-| [verify_b_image_pair.py](../tools/verify_b_image_pair.py) | 核对双份整图、原始回读、整树与文件系统 | `分区名 第一份目录 第二份目录` |
+| [verify_b_image_pair.py](../tools/verify_b_image_pair.py) | 检查当前产物、整树与文件系统，历史对照显式加 `--compare-readback` | `分区名 第一份目录 [第二份目录]` |
 | [audit_system_trees.py](../tools/audit_system_trees.py) | 核对系统树和共享块归属 | `system_ext_b --check-baseline` |
 | [verify_system_ext_members.py](../tools/verify_system_ext_members.py) | 核对两份装配成员及来源 | `两个运行名，按需加 --camera-runs 和 --pose-runs` |
 | [verify_odm_b_readback.py](../tools/verify_odm_b_readback.py) | 单独比对 ODM 基础层 | `--candidate <镜像>` |
@@ -103,8 +102,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | --- | --- | --- |
 | [generate_camera_factory_header.py](../tools/generate_camera_factory_header.py) | 从本机授权校准生成相机后端头文件 | `由 camera-from-persist 调用` |
 | [generate_camera_head_pose_header.py](../tools/generate_camera_head_pose_header.py) | 从追踪参数生成头部位姿头文件 | `由 camera-from-persist 调用` |
-| [validate_system_ext_b_staging.py](../tools/validate_system_ext_b_staging.py) | 核对组件暂存清单与授权绑定 | `无参数，结果只覆盖暂存范围` |
-| [audit_system_ext_lineage.py](../tools/audit_system_ext_lineage.py) | 复核文件写入顺序和布局依据 | `--check-layout，部分审计需要外部原始记录` |
+| [validate_system_ext_b_staging.py](../tools/validate_system_ext_b_staging.py) | 按当前装配清单核对 60 个成员与授权绑定 | `--run-name <构建名>` |
 | [verify_staged_inputs.py](../tools/verify_staged_inputs.py) | 检查专项测试的输入锁 | `无参数` |
 | [check_package_inputs.py](../tools/check_package_inputs.py) | 检查整包或组件所需的证据 | `components 仅检查组件` |
 | [build_offline_components.py](../tools/build_offline_components.py) | 在隔离目录运行组件回归 | `--mode components --run-name <新名称>` |
@@ -132,9 +130,6 @@ $py = '.\toolchain\local\python310\python.exe'
 | [art_inputs.py](../recipes/images/system_art/art_inputs.py) | 解析原厂 ART 和启动镜像 | `由 system-art 导入` |
 | [vdex_order.py](../recipes/images/system_art/vdex_order.py) | 固定 VDEX 的类型名编号并核对逐类依赖 | `由 system-art 导入` |
 | [check_system_ext4_capacity.py](../recipes/images/system_ext4_preflight/check_system_ext4_capacity.py) | 预检 SYSTEM 的 ext4 工具和空间 | `--self-test 只测预检逻辑` |
-| [build_system_ext_replay_members.py](../recipes/images/system_ext_b/build_system_ext_replay_members.py) | 生成装配时会被替换的成员 | `由 system-ext-b 调用` |
-| [build_system_ext_replay_motion.py](../recipes/images/system_ext_b/build_system_ext_replay_motion.py) | 编译布局重放需要的手柄和 IMU 文件 | `由 system-ext-b 调用` |
-| [replay_system_ext_base.py](../recipes/images/system_ext_b/replay_system_ext_base.py) | 从原厂生成 SYSTEM_EXT 初始底板 | `由 system-ext-b 调用` |
 | [verify_vendor_multimedia.py](../recipes/images/vendor_multimedia/verify_vendor_multimedia.py) | 复核两份原厂音视频资源归档 | `--candidate --repeat` |
 | [build_vendor_stock.py](../recipes/images/vendor_stock/build_vendor_stock.py) | 只提取 VRX 原厂 VENDOR | `--run-name` |
 
@@ -186,7 +181,6 @@ $py = '.\toolchain\local\python310\python.exe'
 | [run_space_bridge_synthetic_test.ps1](../src/system/run_space_bridge_synthetic_test.ps1) | 合成数据验证空间桥 | `-SdkRoot <主机工具目录>` |
 | [run_space_bridge_host_test.ps1](../src/system/run_space_bridge_host_test.ps1) | 运行空间桥主机测试 | `-SdkRoot <主机工具目录>` |
 | [relink_camera_qvr.py](../src/system_ext/camera_qvr_pure/relink_camera_qvr.py) | 重编相机 QVR 纯函数并重新链接 | `--base-run --run-id` |
-| [build_camera_replay_files.py](../src/system_ext/camera_replay/build_camera_replay_files.py) | 生成布局重放需要的相机文件 | `由 system-ext-b 调用` |
 | [guardian_mr_button.py](../src/system_ext/config/guardian_mr_button.py) | 适配 VRX 机身透视键到 Guardian 硬件按键处理 | 由 SYSTEM_EXT 配方与核验器导入 |
 | [vrx_wm.sh](../src/system_ext/config/vrx_wm.sh) | 返回 VRX 面板尺寸 | `Android 系统脚本，不在 Windows 执行` |
 | [imu_profile.py](../src/system_ext/native_services/imu_profile.py) | 生成 IMU 工厂配置 | `由 system-ext-native 导入` |

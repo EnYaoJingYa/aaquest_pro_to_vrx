@@ -706,6 +706,7 @@ private:
     }
 
     void PoseLoop() {
+        RegistrationContinuity registration{};
         std::array<ControllerAcquisition, 2> acquisition{};
         std::array<bool, 2> lost{};
         std::array<uint64_t, 2> last_loss_ns{};
@@ -829,19 +830,25 @@ private:
                     ALOGI("VrxCompat acquired hand=%u epoch=%llu capture=%lld",
                           hand, (unsigned long long)sample.epoch, (long long)sample.measurement_ns);
                 int result = head_reader_->Sample(target, quest_head, lenovo_head);
-                if (result == ControllerHeadReader::SessionReset) {
+                bool reset = result == ControllerHeadReader::SessionReset || result == ControllerHeadReader::Frozen;
+                if (!result) {
+                    result = RegisterControllerSample(
+                        quest_head, lenovo_head, body, target, NowNs(), aligned, quest_from_lenovo);
+                    if (!result && registration.Jumped(quest_head, lenovo_head, quest_from_lenovo, target)) {
+                        reset = true;
+                        ALOGW("VrxCompat head reference changed target=%llu", (unsigned long long)target);
+                    }
+                }
+                if (reset) {
                     // Both hands share the head reference. Discard this batch
                     // and reacquire independently without losing pairing.
                     for (unsigned side = 0; side < 2; ++side)
                         if (quest_injection_) quest_injection_->Invalidate(side);
+                    registration = {};
                     acquisition = {};
                     last_valid_ns = {};
                     lost = {};
                     break;
-                }
-                if (!result) {
-                    result = RegisterControllerSample(
-                        quest_head, lenovo_head, body, target, NowNs(), aligned, quest_from_lenovo);
                 }
                 if (!result) {
                     const uint64_t aligned_count = ++aligned_samples_logged_[hand];

@@ -30,6 +30,7 @@ class PairTests(unittest.TestCase):
         root = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=ROOT / "out")))
         stack.enter_context(patch.object(verifier, "ROOT", root))
         payload = b"tree+footer"
+        stack.enter_context(patch.object(product, "IMAGE_BYTES", len(payload)))
         self.digest = sha256(payload).hexdigest()
         pin = {"logical_bytes": len(payload), "base_sha256": self.digest}
         pins = root / "tests/package_validation/readback_b_base_receipt.json"
@@ -80,6 +81,12 @@ class PairTests(unittest.TestCase):
 
     def verify(self) -> dict:
         return verifier.verify_pair("product_b", self.left.parent, self.right)
+
+    def test_default_does_not_require_historical_reference(self):
+        (verifier.ROOT / "tests/package_validation/readback_b_base_receipt.json").unlink()
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(verifier.main(["product_b", str(self.left)]), 0)
+        self.reference.assert_not_called()
 
     def test_development_verifies_each_build_without_readback(self) -> None:
         self.right.write_bytes(b"new+payload")
@@ -211,7 +218,7 @@ class PairTests(unittest.TestCase):
     def test_second_fsck_fails_cli(self) -> None:
         self.fsck.side_effect = [subprocess.CompletedProcess([], rc) for rc in (0, 4)]
         with redirect_stdout(io.StringIO()) as output:
-            code = verifier.main(["PRODUCT_B", str(self.left), str(self.right.parent)])
+            code = verifier.main(["--compare-readback", "PRODUCT_B", str(self.left), str(self.right.parent)])
         self.assertEqual(code, 1)
         self.assertIn("e2fsck -fn returned 4", json.loads(output.getvalue())["error"])
 
@@ -334,16 +341,15 @@ class ReceiptTests(unittest.TestCase):
         from recipes.images.system_ext_b import build_system_ext_b as ext
 
         row = {
-            "layout": ext.LAYOUT, "source_file_count": 59, "superseded_built": sorted(ext.OLD), "debugfs_exit": 0,
+            "layout": ext.LAYOUT, "source_file_count": 59, "assembly": "final-members", "debugfs_exit": 0,
             "prebuilt": {ext.sources.POSE: ext.sources.POSE_PIN}, "run": "r", "earlier": "e", "camera": "c", "art": "a",
-            "base_stages": [{"version": s.version, "sha256": s.image_sha, "e2fsck": 0, "debugfs": 0}
-                            for s in ext.replay_system_ext_base.STAGES],
+            "input_sha256": ext.QUEST_SHA,
         }
         with self.assertRaisesRegex(ValueError, "source_file_count"):
             self.check("system_ext_b", row)
         source = row | {"prebuilt": {}, "source_file_count": 60, "pose_run": "pose-a",
                         "pose_sha256": ext.sources.POSE_PIN}
-        with patch.object(ext.sources, "gateway") as check:
+        with patch.object(ext.sources, "gateway") as check, patch.object(ext.base, "sha256", return_value=source["pose_sha256"]):
             self.check("system_ext_b", source)
             check.assert_called_once_with("pose-a")
             with self.assertRaisesRegex(ValueError, "prebuilt"):

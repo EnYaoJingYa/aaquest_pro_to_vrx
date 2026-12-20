@@ -121,7 +121,9 @@ try {
             }
         }
         'test' {
-            foreach ($folder in @('tests','tests/stock_partitions','tests/offline_components')) {
+            foreach ($folder in @('tests','tests/stock_partitions','tests/offline_components',
+                    'tests/system_ext_b_staging_validator','src/system_recovery/imu_library',
+                    'recipes/images/system_ext_b','recipes/images/odm_apex','recipes/images/odm_b')) {
                 Invoke-VrxLocalPython @('-m','unittest','discover','-s',$folder)
             }
         }

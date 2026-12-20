@@ -47,10 +47,39 @@ def correlate(log, anchors, frames):
             "sde_samples": cadence, "physical_scanout_verified": False}
 
 
-def timing(lines, log=None):
+def advancing_frames(snapshots, frames, cadence):
+    """Bracket complete GPU work by observed head progression, never extrapolate."""
+    from audit_tracking_sessions import HeadProgress
+
+    progress = HeadProgress()
+    boots = set()
+    for raw in snapshots:
+        if not raw.strip():
+            continue
+        sample = json.loads(raw)
+        if sample.get("boot_id"):
+            boots.add(sample["boot_id"])
+        valid = bool(re.search(r"Tracking Level: 6DOF \(PT=1, PV=1, OT=1, OV=1\)\s+Valid: Yes", sample["h"]))
+        progress.feed(sample, valid)
+    if len(boots) > 1:
+        raise ValueError("Multiple boots in tracking samples")
+    matches = []
+    for start, submit, end in frames:
+        windows = [w for w in progress.windows if w[0] <= start <= end <= w[1]]
+        if len(windows) != 1:
+            continue
+        # A sparse SDE sample is only a nearby event, never a present fence.
+        stamps = [r["vsync_ns"] for r in cadence if 0 <= end*1e9 - r["vsync_ns"] <= r["period_ns"]]
+        matches.append({"head_bracket_s": list(windows[0][2:]), "dequeue_s": start, "queue_s": submit,
+                        "gpu_fence_s": end, "nearby_sde_ns": max(stamps, default=None)})
+    return {"bracketed_frames": len(matches), "unclassified_frames": len(frames)-len(matches),
+            "frames": matches, "physical_scanout_verified": False, "per_frame_pose_verified": False}
+
+
+def timing(lines, log=None, snapshots=None):
     """Match queue operations by thread, then GPU completion by fence identity."""
     starts, queued, pending = {}, {}, {}
-    samples, anchors, frames = [], [], []
+    samples, anchors, frames, timeline = [], [], [], []
     total = 0
     for line in lines:
         if log is not None and "realtime_ts=" in line:
@@ -80,6 +109,7 @@ def timing(lines, log=None):
                 end = float(stamp)
                 if start <= submit <= end:
                     frames.append((start, end, tid))
+                    timeline.append((start, submit, end))
                     samples.append((submit - start, end - submit, end - start))
     if not samples:
         raise ValueError("No complete OVR::TimeWarp buffer and KGSL fence pairs")
@@ -104,6 +134,8 @@ def timing(lines, log=None):
                             for q in (50, 95, 100)}
     if log is not None:
         report["display"] = correlate(log, anchors, frames)
+    if snapshots is not None:
+        report["tracking"] = advancing_frames(snapshots, timeline, report.get("display", {}).get("sde_samples", []))
     return report
 
 
@@ -111,10 +143,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path)
     parser.add_argument("--epoch-log", type=Path, help="Same-session adb logcat -v epoch")
+    parser.add_argument("--tracking", type=Path, help="Same-boot tracking.jsonl with device dump timestamps")
     args = parser.parse_args()
+    rows = args.tracking.read_text("utf8").splitlines() if args.tracking else None
     with args.trace.open(encoding="utf-8", errors="replace") as stream:
         if args.epoch_log:
             with args.epoch_log.open(encoding="utf-8", errors="replace") as log:
-                print(json.dumps(timing(stream, log), indent=2))
+                print(json.dumps(timing(stream, log, rows), indent=2))
         else:
-            print(json.dumps(timing(stream), indent=2))
+            print(json.dumps(timing(stream, snapshots=rows), indent=2))

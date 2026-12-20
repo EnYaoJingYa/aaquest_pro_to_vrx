@@ -1,4 +1,4 @@
-"""Verify two fresh SYSTEM_EXT member builds against the authenticated manual B base."""
+"""Verify two fresh SYSTEM_EXT member builds and optionally audit an authenticated manual B base."""
 
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ def earlier(tag: str) -> dict[str, Path]:
         "etc/vrx-meta-camera.profile": run / "camera-profile/vrx-meta-camera.profile",
         "lib64/libmrengine.so": run / "mrengine/libmrengine.so",
         "etc/vintf/manifest.xml": run / "system-ext-vintf/manifest.xml",
-        "bin/vrx-controller-scaffold": OUT / f"system_ext/controller-{tag}/vrx-controller-scaffold",
+        "bin/vrx-controller-scaffold": OUT / f"system_ext/controller-aligned-{tag}/vrx-controller-scaffold",
         "lib64/libvrx_meta_imu.so": imu / f"lib-{tag}/libvrx_meta_imu.so",
         "bin/vrx-meta-imu-service": imu / f"service-{tag}/vrx-meta-imu-service",
         "etc/init/vrx-meta-imu-service.rc": OUT / f"system_recovery/imu_service_rc/rc-{tag}/vrx-meta-imu-service.rc",
@@ -170,6 +170,7 @@ def compare(volume, members: dict[str, Path]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs=2)
+    parser.add_argument("--compare-readback", action="store_true", help="Historical audit only")
     earlier_group = parser.add_mutually_exclusive_group()
     earlier_group.add_argument("--earlier-run")
     earlier_group.add_argument("--earlier-runs", nargs=2, help="Two source builds of the earlier eight files")
@@ -201,14 +202,18 @@ def main() -> int:
         require(a[name].read_bytes() == b[name].read_bytes(), f"Run mismatch: {name}")
     extras = earlier(args.earlier_run) if args.earlier_run else {}
     require(not a.keys() & extras.keys(), "Overlapping member sets")
-    with READBACK.open("rb") as stream:
-        volume, anchor = reference(stream, "system_ext_b")
-        compare(volume, a)
-        compare(volume, b)
-        compare(volume, extras)
+    anchor = None
+    if args.compare_readback:
+        with READBACK.open("rb") as stream:
+            volume, anchor = reference(stream, "system_ext_b")
+            compare(volume, a)
+            compare(volume, b)
+            compare(volume, extras)
+    elif extras:
+        raise ValueError("Use --earlier-runs for two independent builds")
     print(json.dumps({
         "partition": "system_ext_b", "reference": anchor, "runs": args.runs,
-        "matches_both_runs_and_readback": len(a),
+        "matches_both_runs": len(a), "readback_compared": args.compare_readback,
         "camera_runs": args.camera_runs, "pose_runs": args.pose_runs,
         "art_runs": [p.name for p in args.art_runs] if args.art_runs else None,
         "earlier_runs": args.earlier_runs,

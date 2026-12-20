@@ -280,7 +280,7 @@ def extend_trailing(
     return out, entry, slot, padding, new_size
 
 
-def build_library(stock_library: bytes, assembler: Assembler, *, stop_at_v282: bool = False) -> bytes:
+def build_library(stock_library: bytes, assembler: Assembler) -> bytes:
     require(
         len(stock_library) == 7719120
         and digest(stock_library) == STAGE_HASHES[0][1],
@@ -319,9 +319,6 @@ def build_library(stock_library: bytes, assembler: Assembler, *, stop_at_v282: b
     struct.pack_into("<I", out, merge_call, branch(merge_call, entry))
     library = bytes(out)
     require(digest(library) == STAGE_HASHES[2][1], "V282 label stage differs")
-    if stop_at_v282:
-        return bytes(library)
-
     # V292: bound stereo depth allocation and validate every writer.
     slot, _, _, filesz, alignment, padding, entry = trailing_executable(library)
     writers = (0x1EBE34, 0x1EC4C0, 0x1ECAE0, 0x1ED1B0)

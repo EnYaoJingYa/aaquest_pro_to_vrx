@@ -274,52 +274,8 @@ vrx_slice_index:
     bl      .Lpanel_surface
     mov     w1, #1
     cbz     w0, .Lrestore_window
-    // DisplaySurface::Activate has just made this window current. The
-    // compositor already schedules against SDE. Avoid a second FIFO pacing
-    // point at swap. Keep EGL_BACK_BUFFER and the original present fences.
-    ldr     x8, [sp]
-    ldr     w10, [x8, #8]
-    cmp     w10, #1
-    b.ne    .Lkeep_back
-    mov     w0, #0x3059                 // EGL_DRAW
-    bl      quest_current_surface
-    cbz     x0, .Lkeep_back
-    ldr     x8, [sp]
-    ldr     x10, [x8, #0x28]
-    cmp     x0, x10
-    b.ne    .Lkeep_back
-    sub     sp, sp, #96
-    adr     x0, .Linterval_key
-    mov     x1, sp
-    bl      quest_property_get
-    ldrb    w8, [sp]
-    add     sp, sp, #96
-    cmp     w0, #1
-    b.ne    .Lrequest_interval
-    // A local diagnostic override of '1' leaves the driver default intact.
-    cmp     w8, #49
-    b.eq    .Lkeep_back
-.Lrequest_interval:
-    mov     x0, xzr                     // RTLD_DEFAULT (LP64)
-    adr     x1, .Linterval_symbol
-    bl      quest_dlsym
-    cbz     x0, .Ldefault_interval
-    mov     x8, x0
-    ldr     x9, [sp]
-    ldr     x0, [x9, #0x20]
-    cbz     x0, .Lkeep_back
-    mov     w1, wzr
-    blr     x8
-    cbnz    w0, .Linterval_ok
-    bl      quest_egl_error
-.Ldefault_interval:
-    adr     x2, .Linterval_failed
-    b       .Linterval_report
-.Linterval_ok:
-    adr     x2, .Linterval_set
-.Linterval_report:
-    bl      .Llog
-.Lkeep_back:
+    // Retain the native swap interval, present fences and protected surface.
+    // The ACK gate controls scheduling only. It cannot prove a buffer is on screen.
     mov     w1, wzr
 .Lrestore_window:
     ldp     x0, x9, [sp], #16
@@ -349,10 +305,6 @@ vrx_slice_index:
 .Lbrand:      .asciz "Lenovo"
 .Ldevice:     .asciz "kona"
 .Lmodel:      .asciz "VRX"
-.Linterval_symbol: .asciz "eglSwapInterval"
-.Linterval_key: .asciz "debug.vrx.swap_interval"
-.Linterval_failed: .asciz "VRX swap interval unavailable"
-.Linterval_set: .asciz "VRX swap interval 0 requested"
 .p2align 2
 
 .Ldiagnostic_key: .asciz "log.tag.VrxCompat"

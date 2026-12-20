@@ -27,6 +27,13 @@ flowchart TB
     gate --> camera
     boot --> mr
     boot --> apk
+    monitor["控制器服务中的追踪监测"]:::bridge
+    budget["本次启动一次额度"]:::file
+    init --> budget
+    wear --> monitor
+    tracker -.->|源时间与消费计数| monitor
+    monitor -->|持续冻结且交付恢复| budget
+    budget -->|仅重启追踪服务| tracker
     wear --> tracker
     imu -.-> tracker
     camera -.-> tracker
@@ -56,3 +63,5 @@ flowchart TB
 2. **进程状态**　区分尚未佩戴、启动中、已运行和反复重启。服务进程存活只说明这一层就绪。
 3. **数据流**　同一运行区间做连续采样。分开检查双目帧、惯性样本、头姿时间和手柄测量时间。跨休眠、重启或服务重建时重新建立比较起点。
 4. **消费结果**　核对定位、手柄注入、透视切换请求、首帧与显示提交。用户实际看到的姿态、重影与边界仍需单独验收。
+
+开机时原有 MR 初始化独立于[运行期恢复](08-runtime.md)。恢复不重启 MR 服务或设备。

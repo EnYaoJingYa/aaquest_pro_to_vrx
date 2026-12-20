@@ -99,5 +99,11 @@ class CameraRecovery(unittest.TestCase):
     def test_rearm_after_90_real_frame_sets(self):
         self.check_case(16)
 
-    def test_stalled_reader_excludes_startup_and_backpressure(self):
+    def test_stalled_reader_excludes_initial_grace_and_backpressure(self):
         self.check_case(17)
+
+    def test_first_frame_deadline_requires_a_writable_pool(self):
+        self.check_case(18)
+
+    def test_no_rearm_without_sustained_returns(self):
+        self.check_case(19)

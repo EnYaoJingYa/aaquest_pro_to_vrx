@@ -78,7 +78,11 @@ sequenceDiagram
 ## 追踪故障的判别顺序
 
 1. 先看引擎处于 `Running` 还是 `Standby`。只在同一次运行区间比较连续的 `Dump Timestamp`、头姿 `Time`、相机 `Total Frame Count` 和 IMU `Total Sample Count`。
-2. 双目原生读取特定阶段的 `-22` 转为可恢复的 I/O 错误。成功读过帧、有可写槽且持续 `-EAGAIN` 达 450 ms 也会触发恢复。最多连续重开两次，提交满 90 包后恢复额度。重开返回成功后仍要检查数据推进。
+2. 双目原生读取特定阶段的 `-22` 转为可恢复的 I/O 错误。有可写槽且持续返回 `-EAGAIN` 时，首帧窗口为 3 秒，已出帧窗口为 450 毫秒。连续重开上限为两次，提交和归还各满 90 包才恢复额度。重开返回成功后仍要检查数据推进。
 3. `Valid: Yes` 只描述那条记录。若头姿时间冻结，继续区分相机、IMU、队列以及追踪消费端。历史一次三路停读后 718 ms 发生缺图降级。新一轮出现头姿冻结和相机时间戳异常，尚无证据表明两次故障同源。
 
 [相机使用说明](../SYSTEM_EXT_B_CAMERA_USAGE.md)　·　[恢复测试](../../tests/test_camera_recovery.py)　·　[会话分析](../../tools/audit_tracking_sessions.py)
+
+## 运行控制
+
+[头姿进度监测](../../src/system_ext/controller/gateway_state/source/vrx_controller_heads.cpp)在控制器服务的独立线程中运行，位姿路径只读取一个原子标志。它只提取追踪状态、时间和计数，不保存原始转储。控制流程见[运行控制图](08-runtime.md)。IMU 两个通道独立判断停更，达到 250 毫秒时检查佩戴和订阅状态。相机帧池满时等待客户端归还。

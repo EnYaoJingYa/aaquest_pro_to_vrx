@@ -1,5 +1,6 @@
 """Timed, optional VRX diagnostics. Never clear logcat, change tracking or reboot."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -55,7 +56,19 @@ def snapshot(raw, power):
             fields = ("engine_state", "new_level", "old_level", "loc_success", "capture_timestamp_issue")
             events.append({"ts": item["ts"], "event": name,
                            "additional_data": {key: data[key] for key in fields if key in data}})
-    return {"h": wake + "\n" + head, "events": events, "controllers": hands}
+    # Store only numeric counters. Never persist a service dump or room IDs.
+    def value(pattern, cast):
+        match = re.search(pattern, raw, re.M)
+        return cast(match[1]) if match else None
+    progress = {
+        "device_s": value(r"^\s*Dump Timestamp:\s*(\d+(?:\.\d+)?)", float),
+        "head_s": float(head_time[1]) if head_time else None,
+        "frames": value(r"Total Frame Count:\s*(\d+)", int),
+        "imu": value(r"Total Sample Count:\s*(\d+)", int),
+        "engine": value(r"^\s*\* Engine State:\s*(\w+)", str),
+    }
+    return {"h": wake + "\n" + head, "events": events, "controllers": hands,
+            "sample_time": time.time(), "progress": progress}
 
 
 BOOT = "/proc/sys/kernel/random/boot_id"
@@ -106,7 +119,20 @@ def record(adb, seconds, folder):
             while time.monotonic() < end:
                 if process.poll() is not None:
                     raise RuntimeError("ADB log stream stopped")
+                before = shell("getprop", "init.svc_debug_pid.trackingservice")
+                worn = shell("getprop", "sys.hmt.mounted")
                 sample = snapshot(shell("dumpsys", "TrackingService"), shell("dumpsys", "power"))
+                after = shell("getprop", "init.svc_debug_pid.trackingservice")
+                if shell("cat", BOOT) != session:
+                    raise RuntimeError("Boot changed during tracking capture")
+                if worn in ("0", "1"):
+                    sample["mounted"] = worn == "1"
+                if before.isdecimal() and before == after:
+                    sample["session"] = before
+                else:
+                    sample["session"] = None
+                # Local digest correlates reboots without storing the boot identifier.
+                sample["boot_id"] = hashlib.sha256(session.encode()).hexdigest()[:16]
                 rows.write(json.dumps(sample) + "\n")
                 rows.flush()
                 time.sleep(max(0, min(2, end - time.monotonic())))

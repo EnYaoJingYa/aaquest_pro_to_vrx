@@ -20,7 +20,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = "tests/offline_components/reviewed-inputs.json"
-CATALOG_SHA256 = "985d3a3be917c0edcc6e4f5f4562292ea02baf663ccdb0ad19b00a959ca28871"
+CATALOG_SHA256 = "a255bfc4e02fba72d9dc1cfa022af5a11b99fdc29a9e17e4992994ae816702dc"
 TARGETS = ("product", "clocks", "controller-session")
 REPARSE_POINT = 0x400
 ORIGINAL_IMAGES = {
@@ -32,11 +32,11 @@ ORIGINAL_IMAGES = {
 BUILDS = {
     "product": {
         "script": "recipes/images/product_b/build_product_b.py",
-        "script_sha256": "97e29022c882c53b31afbf84afc7572804e292664ad8f4274ed099d98eb11653",
+        "script_sha256": "d2d92f33d74930072e4d15202266f046b2e50c3c934f3d9bb1856fc2c0d652e8",
         "args": ["--source", "inputs/quest_pro_v74/partitions/quest_product.img", "--toolchain", "toolchain/local/ext4",
                  "--ext4-module", "toolchain/local/python-ext4", "--output", "out/product/driver"],
         "receipt": "out/product/driver/result.json", "artifact": "out/product/driver/product.candidate.img",
-        "sha256": "6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d", "bytes": 339931136,
+        "bytes": 339931136,
     },
     "clocks": {
         "script": "src/odm/clocks/build_clocks.py",
@@ -55,12 +55,8 @@ BUILDS = {
     },
 }
 FULL_BLOCKERS = [
-    "No reviewed complete system/system_ext/odm image recipes; PRODUCT and VENDOR are rebuilt but the other B-slot images are not.",
-    "PRODUCT and VENDOR now reproduce their 2026-12-18 B bases, but SYSTEM, SYSTEM_EXT, ODM and the complete package are not yet rebuilt.",
-    "No complete source closure for changed XR/APEX or camera modules.",
-    "No all-nonuserdata physical partition and A/B/super reconstruction policy.",
-    "No independently verified complete original-readback acceptance receipt; base B ranges are insufficient.",
-    "Python host is a prerequisite, not a bundled hermetic toolchain.",
+    "This isolated component runner covers only PRODUCT, clocks and controller-session. "
+    "Use vrx.ps1 build -Target firmware for the complete image set.",
 ]
 
 
@@ -231,6 +227,9 @@ def validate_result(project: Path, target: str) -> dict[str, Any]:
     if target == "product":
         valid = (receipt.get("status") == "bounded_recipe_passed_not_v365_release"
                  and receipt.get("candidate_sha256") == actual["sha256"]
+                 and receipt.get("geometry_change", {}).get("slice_count_y") == 1
+                 and receipt["geometry_change"].get("viewport_width") == 4560
+                 and receipt["geometry_change"].get("auto_stationary") is False
                  and receipt.get("reference_compared") is False
                  and receipt.get("originals_unchanged") is True
                  and receipt.get("deployable") is False

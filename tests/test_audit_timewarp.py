@@ -58,6 +58,21 @@ class TimewarpTraceTests(unittest.TestCase):
         self.assertEqual(report["sde_samples"][0]["sample_age_ns"], 4000000)
         self.assertFalse(report["physical_scanout_verified"])
 
+    def test_same_boot_progress_only(self):
+        import json
+        from audit_timewarp import advancing_frames
+        def row(t, head, boot="one"):
+            return json.dumps(dict(boot_id=boot, session=11, progress=dict(head_s=head, device_s=t, engine="Running"),
+                                   h="mWakefulness=Awake\nTracking Level: 6DOF (PT=1, PV=1, OT=1, OV=1) Valid: Yes"))
+        samples = [row(5, 5), row(7, 7), row(9, 7), row(11, 7)]
+        frames = [(6, 6.001, 6.002), (7.1, 7.2, 7.3), (6.99, 7, 7.01)]
+        result = advancing_frames(samples, frames, [{"vsync_ns": 6000000000, "period_ns": 11111000}])
+        self.assertEqual(result["bracketed_frames"], 1)
+        self.assertEqual(result["frames"][0]["nearby_sde_ns"], 6000000000)
+        self.assertEqual(advancing_frames([], frames, [])["unclassified_frames"], 3)
+        with self.assertRaisesRegex(ValueError, "Multiple boots"):
+            advancing_frames(samples + [row(13, 12, "other")], frames, [])
+
     def test_no_completed_frames(self):
         with self.assertRaises(ValueError):
             timing(["FPS=90/90 Tear=0"])

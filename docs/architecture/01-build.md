@@ -54,7 +54,7 @@ flowchart TB
 | 镜像和配方 | 起点 | 主要改动与交叉输入 |
 | --- | --- | --- |
 | [system](../../recipes/images/system_b/build_system_b.py) | Quest Pro SYSTEM | [底板](../../recipes/images/system_base/build_system_base.py)还读取 Quest vendor、VRX system_ext 和锁定的 Google VNDK v30 APEX。适配 Composer 2.3 兼容矩阵，装入 [services.jar](../../recipes/images/system_services_jar/build_services_jar.py) 与 ART 成员，处理 watchdogd 启动项。 |
-| [system_ext](../../recipes/images/system_ext_b/build_system_ext_b.py) | [Quest Pro SYSTEM_EXT](../../recipes/images/system_ext_b/replay_system_ext_base.py) | 汇集相机、IMU、手柄、校准、追踪、MR、XRCB、配置和 ART。`collect` 对 60 个成员检查来源与重复项。GPIO 键位和 Guardian 原生库另行处理。装配保留共享块布局。 |
+| [system_ext](../../recipes/images/system_ext_b/build_system_ext_b.py) | [Quest Pro SYSTEM_EXT 与最终清单](../../recipes/images/system_ext_b/layout.lock.json) | 汇集相机、IMU、手柄、校准、追踪、MR、XRCB、配置和 ART。`collect` 对 60 个成员检查来源与重复项。GPIO 键位和 Guardian 原生库另行处理。直接从原厂写入当前成员，保留共享页归属检查。 |
 | [product](../../recipes/images/product_b/build_product_b.py) | Quest Pro PRODUCT | 设置 4560 视口、单垂直切片和 Guardian 原地边界默认值，移除两份硬件声明。 |
 | [vendor](../../recipes/images/vendor_b/build_vendor_b.py) | VRX S1154 VENDOR | 核对 Quest 依赖，调整 CVP、Nordic、DisplayConfig 标签、文件上下文和可选 poweropt 启动项。保留 VRX 驱动侧。 |
 | [odm](../../recipes/images/odm_b/build_odm_b.py) | VRX S1154 ODM | 从 Quest ODM 重建 [XR APEX](../../recipes/images/odm_apex/build_xr_apex.py)，配置 OpenXR 运行时指向，装入时钟 HAL、QVR 辅助程序、SSC 温度服务和策略。 |

@@ -163,6 +163,9 @@ class Registration(unittest.TestCase):
             cls.ext = compile_probe(folder, True)
             cls.timing = compile_probe(folder, False, timing=True)
 
+    def test_common_head_turn_and_relocalization(self):
+        self.assertEqual(execute(self.ext, (), flags=1 << 39)[0], 0)
+
     def test_head_service_restart_and_bounded_reopen(self):
         self.assertEqual(execute(self.ext, (), flags=1 << 38)[0], 0)
 

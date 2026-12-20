@@ -120,6 +120,7 @@ private:
     int StartLocked();
     int StopLocked();
     unsigned capture_reopens_ = 0;
+    unsigned returned_since_start_ = 0;  // guarded by control_
     std::atomic<unsigned> committed_since_start_{0};
     struct CaptureSlot {
         MetaCameraFmqSource* source = nullptr;

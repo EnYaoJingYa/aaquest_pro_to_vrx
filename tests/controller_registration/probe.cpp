@@ -16,6 +16,22 @@ static_assert(sizeof(HeadPose3D) == 7 * sizeof(float));
 extern "C" int probe(HeadPose3D* poses, uint64_t t0, uint64_t t1, uint64_t target,
                      uint64_t* anchor, uint64_t flags) {
 #ifdef SYSTEM_EXT
+    if (flags & (1ULL << 39)) {
+        vrx::RegistrationContinuity state;
+        HeadPose3D a{}, b{};
+        const auto identity = a.rotation;
+        if (state.Jumped(a,b,identity,1)) return 1;
+        a.position[1] = b.position[1] = .3f;
+        a.rotation = b.rotation = {0,1,0,0};
+        if (state.Jumped(a,b,identity,2)) return 2;
+        b.rotation[1] = -1;
+        if (state.Jumped(a,b,identity,3)) return 3;
+        a.position[1] += .25f;
+        if (!state.Jumped(a,b,identity,4) || state.Jumped(a,b,identity,5)) return 4;
+        a.rotation = identity;
+        if (!state.Jumped(a,b,b.rotation,6)) return 5;
+        return 0;
+    }
     if (flags & (1ULL << 38)) {
         vrx::TrackingSession session;
         constexpr uint64_t first = 1ULL << 32;

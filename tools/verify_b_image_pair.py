@@ -1,8 +1,4 @@
-"""Verify two independent recipe outputs against the 2026-12-18 manual linear B base.
-
-Pass a partition and two output directories (or their exact image paths).
-Only the selected linear extents are compared. No COW merge or runtime claim.
-"""
+"""Verify current image outputs and optionally audit a historical pair against readback."""
 
 from __future__ import annotations
 
@@ -108,13 +104,13 @@ def _check_system(row: dict) -> None:
 def _check_system_ext(row: dict) -> None:
     from recipes.images.system_ext_b import build_system_ext_b as ext
 
-    _expect(row, layout=ext.LAYOUT, debugfs_exit=0, superseded_built=sorted(ext.OLD))
-    _expect(row, source_file_count=60, prebuilt={}, pose_sha256=ext.sources.POSE_PIN)
+    _expect(row, layout=ext.LAYOUT, debugfs_exit=0, assembly="final-members")
+    _expect(row, source_file_count=60, prebuilt={})
     require(isinstance(row.get("pose_run"), str), "Missing PoseGateway source run")
     ext.sources.validate_tag(row["pose_run"])
-    ext.sources.gateway(row["pose_run"])
-    for stage, pin in zip(row["base_stages"], ext.replay_system_ext_base.STAGES, strict=True):
-        _expect(stage, version=pin.version, sha256=pin.image_sha, debugfs=0, e2fsck=0)
+    gateway = ext.sources.gateway(row["pose_run"])[ext.sources.POSE]
+    _expect(row, pose_sha256=ext.base.sha256(gateway))
+    _expect(row, input_sha256=ext.QUEST_SHA)
     require(all(isinstance(row[k], str) and row[k] for k in ("run", "earlier", "camera", "art")),
             "Missing SYSTEM_EXT source runs")
 
@@ -349,11 +345,53 @@ def _check_compositor(library: bytes, baseline: str) -> None:
     require(sha256(original).hexdigest() == baseline, "Unrelated VRX compositor changes")
 
 
+def _check_current_ext_tree(ext, tree, row):
+    """Verify installed sources, untouched stock paths and retained shared owners."""
+    plan = ext.plan()
+    art = row["art"]
+    require(art.startswith("source-"), "Unexpected ART run name")
+    ext.sources.validate_tag(art[7:])
+    args = argparse.Namespace(**{key: row[key] for key in
+                               ("run", "config_run", "controller_run", "imu_run", "earlier", "pose_run", "camera")})
+    args.art = ROOT / "out/system_art" / art
+    files = ext.collect(args, plan)
+    for name, source in files.items():
+        _expect(tree["entries"][name], sha256=ext.base.sha256(source))
+    require(ext.base.sha256(ext.QUEST) == ext.QUEST_SHA, "Stock SYSTEM_EXT changed")
+    with ext.QUEST.open("rb") as stream:
+        stock = audit.snapshot(audit.Volume(stream))
+    g = ext.guardian
+    removed = set(plan["remove"] + plan["rmdir"])
+    installed = set(plan["members"]) | {"/usr", "/usr/keylayout", ext.KEYLAYOUT, g.APP + "/lib", g.DIR, g.LIB}
+    original = stock["entries"]
+    require(removed <= original.keys(), "Unexpected stock removal")
+    require(tree["entries"].keys() == (original.keys() - removed) | installed, "Unexpected SYSTEM_EXT paths")
+    parents = {(p.rsplit("/", 1)[0] or "/") for p in installed | removed}
+    for name in original.keys() - removed - installed:
+        saved = original[name].copy()
+        actual = tree["entries"][name].copy()
+        for field in ("times", "size", "links") if name in parents else ():
+            saved.pop(field)
+            actual.pop(field)
+        if name in plan["inplace"]:
+            saved["sha256"] = plan["inplace"][name]
+        require(saved == actual, "Unexpected stock mutation: " + name)
+    groups = [[pair for pair in group if pair[0] not in removed] for group in stock["owners"]]
+    retained = sorted(group for group in groups if len(group) > 1)
+    live = [[pair for pair in group if pair[0] != g.LIB] for group in tree["owners"]]
+    require(retained == sorted(group for group in live if len(group) > 1), "Stock shared pages changed")
+
+
 def verify_development(partition: str, paths: list[Path]) -> dict:
     """Validate a development build against its own receipt, without a device dump."""
     _verify_tools()
     outputs = []
-    size = _read_json(ROOT / "tests/package_validation/readback_b_base_receipt.json")["partitions"][partition]["logical_bytes"]
+    if partition == "system_b":
+        from recipes.images.system_base.build_system_base import TARGET_BASE_BYTES as size
+    elif partition == "system_ext_b":
+        from recipes.images.system_ext_b.build_system_ext_b import SIZE as size
+    else:
+        size = {"odm_b": odm, "product_b": product, "vendor_b": vendor}[partition].IMAGE_BYTES
     images = [_output(partition, path) for path in paths]
     require(len(images) in (1, 2) and len(set(images)) == len(images), "Expected distinct builds")
     for image in images:
@@ -403,9 +441,20 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
                                         b"persist.sys.usb.config=adb\n", b"persist.sys.usb.config=none\n")
             require(sha256(original).hexdigest() == product.PROP_SHA and product.vrx_properties(original).replace(product.VRX_SETTINGS, settings) == prop,
                     "Unexpected PRODUCT timewarp or unrelated property change")
-        if partition == "system_ext_b" and "controller_sha256" in row:
+        if partition == "system_ext_b":
+            require(all(key in row for key in ("controller_sha256", "camera_sha256", "guardian_mr_button",
+                                               "keylayout_sha256", "config_run", "imu_run")), "Incomplete SYSTEM_EXT receipt")
             _expect(tree["entries"]["/bin/vrx-controller-scaffold"], sha256=row["controller_sha256"])
             from recipes.images.system_ext_b import build_system_ext_b as ext
+            _check_system_ext(row)
+            _check_current_ext_tree(ext, tree, row)
+            for name, spec in ext.plan()["members"].items():
+                entry = tree["entries"][name]
+                label = f'u:object_r:{spec["label"]}:s0\0'.encode().hex()
+                _expect(entry, uid=0, gid=spec["gid"], mode=spec["mode"],
+                        xattrs=audit.digest_json([("security.selinux", label)]))
+                if "sha256" in spec:
+                    _expect(entry, sha256=spec["sha256"])
             _expect(tree["entries"]["/" + ext.sources.POSE], sha256=row["pose_sha256"])
             if "camera_sha256" in row:
                 camera = ext.sources.private_camera(row["camera"])[ext.CAMERA[1:]]
@@ -448,15 +497,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("partition", type=str.lower, choices=IMAGES)
     parser.add_argument("first", type=Path)
     parser.add_argument("second", type=Path, nargs="?")
-    parser.add_argument("--development", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--development", action="store_true", help="Check current build (default)")
+    modes.add_argument("--compare-readback", action="store_true", help="Explicit historical pair audit")
     args = parser.parse_args(argv)
     try:
-        if args.development:
+        if not args.compare_readback:
             report = verify_development(args.partition, [args.first] + ([args.second] if args.second else []))
         else:
             require(args.second is not None, "Historical comparison needs two builds")
             report = verify_pair(args.partition, args.first, args.second)
-    except (OSError, ValueError, TypeError, KeyError, IndexError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError, IndexError, subprocess.SubprocessError) as exc:
         print(json.dumps({"status": "verification_failed", "partition": args.partition, "error": str(exc)}))
         return 1
     print(json.dumps(report, indent=2))

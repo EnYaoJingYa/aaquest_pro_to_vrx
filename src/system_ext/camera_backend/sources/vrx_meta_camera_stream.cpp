@@ -13,10 +13,10 @@ namespace {
 thread_local MetaStereoCapture* active_capture = nullptr;
 
 // A stalled SDK can also return the same frame number forever. Arm only
-// after real delivery, never during startup or while the consumer owns
-// all buffers. Allow more than the 333 ms mux handover in the field log.
+// after real delivery, with a separate first-frame budget. While the peer owns
+// all slots, the timer is held at zero. Allow for a 333 ms mux handover.
 constexpr bool StalledReader(bool armed, int status, long long gap_ms) {
-    return armed && status == -EAGAIN && gap_ms >= 450;
+    return status == -EAGAIN && gap_ms >= (armed ? 450 : 3000);
 }
 }
 
@@ -393,7 +393,8 @@ void MetaStereoCapture::Run() noexcept {
         if (StalledReader(delivered, result,
                 std::chrono::duration_cast<std::chrono::milliseconds>(now - last_progress).count())) {
             __android_log_print(ANDROID_LOG_WARN, "VrxMetaCameraSource",
-                "native tracking stage=no-progress stream=%s", native_name_.c_str());
+                "native tracking stage=%s stream=%s", delivered ? "no-progress" : "no-first-frame",
+                native_name_.c_str());
             result = -EIO;
         }
         if (writable && (result == 0 || result == -ENOBUFS)) source_ready = true;

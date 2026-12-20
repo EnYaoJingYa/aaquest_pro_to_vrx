@@ -27,8 +27,6 @@ def assemble(ndk: Path, work: Path, address: int, panel) -> bytes:
         "--no-relax", f"--defsym=quest_property_get={PROPERTY_GET_PLT:#x}",
         f"--defsym=quest_window_resume={WINDOW + 4:#x}",
         f"--defsym=quest_refresh_resume={AUTO_REFRESH + 4:#x}",
-        "--defsym=quest_current_surface=0x94f980", "--defsym=quest_dlsym=0x94eb30",
-        "--defsym=quest_egl_error=0x94eec0",
         f"--defsym=quest_strcmp={STRCMP_PLT:#x}",
         f"--defsym=quest_slice_resume={SLICE + 4:#x}", f"--defsym=quest_ack_resume={ACK + 4:#x}",
         f"--defsym=quest_vsync_resume={VSYNC + 4:#x}", f"--defsym=quest_vsync_done={VSYNC_DONE:#x}",

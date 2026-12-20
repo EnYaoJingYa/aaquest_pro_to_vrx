@@ -10,6 +10,7 @@
 #include <log/log.h>
 #include "vrx_controller_identity_cache.h"
 #include "vrx_controller_paired.h"
+#include "vrx_controller_heads.h"
 #include "vrx_controller_factory.h"
 #include "vrx_controller_haptic.h"
 #include "vrx_controller_quest_calibration.h"
@@ -561,6 +562,7 @@ int main() {
         return 1;
     }
     ALOGI("registered IControllerProvider/default");
+    vrx::StartTrackingMonitor();
     android::hardware::joinRpcThreadpool();
     return 0;
 }

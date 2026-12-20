@@ -98,6 +98,7 @@ int MetaCameraFmqSource::StartLocked() {
     if (error_) return error_;
     if (accepting_) return -EALREADY;
     committed_since_start_ = 0;
+    returned_since_start_ = 0;
     // A v74 consumer can enter suspend while still holding any number of its
     // published frames up to the pool/recycle capacity. Keep every lease and
     // its generation intact across the native camera stop/start. The same
@@ -583,13 +584,19 @@ int MetaCameraFmqSource::DrainReturned() {
     if (!accepting_) return result;
     std::lock_guard lock(control_);
     if (!accepting_ || disconnected_ || error_) return result;
+    // The peer can still be releasing leases from before the restart.
+    // Require both sustained publication and return progress. A successful
+    // native Start or a single stale return must never rearm the budget.
+    if (result > 0 && returned_since_start_ < stable_publications)
+        returned_since_start_ += static_cast<unsigned>(result);
     for (const auto& slot : slots_) {
         if (!slot.capture) continue;
         const int native = slot.capture->LastError();
         if (!native) continue;
         std::lock_guard transition(tracking_transition);
         if (!accepting_ || disconnected_ || error_) break;
-        if (committed_since_start_ >= stable_publications) capture_reopens_ = 0;
+        if (committed_since_start_ >= stable_publications &&
+                returned_since_start_ >= stable_publications) capture_reopens_ = 0;
         const int stopped = StopLocked();
         int status = stopped ? stopped : native;
         if (!stopped && native == -EIO && !channel_->Fault() && capture_reopens_ < 2) {

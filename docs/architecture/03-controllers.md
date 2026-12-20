@@ -89,3 +89,9 @@ QuestWorld_from_Body(t)
 静止偏位仍需核验最终 Quest 模型的原点。启用诊断时，按同一只手和相同 `target` 关联 `VrxCompat local` 与 `VrxCompat local_q`，分别查看头部坐标系内三种参考点的位置和四元数。不能把离线矩阵一致性当作透视对齐验收。
 
 [网关编译](../POSE_GATEWAY.md)　·　[ARM64 配准回放](../../tests/test_controller_registration.py)　·　[诊断工具](../../tools/capture_vrx_compat.py)
+
+## 参考坐标系切换
+
+[双头姿配准](../../src/system_ext/controller/gateway_native/vrx_controller_head_alignment.h)用上一次变换预测新 QVR 头姿在 Quest 空间中的位置和朝向。比较相邻 250 毫秒内的残差，超过 12 厘米或 15 度时丢弃该批并重新捕获。阈值只用于发现突变，需实测误判率。共同转头和四元数正负号变化不触发重置。
+
+[注入端](../../src/system_ext/controller/quest_host/source/vrx_quest_tracking_injection.cpp)分别管理左右手的失效代次。每次 Binder 写入前检查代次、头姿冻结和目标时间。一次姿态拆成五次原厂调用，任何一项失败即停止本批，已接受的部分无法回滚。单手失效不清空另一手。头姿冻结或参考系切换时同时撤销双手空间位姿，保留实际配对与输入。静态握持点、倾斜与射线偏差还需要实机对齐验证。

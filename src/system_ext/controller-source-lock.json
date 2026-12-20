@@ -43,16 +43,17 @@
     "gateway_native/vrx_controller_gateway_transport.cpp": "4a6e889e3a449f84d52ad65ce4e858750a11c0c77eb4968e6b1bd6ebd28ce412",
     "gateway_native/vrx_controller_gateway_transport.h": "d12d09a388f98c2feda087f064997d4517b5735d9e64cdd0107d1522498541b9",
     "gateway_native/vrx_controller_haptic.h": "3e8950a3f2d2a11ecbf36a4a4b06baa20c60324bb037bd360c16487dc6907c41",
-    "gateway_native/vrx_controller_head_alignment.h": "60de8077d3a1fbe531d1030cb4ad40d9cf03451ef91e04a50a0891f90f625ba4",
-    "gateway_native/vrx_controller_heads.h": "04874b181c32def0868ff9ec4098b37ee14db2eefc8d92cb82f641d793bbc12b",
+    "gateway_native/vrx_controller_head_alignment.h": "30188aa2fde085707392cfb87977838642e01ed85f9f4a48545c1f0ec64a7c73",
+    "gateway_native/vrx_controller_heads.h": "70050ab689964fe4aee677c175bbece0139d5c422fd3d9f50fe97971cfb71cfc",
     "gateway_state/source/vrx_controller_gateway_buttons.h": "7be253701fde16940b47899fdbe342a75652d8637f85d623007dce492cec715b",
-    "gateway_state/source/vrx_controller_heads.cpp": "063ac127ffb675e4848dccf777627375d98d73e0a0961f9c73e9316d3c1d9c29",
+    "gateway_state/source/vrx_controller_heads.cpp": "c8ecb6b00888015645fa5d7a368e3f2a46aa01a4ec03ac03d55f03175b190269",
     "gateway_state/source/vrx_controller_pose_input.h": "a87c4c5a64e08354ee97d86e7116c9164fd581fd1ca3681b6cd22c0ca49fdf30",
-    "gateway_state/source/vrx_controller_state_stream.cpp": "a4c6fe58d1baa6361d14536bbf6a69d23cbf156044b6bfb0ea5d43ba0b9c13bb",
+    "gateway_state/source/vrx_controller_state_stream.cpp": "232a9a9bcf4f5400e5dfd70b1e9633d14f381a216736ddd6aaf8f76257fee68d",
     "vendor_protocol/vrx_controller_qvr_protocol.h": "e1abe9a704de1d1ca9384f66746bd2572eedc66fdf5b66f7c2d2e530c4ce8359",
-    "quest_host/source/vrx_controller_unavailable.cpp": "c7aa5ecb208b0f9ae8987cd4cbf7c98f5f67d364f66c73fe1ea4a8e483d9747d",
-    "quest_host/source/vrx_quest_tracking_injection.cpp": "b509802a21413edfbe9bd9ef752c87a1518cd2981354f2e1850d7f267e68b5ec",
+    "quest_host/source/vrx_controller_unavailable.cpp": "8bd52428ce68d636c5fe9976f1de21c82acca91df9b2060494629947f076c7b7",
+    "quest_host/source/vrx_quest_tracking_injection.cpp": "2d09f8e6257b7445ea5202b7d53f0e022963b4e0feeb477aae284c2f22998cc5",
     "quest_host/source/vrx_quest_tracking_injection.h": "081d65fa7c1fc1312a698629d6b595700d866231c881b6b3408a58479cb96502",
-    "vrx_qvr_head.h": "34e7dc195c466b658d9ec35f1b0601f602420374198785fbb010839acc90f424"
+    "vrx_qvr_head.h": "34e7dc195c466b658d9ec35f1b0601f602420374198785fbb010839acc90f424",
+    "gateway_native/vrx_tracking_progress.h": "ecc72088062b5ae6ef9d69f9424079765ea35c059375a813d9d05e73fbb0ce63"
   }
 }

@@ -87,7 +87,7 @@ $parts = 'system-b','system-ext-b','product-b','vendor-b','odm-b'
 
 `rebuild-a` 和 `rebuild-b` 是两次运行名，目标都是 B 槽。单分区复验时，给上面三条构建和验收命令都加上同一个 `-Target`。每轮共享依赖只执行一次。查看 `out/source_build/<运行名>/result.json` 了解本次实际执行的脚本。验证器逐份检查构建结果，另用 `identical_images` 记录两次输出是否相同。日常验证不读取[历史回读](docs/LOCAL_MANUAL_REFERENCE.md)。
 
-以上命令跳过固件导出。已有两轮完整构建时，可直接用各自的运行名执行最后一行。`verify` 只检查五个 B 槽逻辑分区，不检查整个 `super.img`、原厂配套分区或设备启动。此前五张镜像的双份核验结果见[验收记录](docs/B_SLOT_VERIFICATION_STATUS.md)。[实机功能](docs/FUNCTIONAL_ACCEPTANCE.md)仍待验证。
+以上命令跳过固件导出。已有两轮完整构建时，可直接用各自的运行名执行最后一行。`verify` 只检查五个 B 槽逻辑分区，不检查整个 `super.img`、原厂配套分区或设备启动。五张逻辑镜像的核验要求见[验收规则](docs/B_SLOT_VERIFICATION_STATUS.md)。[实机功能](docs/FUNCTIONAL_ACCEPTANCE.md)仍待验证。
 
 ## 迁移开发环境
 

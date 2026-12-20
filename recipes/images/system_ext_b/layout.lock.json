@@ -1,229 +1,479 @@
-{"schema": 1, "base": "0a08731fc7317ff6b3b2c2f243cf60fe47764a35380e9c55387bbee5e588b525", "first_image": 84, "second_image": 147, "last_time": 1797529021, "last_kbytes": 234265, "lib64_expand": 326062, "inplace": {"/bin/mrsystemservice": "993f157c4df97b2fcb8263d7c58e4f83d815396b2fbb9c5ad932899f33226f90", "/lib64/libcmsservice-headset.so": "c8da7754e3514839e0cc81f26a50ef44e5fdcebc927bf5d09df21f96f541ab30"},
- "history": [
-  {"step": 1, "name": "probe_usb_vrx_stock_xrcb_visible", "image": "c0f693282a18d53c935fc7fac5523531fe4783b4d880fd80264a14f5a5db0119", "commands": "b40367d9d991c1f932c13c0c7572b385f2a66977ff8721672d7591a8d8872c13", "operations": ["d/priv-app/xrcbservice", "d/overlay", "+/priv-app/xrcbservice/xrcbservice.apk", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_seapp_contexts", "~/etc/selinux/system_ext_seapp_contexts", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "+/overlay/VrxXrcbPackageVisibility.apk"]},
-  {"step": 2, "name": "probe_usb_vrx_spaces_qvr_fd", "image": "8730a722eb46e670462b58b38fac12cb72a6789b09f524b31b95fac01aefb3db", "commands": "1c86695850dcbf3c28152739f6286296232a084617896ead452d0f1825c63a05", "operations": ["-/etc/selinux/system_ext_mac_permissions.xml", "~/etc/selinux/system_ext_mac_permissions.xml", "-/etc/selinux/system_ext_seapp_contexts", "~/etc/selinux/system_ext_seapp_contexts", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 3, "name": "probe_usb_vrx_spaces_qxr_processes", "image": "1d55189c91011d1f8b84c4bb286b8da2491844f0c8a3a6169c78e45a314455cd", "commands": "1c86695850dcbf3c28152739f6286296232a084617896ead452d0f1825c63a05", "operations": ["-/etc/selinux/system_ext_mac_permissions.xml", "~/etc/selinux/system_ext_mac_permissions.xml", "-/etc/selinux/system_ext_seapp_contexts", "~/etc/selinux/system_ext_seapp_contexts", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 4, "name": "probe_usb_vrx_hardware_features", "image": "681442629632dcbded3f78cabf2d7de29f9269d44fa3fd2f9c5f9f0ff5fe55a9", "commands": "9005fb8837580d9cd47cade5f7360076b2803bc133cca1982d2eb47434d218df", "operations": ["~/etc/permissions/vrx_hardware_features.xml"]},
-  {"step": 7, "name": "probe_usb_vrx_dual_proximity", "image": "370fa38ce95a610ae32a2818a34d85e11e74aefbb32583f3b4403f1adc70da38", "commands": "0ac8952b459f9ebed437b47d1b6b77a4775fd7b06a9f5cd711aee2a20e44c418", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/selinux/system_ext_file_contexts", "~/etc/selinux/system_ext_file_contexts", "-/etc/selinux/system_ext_hwservice_contexts", "~/etc/selinux/system_ext_hwservice_contexts", "-/etc/vintf/manifest.xml", "~/etc/vintf/manifest.xml", "+/etc/init/vrx-powerstate-hal.rc", "-/etc/selinux/system_ext_property_contexts", "~/etc/selinux/system_ext_property_contexts", "+/bin/vrx-powerstate-hal"]},
-  {"step": 8, "name": "probe_usb_vrx_broker_reader_trace", "image": "0733150b8762f1977f26507cdd4ede7e904da6785d9869d8a0fb54cf8aa115e6", "commands": "3de388ed38277d327fdb350cdb542b484579f03e4bcb3538c4e31b328c44a056", "operations": ["-/lib64/libmemorybroker.so", "~/lib64/libmemorybroker.so"]},
-  {"step": 9, "name": "probe_usb_vrx_head_consumer_trace", "image": "c8dccfad20cc68f5f2c7c6f3d42e4784f75a8dc28ac96ff3407fad2576b942c2", "commands": "f065ede263e0cc83056a78e5b7dd49cd91e0236fdb37840459f9eb0f0abc4bc4", "operations": ["-/lib64/libheadtracker.oculus.so", "+/lib64/libheadtracker.oculus.so"]},
-  {"step": 10, "name": "probe_usb_vrx_qxr_system_source_ion", "image": "24121f622ccc79c853c52b59103a05834c08df278d63659ffa9bd01187550f7e", "commands": "7c370d34c799efdc94c44fe1d6752b34a79767fa8ae942795e3393f33c3f2a94", "operations": ["d/lib64/vrx_qxr", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/selinux/system_ext_file_contexts", "~/etc/selinux/system_ext_file_contexts", "-/etc/selinux/system_ext_service_contexts", "~/etc/selinux/system_ext_service_contexts", "+/bin/vrx-qxr-bootstrap", "~/bin/vrx-qxr-camera-check", "~/etc/init/vrx-qxr-bootstrap.rc", "+/lib64/vrx_qxr/libqxrcamclient.so", "+/lib64/vrx_qxr/libc++_shared.so"]},
-  {"step": 11, "name": "probe_usb_vrx_hexagon_access_data", "image": "f58c246d813bb4b230aaf14db78a33998402fda153d12fd1c28ccea6f25b0926", "commands": "6f988e5cfd95172fec9973a03644137bedc7213d9f558e070873725e3d327d19", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/init/mrsystemservice.rc", "~/etc/init/mrsystemservice.rc"]},
-  {"step": 12, "name": "probe_usb_vrx_hexagon_user_pd", "image": "720a5e029cdaf0cfdaca387e9106fd6d5e28b159f7d1cd422de6c224cb55ce5b", "commands": "61cdbade9f5d6d67eb093d9540dfb72e669d848588d0517a6a36c9ad8c90b855", "operations": ["-/etc/init/mrsystemservice.rc", "~/etc/init/mrsystemservice.rc"]},
-  {"step": 13, "name": "probe_usb_vrx_hexagon_pd_property", "image": "ca38396bf5266d6198a987838f0a1faa9fb673d08bba95cf98aedddd67afa8da", "commands": "076bdc8d7e8e9d5e3111472e31927e3d1aaa707070a46ebbaa781a23aae07e96", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 14, "name": "probe_usb_vrx_meta_dsp_module_deploy", "image": "ea00a75be4c5e14b1d4fd4df802a78186825b2b8126b71bed01e21166d8b6299", "commands": "61cdbade9f5d6d67eb093d9540dfb72e669d848588d0517a6a36c9ad8c90b855", "operations": ["-/etc/init/mrsystemservice.rc", "+/etc/init/mrsystemservice.rc"]},
-  {"step": 15, "name": "probe_usb_vrx_qxr_clock_trace", "image": "4f28303cbd5d72ae6d6164914bccd5090521ce537469656bd9019609773b7604", "commands": "2d55af2eb1d55a397d892168dd40bf157600df33301a0122944b5a80b9947fa5", "operations": ["-/bin/vrx-qxr-camera-check", "~/bin/vrx-qxr-camera-check"]},
-  {"step": 16, "name": "probe_usb_vrx_qxr_capture_v106", "image": "45a2676bb59fcaaa48519be2abc8f222fed305a666b10ac81696cc76e71330d3", "commands": "2d55af2eb1d55a397d892168dd40bf157600df33301a0122944b5a80b9947fa5", "operations": ["-/bin/vrx-qxr-camera-check", "~/bin/vrx-qxr-camera-check"]},
-  {"step": 17, "name": "probe_usb_vrx_qxr_sensor_properties_v107", "image": "e8c3e55c4aaf9ed9d01bac26e840ad906035c419db8c3489a0771fe4aff57ad1", "commands": "2d55af2eb1d55a397d892168dd40bf157600df33301a0122944b5a80b9947fa5", "operations": ["-/bin/vrx-qxr-camera-check", "~/bin/vrx-qxr-camera-check"]},
-  {"step": 18, "name": "probe_usb_vrx_qxr_concurrent_v108", "image": "4430fa8cffc012aa5cd3300fd3f273a4cf3bdc2d20ebd1a2b5476fbe7b611c12", "commands": "2d55af2eb1d55a397d892168dd40bf157600df33301a0122944b5a80b9947fa5", "operations": ["-/bin/vrx-qxr-camera-check", "~/bin/vrx-qxr-camera-check"]},
-  {"step": 19, "name": "probe_usb_vrx_qxr_physical_timestamps_v115", "image": "bfad4750f07dcf29a575042ada3bf95b600ff5e6d908cc8e92b20979ff8585b6", "commands": "2d55af2eb1d55a397d892168dd40bf157600df33301a0122944b5a80b9947fa5", "operations": ["-/bin/vrx-qxr-camera-check", "~/bin/vrx-qxr-camera-check"]},
-  {"step": 20, "name": "probe_usb_vrx_native_camera_configuration_v126", "image": "0aa75f83e5978b26a4ec902ebaff731602c2282e993b12e31eb70a8e358b51b7", "commands": "f9eabc7916370e4e7c173a217133449634fe7f267411f6a2917d44724afcfe0b", "operations": ["-/bin/vrx-qxr-camera-check", "~/bin/vrx-qxr-camera-check", "-/etc/init/vrx-qxr-bootstrap.rc", "+/etc/init/vrx-qxr-bootstrap.rc", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 21, "name": "probe_usb_vrx_native_camera_configuration_v127", "image": "543e58306830805236eb865cad3a5ceb17115a5bf06152ed2cdac49c66013a66", "commands": "2d55af2eb1d55a397d892168dd40bf157600df33301a0122944b5a80b9947fa5", "operations": ["-/bin/vrx-qxr-camera-check", "~/bin/vrx-qxr-camera-check"]},
-  {"step": 22, "name": "probe_usb_vrx_native_camera_configuration_v128", "image": "654066c63308db2e9f32722a15a51ca70283e7c9afadb9f8e63e4329a8eb7201", "commands": "2d55af2eb1d55a397d892168dd40bf157600df33301a0122944b5a80b9947fa5", "operations": ["-/bin/vrx-qxr-camera-check", "~/bin/vrx-qxr-camera-check"]},
-  {"step": 23, "name": "probe_usb_vrx_display_query_v152", "image": "11acea64223c67bf21095d7c9b51b99d756c9afa3ced5f7909c7224191d08907", "commands": "f800d5f6594aa92b20c6f3f5b7ba3f31020400fadbd6ac664940742d8590353d", "operations": ["-/framework/oat/arm64/oculus-system-services.art", "-/framework/oat/arm64/oculus-system-services.odex", "-/framework/oat/arm64/oculus-system-services.vdex", "+/framework/oat/arm64/oculus-system-services.art", "+/framework/oat/arm64/oculus-system-services.odex", "+/framework/oat/arm64/oculus-system-services.vdex"]},
-  {"step": 24, "name": "probe_usb_vrx_slice_service_v164", "image": "8dd33c942a76124b9ce8df404e624ee17ea6646183d5351ae8b9b7526251f233", "commands": "cca19c0f80d8d48b68c67acb1b5331a749bfbbf616725897ccd0a9b638826936", "operations": ["-/etc/sysconfig/android.software.slices_disabled.xml"]},
-  {"step": 25, "name": "probe_usb_vrx_temperature_pair_v190", "image": "7f08ad4b549e04317f3fe3cda6bebd8dd4f57d8ad70b413f464459c02e49d2f3", "commands": "c1563b66bcfc07c8e155ee17fc5346db0a1f82ef19dc35d52f3299e754ee8ae5", "operations": ["-/etc/selinux/system_ext_service_contexts", "+/etc/selinux/system_ext_service_contexts", "-/etc/init/wifitelemetry.rc", "+/etc/init/wifitelemetry.rc"]},
-  {"step": 26, "name": "offline_vrx_devicecert_unavailable_v205", "image": "74fd97ab57f0d65a68e5f5743e96c1bd299b79e395442dbe0d5813a88aa5ab0b", "commands": "67b090e0c4182b9742d4b9442fb81adc70a1ae3686f226c5267ae945688ebad4", "operations": ["~/bin/vrx-devicecert-unavailable", "+/etc/init/vrx-devicecert-unavailable.rc", "-/etc/vintf/manifest.xml", "~/etc/vintf/manifest.xml", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/selinux/system_ext_file_contexts", "~/etc/selinux/system_ext_file_contexts", "-/etc/selinux/system_ext_hwservice_contexts", "~/etc/selinux/system_ext_hwservice_contexts"]},
-  {"step": 27, "name": "offline_vrx_tracking_no_mag_v206", "image": "fe9c70bf6677de3bc3f3559441b043b98b14b2d9989f881b474293952f436bda", "commands": "810fe25cada35b27fc123a2b334260c4e439950fd664b443b4622f4e7d0d5512", "operations": ["-/bin/trackingservice", "~/bin/trackingservice"]},
-  {"step": 28, "name": "offline_vrx_camera_orientation_probe_v211", "image": "6037a83298724c5ca69067cad932e6eb21f576429920329c8fea3f50b8bcfc12", "commands": "2d55af2eb1d55a397d892168dd40bf157600df33301a0122944b5a80b9947fa5", "operations": ["-/bin/vrx-qxr-camera-check", "+/bin/vrx-qxr-camera-check"]},
-  {"step": 29, "name": "offline_vrx_controller_scaffold_v217", "image": "2516335b667c627f40c72acffe3e005aba79fd7f22deb568371d595c96c3c655", "commands": "74dbc1d7a27aada12e253bdd769ef054da8a6921ef5c417dfada7930554ff60f", "operations": ["~/bin/vrx-controller-scaffold", "V217/etc/init/vrx-controller-scaffold.rc", "-/etc/vintf/manifest.xml", "~/etc/vintf/manifest.xml", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/selinux/system_ext_file_contexts", "~/etc/selinux/system_ext_file_contexts", "-/etc/selinux/system_ext_hwservice_contexts", "~/etc/selinux/system_ext_hwservice_contexts"]},
-  {"step": 30, "name": "offline_vrx_hws_registration_v220", "image": "19deefa7c7911d5b29c5ad91237799fc92bc1ee871e0565dc9e80ff8d1a97b58", "commands": "076bdc8d7e8e9d5e3111472e31927e3d1aaa707070a46ebbaa781a23aae07e96", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 31, "name": "offline_vrx_hws_registration_v221", "image": "1e76a48403a0bf046193f4a6baff785c90e5feffb22b966548386ef2dd8202f2", "commands": "076bdc8d7e8e9d5e3111472e31927e3d1aaa707070a46ebbaa781a23aae07e96", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 32, "name": "offline_vrx_hws_direct_registration_v222", "image": "1aa2717c556a114f971a76f2e956ee818a1f46191afb478a648801375a05bc00", "commands": "edd662776d77016d513033a3c247d2e6a0716c8ee041755f57cbe9bf7e9c00d1", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold", "-/bin/vrx-devicecert-unavailable", "~/bin/vrx-devicecert-unavailable"]},
-  {"step": 33, "name": "offline_vrx_hws_binder_factory_v223", "image": "23967146aa5c8f8dcf53fe7bb7569f41372b42705eddb26ea4aec928ceef74bd", "commands": "edd662776d77016d513033a3c247d2e6a0716c8ee041755f57cbe9bf7e9c00d1", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold", "-/bin/vrx-devicecert-unavailable", "~/bin/vrx-devicecert-unavailable"]},
-  {"step": 34, "name": "offline_vrx_devicecert_transactions_v224", "image": "a1ac377561df03e37a34f69ee1fc68a5dc5b0bd95ea37328a2d2e7dd554e8d2f", "commands": "edd662776d77016d513033a3c247d2e6a0716c8ee041755f57cbe9bf7e9c00d1", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold", "-/bin/vrx-devicecert-unavailable", "~/bin/vrx-devicecert-unavailable"]},
-  {"step": 35, "name": "offline_vrx_controller_nordic_v229", "image": "e2afb19c659dec5afe5e4413c975e75bceeb4d5072f96b3d189741e6a0740b28", "commands": "16fa9e286185b7282e8eec3d33653b949337d0d42206a253af041713f5751063", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 36, "name": "offline_vrx_controller_state_v230", "image": "b1923e8ef520e72f7f24856c86beca54487320e60af38980e1a42b0de45a4dfc", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 37, "name": "offline_vrx_boot_usb_adb_v231", "image": "32bbd5f69f6fa8ae75598093140e05765af2f272cc20ef5bf2ae953feb4ade6b", "commands": "6b8918d84d309e4e81c9d946f89b83e9fa3d2d3557d2cfa5443a7a26a7415d8b", "operations": ["~/etc/init/vrx-usb-diagnostic.rc"]},
-  {"step": 38, "name": "offline_vrx_usb_composite_v232", "image": "0a7384135780ffff1b11d11276437d65bc955591936394daaa2bc95a9776fb14", "commands": "3df6f55121baecf4fe4bdb8e8f3ae055d4b21e5a8f063a2d5625eeff15b1a2c0", "operations": ["-/etc/init/vrx-usb-diagnostic.rc", "~/etc/init/vrx-usb-diagnostic.rc"]},
-  {"step": 39, "name": "offline_vrx_usb_adb_persistent_v233", "image": "95ab7fccf45c75ee2b7792588dad20729301fb8bfe28c4b203974d8aef571fe9", "commands": "cc3a38f8afee4d5ffd7a587245ce2861753911a07f9f22d9f82687010c78c369", "operations": ["-/etc/init/vrx-usb-diagnostic.rc", "~/etc/init/vrx-usb-diagnostic.rc"]},
-  {"step": 40, "name": "offline_vrx_usb_rebind_v234", "image": "75222c7c5bd1d998680d54b1fb183467e2a1fd31760da08f3cea9de5c7d6420c", "commands": "cc3a38f8afee4d5ffd7a587245ce2861753911a07f9f22d9f82687010c78c369", "operations": ["-/etc/init/vrx-usb-diagnostic.rc", "V234/etc/init/vrx-usb-diagnostic.rc"]},
-  {"step": 41, "name": "offline_vrx_adb_default_v236", "image": "6a7f23a6d95ea76357e983839ab8ae46ea831a30b0e14474351ac911cf6b1cc4", "commands": "acbb6dc4c356276658fc8424fce3a164d8e0e0e0609cccb9cfa82238e63fb554", "operations": ["-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 42, "name": "offline_vrx_imu_system_ext_v237", "image": "b42afff8cefae82755dbb8bd8138c63e55a10a8992f96bf0a6d2518c4b8a73f7", "commands": "68ea4bf9d9b5ebb2000ca6752cc090bca2ff18a30aae93c4e56a716803151f57", "operations": ["-/etc/vintf/manifest.xml", "~/etc/vintf/manifest.xml", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/selinux/system_ext_file_contexts", "~/etc/selinux/system_ext_file_contexts", "+/bin/vrx-meta-imu-service", "+/etc/vrx-meta-imu.profile", "~/lib64/libvrx_meta_imu.so", "~/etc/init/vrx-meta-imu-service.rc"]},
-  {"step": 43, "name": "offline_vrx_camera_system_ext_v239", "image": "4837592c6e354b2bff7e1061e9e5d95380bc9b6a964ad72c7b3c0a11b3c9db82", "commands": "e85456b458289ba152d6174547f259028761e406f60d24152efacdb5578f305b", "operations": ["~/bin/vrx-meta-camera-service", "~/etc/vrx-meta-camera.profile", "~/lib64/libvrx_meta_camera_backend.so", "~/etc/init/vrx-meta-camera-service.rc", "-/etc/init/vrx-meta-imu-service.rc", "+/etc/init/vrx-meta-imu-service.rc", "-/etc/vintf/manifest.xml", "~/etc/vintf/manifest.xml", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/selinux/system_ext_file_contexts", "~/etc/selinux/system_ext_file_contexts"]},
-  {"step": 44, "name": "offline_vrx_camera_system_ext_v240", "image": "aa7ae5a2363fc50441392f406ba5ba2b11c34f286838f2fecad249ef7c9149db", "commands": "331f8a03e62d7e8006311f915ef53759648a9d92de7f83588fa711315132fe66", "operations": ["-/etc/init/vrx-meta-camera-service.rc", "+/etc/init/vrx-meta-camera-service.rc", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 45, "name": "offline_vrx_camera_system_ext_v242", "image": "d58258d4ea38aafd1fc1d27d395e60ba5b8afd7b7c3b99dcc5128b1b258ea681", "commands": "27d769b0dbb86725185afe4a310fb47d0e03508e4b33ef85e65164b2600f5a6c", "operations": ["-/lib64/libmemorybroker.so", "~/lib64/libmemorybroker.so"]},
-  {"step": 46, "name": "offline_vrx_camera_system_ext_v243", "image": "eb76985ad0cd1768ef974fe41d68ba69b7f5004085e424f200f88e1c4f5fb92f", "commands": "27d769b0dbb86725185afe4a310fb47d0e03508e4b33ef85e65164b2600f5a6c", "operations": ["-/lib64/libmemorybroker.so", "+/lib64/libmemorybroker.so"]},
-  {"step": 47, "name": "offline_vrx_camera_system_ext_v244", "image": "8fa135f6ae91f68b4ebe77032e899b2acc3b236be34ee503b369904ef3ea391d", "commands": "10cc8cec09d0b007cefea8be8a19c51d4d8f65fbe5508b49fa13a6db9a6c7416", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 48, "name": "offline_vrx_camera_system_ext_v245", "image": "93e6163233f0269ccdd83c4faa4a21817306b8e36201e007dbd836876e985e17", "commands": "48682f8397d2425f9898bbe24d87777094aa55a5f60ccd0045efbe7918fc1f01", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/vintf/manifest.xml", "+/etc/vintf/manifest.xml", "-/etc/selinux/system_ext_file_contexts", "~/etc/selinux/system_ext_file_contexts", "-/etc/selinux/system_ext_hwservice_contexts", "+/etc/selinux/system_ext_hwservice_contexts", "+/bin/vrx-meta-iad-service", "+/etc/init/vrx-meta-iad-service.rc"]},
-  {"step": 49, "name": "offline_vrx_camera_system_ext_v246", "image": "7f98d52d61804a7dd7dd421e576153a460deca923b8aaf5deb4931172be2ec65", "commands": "10cc8cec09d0b007cefea8be8a19c51d4d8f65fbe5508b49fa13a6db9a6c7416", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 50, "name": "offline_vrx_camera_system_ext_v247", "image": "f9268d045595732c6384f1c0a951444fae8a7ef39413e4ee77ec150d1d328e21", "commands": "076bdc8d7e8e9d5e3111472e31927e3d1aaa707070a46ebbaa781a23aae07e96", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 51, "name": "offline_vrx_camera_system_ext_v248", "image": "6d0fd152dc57dda98533d0bf257786dae4a8f80480e87b786196a38a4bae9b4a", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 52, "name": "offline_vrx_camera_system_ext_v249", "image": "c5b0d42c5d755aba5cd4e20866f1d7f1e09831864d547da0cbed1544101afbf7", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 53, "name": "offline_vrx_camera_system_ext_v250", "image": "b9b9d83518dfbb8a628c9145074af2fd652a7ff98bfbab7389383e826d608e86", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 54, "name": "offline_vrx_camera_system_ext_v251", "image": "3ce88035e24466a9ea435a11e04d3822aca4893fd1edcbcc40176698948a91a3", "commands": "b388af19288234a7b10c65ea5911fb8a5b966ca49136d02266867d20e7557cc5", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so"]},
-  {"step": 55, "name": "offline_vrx_camera_system_ext_v252", "image": "e501dee95f659814a324ebe6c03ed648dad0dca2818300790e43dd5154474f02", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 56, "name": "offline_vrx_camera_system_ext_v253", "image": "25977b22bc501f875a46c0d4500c0c3ff0f085ab4ea89b62f4c87f8d6791d0a6", "commands": "85048459e7afddde0a822c34299871d98ed64eedba692fda8dbd8b39d312b5cd", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service", "-/etc/vrx-meta-camera.profile", "+/etc/vrx-meta-camera.profile"]},
-  {"step": 57, "name": "offline_vrx_camera_system_ext_v254", "image": "baac69ba3dd8542be221fd1c084476439cc14791f11d452c9e72937051f865bb", "commands": "b1d03ca50f16c6582105aaf69591b3c3ebe5b4ad5ad124bf16749d16bc691b7a", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service"]},
-  {"step": 58, "name": "offline_vrx_camera_system_ext_v255", "image": "ff0c22caf0ea5a8ca032010b79599af542fb631ff00f9b19b94c2ef34e645a8c", "commands": "a846387ad2d785f27489a226acbe4f0bba4aebaf32ff39c1feec1bde7bb0bb08", "operations": ["-/lib64/libsensordatatransforms.so", "~/lib64/libsensordatatransforms.so"]},
-  {"step": 59, "name": "offline_vrx_camera_system_ext_v256", "image": "b98fba52cb09b80a2c692606bdfc9b5e0e276840f4ec0ff3baea297557c4883d", "commands": "624f31089c77b2b9b3617c00e81a0ae6c05f5ff010371cbca6a33c611b3bb4d7", "operations": ["-/lib64/libtrackingengines.so", "~/lib64/libtrackingengines.so"]},
-  {"step": 60, "name": "offline_vrx_camera_system_ext_v257", "image": "7dcf435b7bbfa06c8ba2dc986890bb47673cc83566307cf1e95b1338f5178b4f", "commands": "ee62e576370d8231f325a626a1a01de5191fe55acfa74c81a9a51f4475878d8f", "operations": ["-/bin/trackingservice", "~/bin/trackingservice"]},
-  {"step": 61, "name": "offline_vrx_camera_system_ext_v258", "image": "186b8e69b30e4c90ea28647f8062ae9e584a467ddc87b09836a0fa43ca2eec99", "commands": "b1d03ca50f16c6582105aaf69591b3c3ebe5b4ad5ad124bf16749d16bc691b7a", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service"]},
-  {"step": 62, "name": "offline_vrx_camera_system_ext_v259", "image": "bda5541fa91338d0740de52aaa06ad27db3c96236be89bd4e3045f48c0f0d3e3", "commands": "624f31089c77b2b9b3617c00e81a0ae6c05f5ff010371cbca6a33c611b3bb4d7", "operations": ["-/lib64/libtrackingengines.so", "+/lib64/libtrackingengines.so"]},
-  {"step": 63, "name": "offline_vrx_camera_system_ext_v260", "image": "7c7e77aa2f2a72eaa085313ab5ed383c9f767f4a37bcc44eee6a51326680b04c", "commands": "b2d113e1313e9dfd0ecf99ad84f470a785c6f1ecc891ddb25d31bb7569dd1446", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/bin/vrx-meta-camera-service", "V260/bin/vrx-meta-camera-service", "+/bin/wm"]},
-  {"step": 64, "name": "offline_vrx_camera_system_ext_v261", "image": "58f69e1c655933a78da1fece18748dcd80bbdbe932d153a2584687449d8be295", "commands": "ee62e576370d8231f325a626a1a01de5191fe55acfa74c81a9a51f4475878d8f", "operations": ["-/bin/trackingservice", "+/bin/trackingservice"]},
-  {"step": 65, "name": "offline_vrx_camera_system_ext_v262", "image": "77a9c699a056da5ffd7490e5726c40d3a28ec0fda73f6fd078b0a57f6ad808d6", "commands": "06fc3e9b05d225739f0799f133d5b769bc0277d0b32ee4417b8a4283bb5128c9", "operations": ["-/etc/init/trackingservice.rc", "~/etc/init/trackingservice.rc", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/selinux/system_ext_file_contexts", "~/etc/selinux/system_ext_file_contexts"]},
-  {"step": 66, "name": "offline_vrx_camera_system_ext_v263", "image": "269c4f63157551e96a60d73f9d6cfed42d75f3e376e76adc4408e468764685b9", "commands": "8ed25bddfd231c0ecdecb598977bc81b796a05d3155c58f457a7c3254e781d4b", "operations": ["-/etc/init/trackingservice.rc", "~/etc/init/trackingservice.rc"]},
-  {"step": 67, "name": "offline_vrx_camera_system_ext_v264", "image": "9487b22f75a3c555bc099c83118ee54841ecd8b888967b4c0727536d4f78ea40", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 68, "name": "offline_vrx_camera_system_ext_v266", "image": "b8fa9d9250aae3b9def3ce3f066ac4475feeb62ca957d04fb6e9d5a2debe4c5f", "commands": "56026782e76f6050bca67535ae9d70cb998970ea64c80ae8eb07e706dd09f45f", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 69, "name": "offline_vrx_camera_system_ext_v267", "image": "6d4bd0f350c8d3dfb5ccc05eb34b8d31718adcbfba9b031349839c09ac9adad8", "commands": "512351f83af3f16a6abe0679e58aecf080949b997c9334123e7f884ad455a8fc", "operations": ["-/etc/init/trackingservice.rc", "~/etc/init/trackingservice.rc", "-/lib64/libvrx_meta_imu.so", "~/lib64/libvrx_meta_imu.so"]},
-  {"step": 70, "name": "offline_vrx_camera_system_ext_v268", "image": "ee406e0b1bedebeed4ea6f257e469f3b2d2f7495ad4ecf99897082135f511cfe", "commands": "512351f83af3f16a6abe0679e58aecf080949b997c9334123e7f884ad455a8fc", "operations": ["-/etc/init/trackingservice.rc", "+/etc/init/trackingservice.rc", "-/lib64/libvrx_meta_imu.so", "~/lib64/libvrx_meta_imu.so"]},
-  {"step": 71, "name": "offline_vrx_camera_system_ext_v269", "image": "e0e6b951e8aa5dc625465edb352cabfecd182ea721ddb6f1f8c6c9255990912f", "commands": "0da1294048cce48bca78951a4c1dd896a87cd64a9680b378e323510ee81fa57b", "operations": ["-/lib64/libmrengine.so", "~/lib64/libmrengine.so"]},
-  {"step": 72, "name": "offline_vrx_camera_system_ext_v273", "image": "d83cde158834890e20381eb5e91f777fc8be813a77abb0482599ac6d2bc4f6ec", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 73, "name": "offline_vrx_camera_system_ext_v274", "image": "a2c3938218410d651d5e204fc7e92bc0fe5ba1ded845ad315bd34deab2ccff64", "commands": "76dbebbfb1da41564f97ec071799ef773de809e7791f7bf0fe7ae23258cbae54", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/selinux/system_ext_file_contexts", "~/etc/selinux/system_ext_file_contexts", "+/lib64/libcvp2.so", "+/lib64/libcvp2_hfi.so", "+/lib64/libcvp_common.so"]},
-  {"step": 74, "name": "offline_vrx_camera_system_ext_v275", "image": "e69684145fb6b36962079c79de9639673cca7cf010c362c4f9cfb91850bdbe96", "commands": "9cd619959b20065b70f4b494b2677d3bd65538f8cc54ba60dd574e0656960a5d", "operations": ["-/etc/init/vr_bootanim.rc", "+/etc/init/vr_bootanim.rc", "-/bin/vr_bootanimation", "+/bin/vr_bootanimation", "-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold", "-/etc/selinux/system_ext_file_contexts", "~/etc/selinux/system_ext_file_contexts", "V275/bin/vrx-charger"]},
-  {"step": 75, "name": "offline_vrx_camera_system_ext_v276", "image": "66ba507a9bfccb4ea8dc2b92572d36c541c402bea7209dd050416667e41efefd", "commands": "c00067f94a3ec86f911d093d6ad3555f8a198047302cce6b9402ecc8326330ae", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/lib64/libvrx_meta_imu.so", "~/lib64/libvrx_meta_imu.so"]},
-  {"step": 76, "name": "offline_vrx_camera_system_ext_v277", "image": "feb0ff4d3578b661e9b40035ee284831f1b1af16edd12a957e62f95e42c4581d", "commands": "b388af19288234a7b10c65ea5911fb8a5b966ca49136d02266867d20e7557cc5", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so"]},
-  {"step": 77, "name": "offline_vrx_camera_system_ext_v280", "image": "daa20ad9e873ed7337e9512980e7e99a647886816836f47a54c6adbd5ed3f568", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 78, "name": "offline_vrx_camera_system_ext_v282", "image": "460a183bddf12eadb86ba62846cef240cb8df01e3e171b66195967f9ddde1d02", "commands": "0da1294048cce48bca78951a4c1dd896a87cd64a9680b378e323510ee81fa57b", "operations": ["-/lib64/libmrengine.so", "V282/lib64/libmrengine.so"]},
-  {"step": 79, "name": "offline_vrx_camera_system_ext_v283", "image": "68eeea296bfb72dd13da3060306c6524be202e9e7dd194cfa78c4da7fdd296ae", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "V283/bin/vrx-controller-scaffold"]},
-  {"step": 80, "name": "offline_vrx_camera_system_ext_v284", "image": "cc29c87b888e53633adfc489840ebcb8352ee7ef6b47e76d0dd056553e94e38a", "commands": "421c57a5ca34d28ddd3e52593511a7fa02c629e7ce17c9edf992286048734f6f", "operations": ["-/lib64/libvrx_meta_imu.so", "~/lib64/libvrx_meta_imu.so", "-/etc/selinux/system_ext_sepolicy.cil", "V284/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 81, "name": "offline_vrx_camera_system_ext_v285", "image": "18463b3dc6679f4a57bcf79b0b04f5da349deb8df832490e2ed0bae54b530053", "commands": "317e525f15838f7b4ad30a690e0cd4ba0257fc09cf3f9b491d93b2a4907e07fa", "operations": ["~/lib64/libvrxpowergate.so"]},
-  {"step": 82, "name": "offline_vrx_camera_system_ext_v286", "image": "2c50bfd56cc9532b6e39e17dbc84142411cc30670d586edb0cbc60e2bdeeb780", "commands": "b388af19288234a7b10c65ea5911fb8a5b966ca49136d02266867d20e7557cc5", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "V286/lib64/libvrx_meta_camera_backend.so"]},
-  {"step": 83, "name": "offline_vrx_camera_system_ext_v288", "image": "8f446d272a7610d626908be5d4bedd977610c43fedae5ea9824a4f65b77e9bfd", "commands": "d633ef0299c2fec96763b257003de21dba85a9fa7d0cb635856929aee811f204", "operations": ["-/lib64/libvrx_meta_imu.so", "V288/lib64/libvrx_meta_imu.so", "-/etc/permissions/vrx_hardware_features.xml", "+/etc/permissions/vrx_hardware_features.xml"]},
-  {"step": 84, "name": "offline_vrx_camera_system_ext_v289", "image": "a471ece5cb640ee85f80ad7d58808e856a6464a2901f550a4264de8e5f8ef2a9", "commands": "01a7938c620f9e7237e88ac9ad819c86182a51114f4110eae2268eb6c589ff80", "operations": ["-/lib64/libvrxpowergate.so", "+/lib64/libvrxpowergate.so", "-/bin/vrx-devicecert-unavailable", "V289/bin/vrx-devicecert-unavailable"]},
-  {"step": 85, "name": "offline_vrx_camera_system_ext_v290", "image": "f3e3d7a961e4f1f5d170ebab4b953a06c0c175324b9421521b376b83deb21d84", "commands": "53d5d6b5f43ccbf381a4047276ea554d20e79e2d15817839030e11aedc368423", "operations": ["-/etc/permissions/com.oculus.updater.xml", "-/priv-app/OSUpdater/OSUpdater.apk", "-/priv-app/OSUpdater/oat/arm64/OSUpdater.odex", "-/priv-app/OSUpdater/oat/arm64/OSUpdater.vdex", "r/priv-app/OSUpdater/oat/arm64", "r/priv-app/OSUpdater/oat", "r/priv-app/OSUpdater"]},
-  {"step": 86, "name": "offline_vrx_camera_system_ext_v292", "image": "1bcef24f39a05971f616e2a57f7579b168d7ed0807f7bb7ca89b6e4461582f34", "commands": "0da1294048cce48bca78951a4c1dd896a87cd64a9680b378e323510ee81fa57b", "operations": ["-/lib64/libmrengine.so", "~/lib64/libmrengine.so"]},
-  {"step": 87, "name": "offline_vrx_camera_system_ext_v293", "image": "182dd28a4373ecf4d6cd366ed8837ec4ac0f4eb8f66da5424b9b47921ca5050b", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 88, "name": "offline_vrx_v293_graphics_repair_20261214", "image": "212fb75b0e7322300181c0dc5b03ba59e1a5ac9331fa67d5f6f942aac7bf2d3f", "commands": "c2f6d25428bcfeb877dd9887baed1fe71d4858461684c087764fc262ae4da189", "operations": ["-/etc/init/vendor.oculus.hardware.composer-service.rc", "+/etc/init/vendor.oculus.hardware.composer-service.rc"]},
-  {"step": 89, "name": "offline_vrx_graphics_controller_20261214", "image": "9d77b0234806077321b27157e570723c5d04a22d25e7f4536837eacd4145e737", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 90, "name": "offline_vrx_graphics_controller_nonce_20261214", "image": "cc8b1c26fac48c22b8c7e0e0671cb8eccf24840f0837d2cafc7f6f451d06a79b", "commands": "1b85f01e8cb960ac4a24dd6cc5d09953d657b366f873ac34ed53a449d0473b7d", "operations": ["-/bin/vrx-devicecert-unavailable", "+/bin/vrx-devicecert-unavailable"]},
-  {"step": 91, "name": "offline_vrx_graphics_controller_nonce_mr_20261214", "image": "e92dd51f2c961cf7e045e78f166e0f86e7efe458114cfc050f0927b5509f4ffd", "commands": "b388af19288234a7b10c65ea5911fb8a5b966ca49136d02266867d20e7557cc5", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so"]},
-  {"step": 92, "name": "offline_vrx_graphics_controller_nonce_mr_imu_20261214", "image": "55789f5529691bfa40ea443775e71163a50be4c4ce36eca14e9db4b7e25a50eb", "commands": "b450fcb6b72cd7176dcb40b2df1c5e5c132cc6a9009b7e57723d3acba4e59991", "operations": ["-/lib64/libvrx_meta_imu.so", "~/lib64/libvrx_meta_imu.so"]},
-  {"step": 93, "name": "offline_vrx_graphics_controller_nonce_mr_imu_perf_20261214", "image": "df95e68d67d614015ae2b8d3a817221a9709b4fc45e8d15917ba653f792880b4", "commands": "8b5f21269888983926e43ca921e7b43740d4a7bdb78e3d09bdb6da98e649ae7b", "operations": ["-/etc/init/perfstream.rc", "+/etc/init/perfstream.rc"]},
-  {"step": 94, "name": "offline_vrx_graphics_controller_nonce_mr_imu_perf_bat_20261214", "image": "fb66daa0409bcb475db40e324df66b2415b6a76a2e3d07566f4b5013acf646fd", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 95, "name": "offline_vrx_controller_gate_image_20261214", "image": "6106b7954b8ced825c1a6c7961d16e00517b6f2aaa683103aa93778824cca880", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 96, "name": "offline_vrx_mr_late_ack_image_20261214", "image": "51f117ac25c51bce48bcc3c2b74432ddb6d3699b958ab26cd72edc65ef27ff8b", "commands": "b388af19288234a7b10c65ea5911fb8a5b966ca49136d02266867d20e7557cc5", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so"]},
-  {"step": 97, "name": "offline_vrx_controller_input_wake_image_20261214", "image": "460e19bcb09d3ffc6455622c69e405d62d638c8e639debbe798f2d3bc5f25446", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 98, "name": "offline_vrx_controller_provider_trace_image_20261215", "image": "dcf36ad41242665aa3a12041fb9d2251a1a17cbe7ed4e25fe39544adac9d3b42", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 99, "name": "offline_vrx_imu_clock_image_20261215", "image": "165aed86d3694511061cb9853ee106a9ddea5ee8958cec02997b2978fdee3ecd", "commands": "b450fcb6b72cd7176dcb40b2df1c5e5c132cc6a9009b7e57723d3acba4e59991", "operations": ["-/lib64/libvrx_meta_imu.so", "~/lib64/libvrx_meta_imu.so"]},
-  {"step": 100, "name": "offline_vrx_imu_rearm_image_20261215", "image": "eb5ee5047567288f38399c38ffa5182d7e55c34a7fb783dec51158e073628f5f", "commands": "b450fcb6b72cd7176dcb40b2df1c5e5c132cc6a9009b7e57723d3acba4e59991", "operations": ["-/lib64/libvrx_meta_imu.so", "~/lib64/libvrx_meta_imu.so"]},
-  {"step": 101, "name": "offline_vrx_controller_gateway_system_ext_v300_20261216", "image": "89e197c76a1da9176b817030443b4fe7a49986b2a1d5f8d1311f711def6382d0", "commands": "a4c84fd2cd69f9f5af94a965f24f557ffb338543a5181772490ab9081fd27b3d", "operations": ["d/app/VrxPoseGatewayV2", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/selinux/system_ext_mac_permissions.xml", "+/etc/selinux/system_ext_mac_permissions.xml", "-/etc/selinux/system_ext_seapp_contexts", "+/etc/selinux/system_ext_seapp_contexts", "-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold", "~/app/VrxPoseGatewayV2/PoseGateway.apk"]},
-  {"step": 102, "name": "offline_vrx_controller_gateway_system_ext_v301_20261216", "image": "9462f6c539c00c851a970312f7edadbd3d42378cbff169be82cdde6d8eb56f88", "commands": "076bdc8d7e8e9d5e3111472e31927e3d1aaa707070a46ebbaa781a23aae07e96", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 103, "name": "offline_vrx_usb_xrsp_system_ext_v302_20261216", "image": "049e25b0ea8183e5e2c790ca98a76f054eb301608c8496ffd9db38b39859d28d", "commands": "cc3a38f8afee4d5ffd7a587245ce2861753911a07f9f22d9f82687010c78c369", "operations": ["-/etc/init/vrx-usb-diagnostic.rc", "+/etc/init/vrx-usb-diagnostic.rc"]},
-  {"step": 104, "name": "offline_vrx_complete_system_ext_v304_20261216", "image": "57785b71d83eae1e28b34b1baa924104b874e55252dc29474493654cfb64373f", "commands": "e80fea5ffcb79dd6ca2917b952f5a2c7baa47d9c30f6f31ed55ff53e1bd13a23", "operations": ["d/app/VrxPoseGatewayV3", "-/app/VrxPoseGatewayV2/PoseGateway.apk", "~/app/VrxPoseGatewayV3/PoseGateway.apk"]},
-  {"step": 105, "name": "offline_vrx_complete_system_ext_v305_20261216", "image": "7e2dcd602d2a0a4df48f86be2c2d03507654c8978d889356f990ce7d9f521639", "commands": "888859609998dd42d2c3b57f52dd11c162d6e5c8b80a76819b64ef93211aa0e1", "operations": ["d/app/VrxPoseGatewayV4", "-/app/VrxPoseGatewayV3/PoseGateway.apk", "~/app/VrxPoseGatewayV4/PoseGateway.apk", "-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 106, "name": "offline_vrx_complete_system_ext_v306_20261216", "image": "51149c4775348e17354f75c8aa167574dbcc87d4be8342c7e9682fdf0700b1d8", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 107, "name": "offline_vrx_complete_system_ext_v308_20261216", "image": "b78e7e8f62322abe3c9da811cdc85f899b3589e5f8ee496b72eb5633cd427691", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 108, "name": "offline_vrx_complete_system_ext_v310_20261216", "image": "95e59086b63dc414f1e8cd92a6af7b346482274b01e4b15f148bb5c40469adfa", "commands": "ad18f23e8a1786bb93c15790c2070f6cef1a5c97c3f25194e81c23c79f70109c", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold", "-/etc/init/vrx-controller-scaffold.rc", "+/etc/init/vrx-controller-scaffold.rc", "-/etc/selinux/system_ext_file_contexts", "+/etc/selinux/system_ext_file_contexts", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 109, "name": "offline_vrx_complete_system_ext_v311_20261216", "image": "4fffe5dbd9cdd65578fb315d8785f9a0f35d34cdbadab9326ea8d7aa6128620a", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 110, "name": "offline_vrx_poseinput_mode_diag_system_ext_v315_20261216", "image": "34f35ed121e8cba1180dc3eb3a802ed80755e2d1ce5fa9a72997e04720a3ee4f", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 111, "name": "offline_vrx_controller_clock_bypass_system_ext_v316_20261216", "image": "9941d44b6b4129d4aa87e7e7cf9f7e94308b3b58d5d1cc74e95fe2e4c2ab8102", "commands": "a846387ad2d785f27489a226acbe4f0bba4aebaf32ff39c1feec1bde7bb0bb08", "operations": ["-/lib64/libsensordatatransforms.so", "+/lib64/libsensordatatransforms.so"]},
-  {"step": 112, "name": "offline_vrx_controller_clock_loss_fix_system_ext_v317_20261216", "image": "b5872675c964ca9eeeefdaa6ff5b998947cd158c3b6fe3fc2ac74e19eaed3c6a", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 113, "name": "offline_vrx_poseinput_status_modes_system_ext_v318_20261216", "image": "b7acf854260b9c870fa5a3fbc64996e2a5968bffca4bc9b2c1855207411c5636", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 114, "name": "offline_vrx_poseinput_loss_edge_system_ext_v319_20261216", "image": "c2846b79c9ff0ba3a6f8895ce2af0a92b02878f134720da80bca0f5ef9205d69", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 115, "name": "offline_vrx_poseinput_synthetic_system_ext_v320_20261216", "image": "858ac534dc5b36dd2952e1408789ad85a408687dadc4d5baa9ef95503c3bf218", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 116, "name": "offline_vrx_poseinput_synthetic_front_system_ext_v321_20261216", "image": "8804deadee23dc37d8492781e51a346d0dc5f368c6a5bcbee56f47dad2ca879c", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 117, "name": "offline_vrx_poseinput_flag_modes_system_ext_v322_20261216", "image": "b5945e5782cc5d441b7d57ec4b7fe981d691fff7969883acbb224f7dd675adb0", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 118, "name": "offline_vrx_poseinput_loss_debounce_system_ext_v323_20261216", "image": "a87b56e832f925ba4b1bdabd162ee0cbb6cfe36d0e7918566b4c2ff2e3763296", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 119, "name": "offline_vrx_bit9_injection_path_system_ext_v325_20261216", "image": "d2ce0fc4f97e9bfd27ca66861ddb073c80bd5d4597dcadceeb110e191ea14900", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 120, "name": "offline_vrx_quest_host_injection_system_ext_v326_20261216", "image": "9848daf1d42d70b2a98925c66b98952fd7b549f0b49a6829b33e87301d1c6e34", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 121, "name": "offline_vrx_quest_host_injection_policy_system_ext_v327b_20261216", "image": "06c16634ad413f3ab8fb7eb5590bb9b4116f8ea03b1f73b2d8c47d335c449a88", "commands": "076bdc8d7e8e9d5e3111472e31927e3d1aaa707070a46ebbaa781a23aae07e96", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 122, "name": "offline_vrx_quest_host_injection_v328_20261216", "image": "1a1c2fde86c73597b2a9aa249b29375e4d1ba9dc2af034b3a2adb04d00c044e8", "commands": "46fdef790a1b8c2c4b358ce5d8a192e399f41a3458c766dbc37b306b99ad5ead", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold"]},
-  {"step": 123, "name": "offline_vrx_complete_temp_formal_system_ext_v331_20261217", "image": "8690828dd1845a9f4e335aab2a5f85a2c3f075124bc2e00bbda7cf3d38b0dc6c", "commands": "acbb6dc4c356276658fc8424fce3a164d8e0e0e0609cccb9cfa82238e63fb554", "operations": ["-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 124, "name": "offline_vrx_complete_temp_formal_system_ext_v332_20261217", "image": "6eb060826f544cda1d577f65d658578df6464a406900492bf84aa0113ae769dc", "commands": "a8b2da663858e0726804c1caf4b5450cd9d74631dfc9f1b2bcadfa203e4fcc1f", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/bin/vrx-charger", "~/bin/vrx-charger", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 125, "name": "offline_vrx_complete_temp_formal_system_ext_v333_20261217", "image": "034cab43bfcbe2fd850a087db3439ec3776e05d5e2e05291c0a2108585f355c4", "commands": "2119cd7bcd671f628671bbb128f138490f1767bcd14621a3aaf0936b4da9e559", "operations": ["-/etc/selinux/system_ext_property_contexts", "+/etc/selinux/system_ext_property_contexts", "-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 126, "name": "offline_vrx_complete_temp_formal_system_ext_v334_20261217", "image": "ffd1413341f9a1a612f6684f675dfcb1f0ceaca8353cdbc74b36db7b80e4fc4d", "commands": "1deba5ba16e7c2ccd34fc1449b54f365b6700253ec7ad0b0368dfef6fa7f20b0", "operations": ["-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold", "-/app/VrxPoseGatewayV4/PoseGateway.apk", "~/app/VrxPoseGatewayV4/PoseGateway.apk", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 127, "name": "offline_vrx_complete_temp_formal_system_ext_v335_20261217", "image": "1fe1169d3378bff8de1dcc3777cdd081eba252883f6542ddad8a0598e2ca0276", "commands": "88d7aa82a70dc282fa6f7a169eb18af969cc0df912cc11ba8764c50c96dffb62", "operations": ["d/app/VrxPoseGatewayV5", "-/app/VrxPoseGatewayV4/PoseGateway.apk", "~/app/VrxPoseGatewayV5/PoseGateway.apk", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 128, "name": "offline_vrx_complete_temp_formal_system_ext_v336_20261217", "image": "fbba4014913e918738453a105c7ddca6022823823ca217c9d4c47a214e39912d", "commands": "be4bd3e59b50659554c42c68632eb08b55636f5c50f08b2d59c2b03ed0453dc4", "operations": ["-/lib64/libvrx_meta_imu.so", "+/lib64/libvrx_meta_imu.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 129, "name": "offline_vrx_native_charger_system_ext_v337_20261217", "image": "e1758063cf85f5744f37675b2785759bba4e1351f1838baa6e2bcff5356369a7", "commands": "c3b3589f55612e9314e70d15ce6fb641a11e2cc8a312bb9a160eba38976cae86", "operations": ["-/bin/vrx-charger", "+/bin/vrx-charger", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 130, "name": "offline_vrx_consolidated_system_ext_v337_20261217", "image": "8f6ae646bea9a217129a03a6b96215f06f406adb8205a784331986b6fd3005c5", "commands": "3f184db78b98a315a33485da06a757d6c349536d0ef2afe93cf96f19e79d1e85", "operations": ["d/app/VrxPoseGatewayV6", "-/app/VrxPoseGatewayV5/PoseGateway.apk", "~/app/VrxPoseGatewayV6/PoseGateway.apk", "-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 131, "name": "offline_vrx_selinux_service_find_system_ext_v338_20261217", "image": "73a8188e38727859c1c3bb9a336c04b5e0ac3dff93fb8b7e56999d0db1a71743", "commands": "77b025d1456558641e3e6f2b9df27f07cb930a5bb848b1bd19a8f575403a5855", "operations": ["-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 132, "name": "offline_vrx_color_passthrough_system_ext_v345_20261217", "image": "2d9470c5119794e305925b266c2c5bad1cb9364ee4b8f19d2f8b4642e889fafc", "commands": "812f92990493ae08b5d99508a049fd155382ceae52052a9401f2099c1d890e4e", "operations": ["-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 133, "name": "offline_vrx_color_passthrough_2color_system_ext_v346_20261217", "image": "26a2197b0549aac4dff3105ed28417ef63d18e803779d38b602995ccd69ff5da", "commands": "915c8360fa934d20be6561735e971b1feae776ab027acf9cfcbdc519bdb9c6b0", "operations": ["-/lib64/libmrengine.so", "~/lib64/libmrengine.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 134, "name": "offline_vrx_color_passthrough_fromfile6_system_ext_v349_20261217", "image": "dc1f440b0b77de47efc51aa8796928a49c23c3ab6fa8b0375c9c6e1ca29e7892", "commands": "b436f03a7cf00dedaae501ddf6be9f9b9e0032e7c64efa36b5dac221fb175e2c", "operations": ["-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/lib64/libmrengine.so", "~/lib64/libmrengine.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 135, "name": "offline_vrx_color_passthrough_ae_lifecycle_system_ext_v350_20261217", "image": "646267131d085de08da341aebc507068362468ea0a07fa92b6878f99e0023bce", "commands": "812f92990493ae08b5d99508a049fd155382ceae52052a9401f2099c1d890e4e", "operations": ["-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 136, "name": "offline_vrx_color_pipeline_diag_system_ext_v351_20261217", "image": "1a965ab25e72d99340a84ab0ce46eee14cbfd98f5687716cbacd43b12d2a76e6", "commands": "812f92990493ae08b5d99508a049fd155382ceae52052a9401f2099c1d890e4e", "operations": ["-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 137, "name": "offline_vrx_color_release_first_system_ext_v352_20261217", "image": "a36ccf7272dc6943ef63e74b18f5721605494090d78024b34b89b69e7650d376", "commands": "812f92990493ae08b5d99508a049fd155382ceae52052a9401f2099c1d890e4e", "operations": ["-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 138, "name": "offline_vrx_color_map_only_diag_system_ext_v353_20261217", "image": "9b0e51ea3dcff904a82eb4cc9a48bb4ee1f1b459ca1d5b91ae86bdffcfd550a8", "commands": "812f92990493ae08b5d99508a049fd155382ceae52052a9401f2099c1d890e4e", "operations": ["-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 139, "name": "offline_vrx_color_direct_map_system_ext_v354_20261217", "image": "795fb103ae818a8649689b4c2bc78e69ede72ada6cc233178caee215edecabc6", "commands": "812f92990493ae08b5d99508a049fd155382ceae52052a9401f2099c1d890e4e", "operations": ["-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 140, "name": "offline_vrx_color_copy_timing_system_ext_v355_20261217", "image": "40ead91f3110dd635c53e8349c384a918896b59b0a3ac3905ab14b2ee3aca79a", "commands": "812f92990493ae08b5d99508a049fd155382ceae52052a9401f2099c1d890e4e", "operations": ["-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 141, "name": "offline_vrx_color_parallel_copy_system_ext_v356_20261217", "image": "565a086bb70993c1b6b5b426bb1f6e1ac40328ce53f018004a0cce035d1c2182", "commands": "812f92990493ae08b5d99508a049fd155382ceae52052a9401f2099c1d890e4e", "operations": ["-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 142, "name": "offline_vrx_color_gpu_yuv_system_ext_v357_20261217", "image": "4ed98a253ecd0c4be3e497fd4e390c4c23deeb1916950c2070ed0b0859ce3f52", "commands": "eaddfecc3d48209bd17675e50d4016ed8e8471e727b65d8944adb0a4dd35b62c", "operations": ["-/bin/vrx-meta-camera-service", "~/bin/vrx-meta-camera-service", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/build.prop", "~/etc/build.prop", "-/etc/selinux/system_ext_sepolicy.cil", "~/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "~/etc/selinux/system_ext_sepolicy_and_mapping.sha256"]},
-  {"step": 143, "name": "offline_vrx_color_gpu_cache_fix_system_ext_v358_20261217", "image": "f2c98bd4d2c5e438f2a8b01dbb709b8b767f76f4fe689cb0955417b6e96e0459", "commands": "812f92990493ae08b5d99508a049fd155382ceae52052a9401f2099c1d890e4e", "operations": ["-/bin/vrx-meta-camera-service", "+/bin/vrx-meta-camera-service", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 144, "name": "offline_vrx_color_passthrough_label_fix_system_ext_v360_20261217", "image": "eb2a749f233e2706f4736147c691da4ff8bfd9fe468cfe4016b263e6e1f5b5d0", "commands": "915c8360fa934d20be6561735e971b1feae776ab027acf9cfcbdc519bdb9c6b0", "operations": ["-/lib64/libmrengine.so", "~/lib64/libmrengine.so", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 145, "name": "offline_vrx_controller_ring_window_system_ext_v361_20261217", "image": "6ae20acc7dd7c6cce8f5643499de97859423d9d9885bb5600fc753caf131d93d", "commands": "7917a71a2e9877ed952c5bf4dbd6a5a8b4c7a745e20b6f0750f1fa0fb67f2baf", "operations": ["d/app/VrxPoseGatewayV7", "-/app/VrxPoseGatewayV6/PoseGateway.apk", "+/app/VrxPoseGatewayV7/PoseGateway.apk", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 146, "name": "offline_vrx_four_log_fixes_system_ext_v362_20261217", "image": "84fa383f95618fd587bef17420a177c8bb993cef56964580023d3ebec25feaa8", "commands": "45c25d6a5ba4a3c5bb3894ac94314c8a2d77a792caefcebdbdd8914eda021ded", "operations": ["-/lib64/libmrengine.so", "~/lib64/libmrengine.so", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/etc/selinux/system_ext_sepolicy.cil", "+/etc/selinux/system_ext_sepolicy.cil", "-/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "+/etc/selinux/system_ext_sepolicy_and_mapping.sha256", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 147, "name": "offline_vrx_four_log_fixes_grip_geometry_system_ext_v363_20261218", "image": "225fcafd2cba53ad6fe9d53758f9662471ce0cac7e57d8fa9b4415f4ddfe1a10", "commands": "5165f7250f5c9a92667ace5554138640040ca56c023619c52600f09bd4d63a5d", "operations": ["-/lib64/libmrengine.so", "+/lib64/libmrengine.so", "-/lib64/libvrx_meta_camera_backend.so", "~/lib64/libvrx_meta_camera_backend.so", "-/bin/vrx-controller-scaffold", "~/bin/vrx-controller-scaffold", "-/etc/build.prop", "~/etc/build.prop"]},
-  {"step": 148, "name": "offline_vrx_full_candidate_system_ext_v365_20261218", "image": "ab1fcbb19d96de4d52d656e2183a2771a9d9e29e47c61896bf0d7c41d96241f4", "commands": "ef802d16d2f1152bd85b4ec50e954b3860e8940b668e146e73ac4189df59f30d", "operations": ["-/lib64/libvrx_meta_camera_backend.so", "+/lib64/libvrx_meta_camera_backend.so", "-/bin/vrx-controller-scaffold", "+/bin/vrx-controller-scaffold", "-/etc/build.prop", "+/etc/build.prop"]}
- ],
- "members": {
-  "/priv-app/xrcbservice": {"mtime": 1794862400, "gid": 0, "mode": "0o40755", "label": "system_file", "inode": 1235, "runs": [[325251, 1]]},
-  "/overlay": {"mtime": 1794862400, "gid": 0, "mode": "0o40755", "label": "vendor_overlay_file", "inode": 1236, "runs": [[325252, 1]]},
-  "/priv-app/xrcbservice/xrcbservice.apk": {"mtime": 1794862400, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1237, "sha256": "7580157ca074df1b6dfdf8c91b25576c21f96266069a09b7ea119c0b0d63e713", "runs": [[325253, 12]]},
-  "/overlay/VrxXrcbPackageVisibility.apk": {"mtime": 1794862400, "gid": 0, "mode": "0o100644", "label": "vendor_overlay_file", "inode": 1238, "sha256": "5dad348a0114ef479701003da1c6966bdaea50e027c9b5bcefcf6cf8712620cc", "runs": [[325266, 3]]},
-  "/etc/init/vrx-powerstate-hal.rc": {"mtime": 1794934766, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1240, "sha256": "15d479995c3d4ea4ce77cf0e2c719454d2c7622ac76295e3bfb3f8f664c546f5", "runs": [[325270, 1]]},
-  "/bin/vrx-powerstate-hal": {"mtime": 1794934766, "gid": 0, "mode": "0o100755", "label": "vrx_powerstate_hal_exec", "inode": 1241, "sha256": "68bbddee4c203948cafdfd37804c925e1597a12c14d16bcb72700c0d78657aef", "runs": [[325271, 17]]},
-  "/lib64/libheadtracker.oculus.so": {"mtime": 1794936888, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 724, "sha256": "43ab4c53b27d63ad3c6517778430b8b0142ed0b1593e6367df9812e26e240e0c", "runs": [[178635, 5]]},
-  "/lib64/vrx_qxr": {"mtime": 1794983513, "gid": 0, "mode": "0o40755", "label": "system_lib_file", "inode": 1242, "runs": [[325288, 1]]},
-  "/bin/vrx-qxr-bootstrap": {"mtime": 1794983513, "gid": 0, "mode": "0o100755", "label": "vrx_qxr_client_exec", "inode": 1243, "sha256": "bcfa92126400391579e83f8ea40e6514db4d2f8c622b916b1a7c1873166490fe", "runs": [[325290, 73], [325363, 44]]},
-  "/lib64/vrx_qxr/libqxrcamclient.so": {"mtime": 1794983513, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 1246, "sha256": "f35442aa8725c45e91cf455a97d1ae4dc51c120e0696a5eb44624643cb014336", "runs": [[325556, 79]]},
-  "/lib64/vrx_qxr/libc++_shared.so": {"mtime": 1794983513, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 1247, "sha256": "f1ce8bc0759504421da60393b8654cce473973615416254e68255306ec913222", "runs": [[325635, 223]]},
-  "/etc/init/mrsystemservice.rc": {"mtime": 1794994195, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 321, "sha256": "4e918b37b4ff88b4cc835a697fb5e37be64c00572cd141c43435a1b2dbbc2d1f", "runs": [[150824, 1]]},
-  "/etc/init/vrx-qxr-bootstrap.rc": {"mtime": 1795032111, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1245, "sha256": "9b49ffd7a13205a94a2d12879693c39a43050816112faa81541c8aed6e9bd2c4", "runs": [[325433, 1]]},
-  "/framework/oat/arm64/oculus-system-services.art": {"mtime": 1795058517, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 512, "sha256": "a753d13d28a59dff9f0032f38675462a4cc984a6c50d5e2d580258448e8feac1", "runs": [[152154, 3]]},
-  "/framework/oat/arm64/oculus-system-services.odex": {"mtime": 1795058517, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 513, "sha256": "1c5cee27b5c32c767d89021a15caa6a28ae5a13b9fd8dde582ce6a80fe4d4266", "runs": [[152157, 3874]]},
-  "/framework/oat/arm64/oculus-system-services.vdex": {"mtime": 1795058517, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 514, "sha256": "b20de8e8aa82add1aae60442877e9867c9a4700d4f8c5a4fc057afbc0b7566c2", "runs": [[156031, 28], [325435, 7]]},
-  "/etc/selinux/system_ext_service_contexts": {"mtime": 1795099737, "gid": 0, "mode": "0o100644", "label": "service_contexts_file", "inode": 419, "sha256": "d48faae17ce93df15116de5c312c0ad5d210c4f2636a2b4a8929150d3e755e82", "runs": [[151197, 5]]},
-  "/etc/init/wifitelemetry.rc": {"mtime": 1795099737, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 338, "sha256": "a573d9721c45ceb926de374be0dd212a94d4cf06b12b56c9aec76df45a45c261", "runs": [[150841, 1]]},
-  "/etc/init/vrx-devicecert-unavailable.rc": {"mtime": 1795107873, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1248, "sha256": "1b2b6ea7979979fd2981b8def7891a2d6d9c6278a50f360c1ee2f6500879473e", "runs": [[325451, 1]]},
-  "/bin/vrx-qxr-camera-check": {"mtime": 1795108847, "gid": 0, "mode": "0o100755", "label": "vrx_qxr_client_exec", "inode": 1244, "sha256": "e6f3c0878a575e458d7bb23b61c931cadaf043a32eba03e5241cb0bfc0e71682", "runs": [[325407, 26], [325434, 1]]},
-  "V217": {"mtime": 1795109402, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1250, "sha256": "16872ea2271268613766517358bb5a7ffd1fb14546c60c3cf7db3ed513bd273b", "runs": [[325466, 1]]},
-  "V234": {"mtime": 1797131323, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1251, "sha256": "9bb4d7f0c9ec714f182d79f6bc97f6809187ab8f20838113ff7aeae0e61a6435", "runs": [[325485, 1]]},
-  "/bin/vrx-meta-imu-service": {"mtime": 1797132650, "gid": 0, "mode": "0o100755", "label": "vrx_meta_imu_hal_exec", "inode": 1252, "sha256": "1090b1a2a66a2dc4d01942fa7d077137898457e08b753e6da53f2102ea737314", "runs": [[325488, 21]]},
-  "/etc/vrx-meta-imu.profile": {"mtime": 1797132650, "gid": 0, "mode": "0o100644", "label": "vrx_meta_imu_profile", "inode": 1253, "sha256": "c2bd19e39587c902ba1192aac1b06d78b14ff273a7fd507da842251507705641", "runs": [[325509, 1]]},
-  "/etc/init/vrx-meta-imu-service.rc": {"mtime": 1797134350, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1255, "sha256": "2b930c7ae67f6ade870f6a0beb0992fba27ad3bf9785848c8b7e356b906869d1", "runs": [[325865, 1]]},
-  "/etc/init/vrx-meta-camera-service.rc": {"mtime": 1797135465, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1259, "sha256": "2da4b6c35c193c7d6612cdc1b923bfce314e3a783332a544c0f93167ff40be59", "runs": [[326004, 1]]},
-  "/lib64/libmemorybroker.so": {"mtime": 1797136525, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 744, "sha256": "500292d548dfed3cdacdafd804162233e78ff0ae0833a063513c9091287ced7c", "runs": [[181094, 47]]},
-  "/etc/vintf/manifest.xml": {"mtime": 1797137592, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 495, "sha256": "9a4b9329ad2825eac07c14b5bdcbb64f0ea7e6091d8f3681857c7537ac3b58ab", "runs": [[151491, 1]]},
-  "/etc/selinux/system_ext_hwservice_contexts": {"mtime": 1797137592, "gid": 0, "mode": "0o100644", "label": "hwservice_contexts_file", "inode": 413, "sha256": "e9611284e771add5d1264512954b093a44b0f18f2051be8ac985936218669338", "runs": [[151082, 1]]},
-  "/bin/vrx-meta-iad-service": {"mtime": 1797137592, "gid": 0, "mode": "0o100755", "label": "vrx_meta_iad_hal_exec", "inode": 1260, "sha256": "2b1540fbb7586e11f36893387f480a5f8291351c270fa682f5c8365034fb3dd9", "runs": [[326007, 20]]},
-  "/etc/init/vrx-meta-iad-service.rc": {"mtime": 1797137592, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1261, "sha256": "460d9782f41d3964d4ce3111a10d066e22894317b69b9b33b80af6e570501aaf", "runs": [[326027, 1]]},
-  "/etc/vrx-meta-camera.profile": {"mtime": 1797143350, "gid": 0, "mode": "0o100644", "label": "vrx_meta_camera_profile", "inode": 1257, "sha256": "0880d8452ddf2262bd5722affcb0fdfb10b72118f02dd921745e4aca2f84853f", "runs": [[325891, 1]]},
-  "/lib64/libtrackingengines.so": {"mtime": 1797146810, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 827, "sha256": "373fa6c5991cd747e451eefd8dba2fa6a0f7f840326dba3b981c1d8b98654c4b", "runs": [[187758, 8850], [196618, 2103], [326053, 1]]},
-  "V260": {"mtime": 1797147570, "gid": 0, "mode": "0o100755", "label": "vrx_meta_camera_hal_exec", "inode": 1256, "sha256": "f360abcda3c97c1a0c15a529cfce0e8477b8f40e1e496bafe659392278fcc8d5", "runs": [[325866, 25]]},
-  "/bin/wm": {"mtime": 1797147570, "gid": 2000, "mode": "0o100755", "label": "system_file", "inode": 1262, "sha256": "fdf876c3a68a97ba2cff48a26189c6fdb197acb4b72b917cc16ae90f2a304a4d", "runs": [[326054, 1]]},
-  "/bin/trackingservice": {"mtime": 1797147996, "gid": 2000, "mode": "0o100755", "label": "trackingserver_exec", "inode": 231, "sha256": "e5c764834f6b29110c1280a3719515297c552ce851d481327236a56a8ad3da24", "runs": [[148408, 360]]},
-  "/etc/init/trackingservice.rc": {"mtime": 1797152268, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 331, "sha256": "ab583a9d8cc9506286f1d7bba4d2ccd74d78b7552e62b89b1be5c5b473e1402d", "runs": [[150834, 1]]},
-  "/lib64/libcvp2.so": {"mtime": 1797157815, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 1263, "sha256": "c12939db0ccffdcb91740e1f552c68a519b67bfe5681275e093293aacf8b4726", "runs": [[326063, 66]]},
-  "/lib64/libcvp2_hfi.so": {"mtime": 1797157816, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 1264, "sha256": "76aefee3982f1066ccc44939d5984713a42c8cb2c517ce6375631f84522f9b3a", "runs": [[326129, 8]]},
-  "/lib64/libcvp_common.so": {"mtime": 1797157816, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 1265, "sha256": "a04abd9ffe42cb82ae455b26ef8299d65dbd816d7e5ff35412faf53617a9516c", "runs": [[326137, 5]]},
-  "/etc/init/vr_bootanim.rc": {"mtime": 1797158643, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 335, "sha256": "e72ba6cb3b84eb12b66cfcc9ecd36fe9871e8e6e9e5ec3e9b449941049ca81fa", "runs": [[150838, 1]]},
-  "/bin/vr_bootanimation": {"mtime": 1797158643, "gid": 2000, "mode": "0o100755", "label": "bootanim_exec", "inode": 235, "sha256": "ca24a8e74bc3f2258d365afb41cbdff0f7f057114116a584aa1363e418ec4e31", "runs": [[148780, 121]]},
-  "V275": {"mtime": 1797158643, "gid": 2000, "mode": "0o100755", "label": "charger_exec", "inode": 1266, "sha256": "302e5c31146d5fbe053c557e7cc245099f7997ec8e58d468969918ee52fe85f0", "runs": [[326142, 62]]},
-  "V282": {"mtime": 1797163223, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 747, "sha256": "eca09af0e46b08e6d2641d7816af2861c87fb6cfc2d450627a6bb97cdc93580f", "runs": [[181160, 1885], [326061, 1]]},
-  "V283": {"mtime": 1797164970, "gid": 0, "mode": "0o100755", "label": "vrx_controller_scaffold_exec", "inode": 1249, "sha256": "ee723f314ee8c57de59b31c132f58a23e06b5456be96b980f5bfb587b4dee461", "runs": [[325453, 13], [325467, 2], [325474, 11], [326028, 20], [326055, 1], [326057, 2], [326205, 2], [326056, 1]]},
-  "V284": {"mtime": 1797165487, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 417, "sha256": "361074f2ab3138fcffa3375c2f8c8e3cfded86f8f1b15775493dfa6e29fe29f6", "runs": [[151094, 102], [325265, 1], [325289, 1], [325452, 1], [325486, 1], [326005, 2], [326207, 1], [325487, 1]]},
-  "V286": {"mtime": 1797167216, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 1258, "sha256": "cb9c68f5c3b6b2fe175a45c79259ebce8f5dd5358836c1fdd29af57ee9b05e77", "runs": [[325892, 112], [326048, 5], [326204, 1]]},
-  "V288": {"mtime": 1797170519, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 1254, "sha256": "d445f38b2eac9bf030a5f5ba53b58fee6e0ad97b16e4374482cd997469744b02", "runs": [[325510, 46], [325858, 7], [326059, 2]]},
-  "/etc/permissions/vrx_hardware_features.xml": {"mtime": 1797170519, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1239, "sha256": "d4e928003c61669a1aba4bac4c30d11dec6d05c31850bd4b559c21f739275d9c", "runs": [[325269, 1]]},
-  "/lib64/libvrxpowergate.so": {"mtime": 1797171461, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 1267, "sha256": "274be44101f1caadd0c09a3fce058c2211db275ff6770f977d0ef6213f7671a3", "runs": [[326208, 20]]},
-  "V289": {"mtime": 1797171461, "gid": 0, "mode": "0o100755", "label": "vrx_devicecert_unavailable_exec", "inode": 422, "sha256": "fe4c73d14a2ddb02f4726d1931097a7cfceda79c418896e98583349e4efffb2f", "runs": [[151204, 1], [325442, 9], [325469, 5]]},
-  "/etc/init/vendor.oculus.hardware.composer-service.rc": {"mtime": 1797259541, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 332, "sha256": "f86dd9328c37f8561521657e39ad359743a5fc9c1efcedc7b6f819e37ed0aa6b", "runs": [[150835, 1]]},
-  "/bin/vrx-devicecert-unavailable": {"mtime": 1797260089, "gid": 0, "mode": "0o100755", "label": "vrx_devicecert_unavailable_exec", "inode": 422, "sha256": "9e1877395f159802c32f0627101cbc46133dfe2726bdd557a564393ecff5cc59", "runs": [[151204, 1], [245097, 14]]},
-  "/etc/init/perfstream.rc": {"mtime": 1797261194, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 325, "sha256": "a5cfe92794fcea604431c4ba0a2e9ca518ca53514364f595ff7cd42355d05601", "runs": [[150828, 1]]},
-  "/app/VrxPoseGatewayV2": {"mtime": 1797352517, "gid": 0, "mode": "0o40755", "label": "system_file", "inode": 1057, "runs": [[262169, 1]]},
-  "/etc/selinux/system_ext_mac_permissions.xml": {"mtime": 1797352517, "gid": 0, "mode": "0o100644", "label": "mac_perms_file", "inode": 414, "sha256": "370cb95e0b93a63625f9b88cea9f4bdc2b4deb2b7564cb95b54040fc41953365", "runs": [[151083, 7], [245292, 1]]},
-  "/etc/selinux/system_ext_seapp_contexts": {"mtime": 1797352517, "gid": 0, "mode": "0o100644", "label": "seapp_contexts_file", "inode": 416, "sha256": "a3b8566421dfb797f59be657b5256b39c3eaee4c09a627f941383302f37a61c3", "runs": [[151092, 2]]},
-  "/etc/init/vrx-usb-diagnostic.rc": {"mtime": 1797356687, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1059, "sha256": "640c7cc491e9972f645f421634ad7f065c101364efd3a60a511f70793670dc57", "runs": [[245591, 1]]},
-  "/app/VrxPoseGatewayV3": {"mtime": 1797358024, "gid": 0, "mode": "0o40755", "label": "system_file", "inode": 1060, "runs": [[262170, 1]]},
-  "/app/VrxPoseGatewayV4": {"mtime": 1797359160, "gid": 0, "mode": "0o40755", "label": "system_file", "inode": 1249, "runs": [[325265, 1]]},
-  "/etc/init/vrx-controller-scaffold.rc": {"mtime": 1797425117, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1058, "sha256": "174a812ab6b993fe0defd2a278f623551e72c973fa7581402447cce893ad40ad", "runs": [[245596, 1]]},
-  "/etc/selinux/system_ext_file_contexts": {"mtime": 1797425117, "gid": 0, "mode": "0o100644", "label": "file_contexts_file", "inode": 412, "sha256": "ad5d121ee595308e7215a7ce0b6dfce7f98fe7c9a176f09a5b3ac7ab2637c587", "runs": [[151080, 2]]},
-  "/lib64/libsensordatatransforms.so": {"mtime": 1797431912, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 790, "sha256": "db9a168b6d3f9629db3d2578ac4c9992329bbfc60c9ff82c2286c14cf45c167a", "runs": [[186250, 42]]},
-  "/etc/selinux/system_ext_property_contexts": {"mtime": 1797443198, "gid": 0, "mode": "0o100644", "label": "property_contexts_file", "inode": 415, "sha256": "c7b6400f10e3e71ffd1b26cabbe8032af78dfa8263a7e11a8fd91c9e375c28b9", "runs": [[151090, 2]]},
-  "/app/VrxPoseGatewayV5": {"mtime": 1797444538, "gid": 0, "mode": "0o40755", "label": "system_file", "inode": 1254, "runs": [[325289, 1]]},
-  "/lib64/libvrx_meta_imu.so": {"mtime": 1797445452, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 1056, "sha256": "5180d863e5063a88a7d93bc301ef02a4534c3b9663358431295bc801abda13ff", "runs": [[245229, 56]]},
-  "/bin/vrx-charger": {"mtime": 1797447590, "gid": 2000, "mode": "0o100755", "label": "charger_exec", "inode": 1250, "sha256": "8d8cd328748e4995ea3b93358c634180df6c17165d4bd7120cee5dd4828b409c", "runs": [[245593, 1], [245599, 51]]},
-  "/app/VrxPoseGatewayV6": {"mtime": 1797448030, "gid": 0, "mode": "0o40755", "label": "system_file", "inode": 1258, "runs": [[325442, 1]]},
-  "/bin/vrx-meta-camera-service": {"mtime": 1797520715, "gid": 0, "mode": "0o100755", "label": "vrx_meta_camera_hal_exec", "inode": 1256, "sha256": "8abf0168258cff0da1facd7999aa4c595ac9b313a9f0d001d17c932545a55a9e", "runs": [[245652, 26]]},
-  "/app/VrxPoseGatewayV7": {"mtime": 1797522193, "gid": 0, "mode": "0o40755", "label": "system_file", "inode": 1266, "runs": [[325443, 1]]},
-  "/app/VrxPoseGatewayV7/PoseGateway.apk": {"mtime": 1797522193, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 1251, "sha256": "7355d76c25c7eb1a8ab3d4d0c755ad5c9e6d89dfded32b4e2451fab5cdb2f717", "runs": [[245302, 118], [245420, 54], [245474, 77], [245551, 40], [245592, 1], [245707, 2], [245650, 1]]},
-  "/etc/selinux/system_ext_sepolicy.cil": {"mtime": 1797524243, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 417, "sha256": "24455b696102bfb174adf7d8643c82a11431228ad421fe5dbc8d2903de23aff1", "runs": [[151094, 102], [245285, 7], [245651, 1]]},
-  "/etc/selinux/system_ext_sepolicy_and_mapping.sha256": {"mtime": 1797524243, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 418, "sha256": "be72564a6b6b98a108ab026d58419fb1c99d7dec92259dc4fa73d8be5f4811da", "runs": [[151196, 1]]},
-  "/lib64/libmrengine.so": {"mtime": 1797527145, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 747, "sha256": "41121b3fa8d2f2d174a986e1e2240802810abc649178fae5f1ab1848f832c112", "runs": [[151048, 1], [181160, 1885]]},
-  "/lib64/libvrx_meta_camera_backend.so": {"mtime": 1797529021, "gid": 0, "mode": "0o100644", "label": "system_lib_file", "inode": 1055, "sha256": "a86b3c89b19dd921c1e8321cece0a8fcd5c3bffad54038f84d472d272029161e", "runs": [[245111, 118], [245678, 29]]},
-  "/bin/vrx-controller-scaffold": {"mtime": 1797529021, "gid": 0, "mode": "0o100755", "label": "vrx_controller_scaffold_exec", "inode": 390, "sha256": "2c56bca36081c50201320ef03e5a85b159458e13af8bc5092326f64ef880fad5", "runs": [[245045, 52], [245293, 9], [245594, 2], [245597, 2], [245709, 1], [245710, 1]]},
-  "/etc/build.prop": {"mtime": 1797529021, "gid": 0, "mode": "0o100644", "label": "system_file", "inode": 268, "sha256": "974fad065c1132935a6d452538e9464a6134386e6d934e416a6e0e3e49bbbbf7", "runs": [[150773, 1]]}
- }
+{
+  "schema": 2,
+  "base": "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b",
+  "last_time": 1797529021,
+  "inplace": {
+    "/bin/mrsystemservice": "993f157c4df97b2fcb8263d7c58e4f83d815396b2fbb9c5ad932899f33226f90",
+    "/lib64/libcmsservice-headset.so": "c8da7754e3514839e0cc81f26a50ef44e5fdcebc927bf5d09df21f96f541ab30"
+  },
+  "remove": [
+    "/etc/selinux/system_ext_sepolicy.cil",
+    "/etc/selinux/system_ext_seapp_contexts",
+    "/etc/selinux/system_ext_sepolicy_and_mapping.sha256",
+    "/etc/selinux/system_ext_mac_permissions.xml",
+    "/etc/selinux/system_ext_file_contexts",
+    "/etc/selinux/system_ext_hwservice_contexts",
+    "/etc/vintf/manifest.xml",
+    "/etc/selinux/system_ext_property_contexts",
+    "/lib64/libmemorybroker.so",
+    "/lib64/libheadtracker.oculus.so",
+    "/etc/selinux/system_ext_service_contexts",
+    "/etc/init/mrsystemservice.rc",
+    "/framework/oat/arm64/oculus-system-services.art",
+    "/framework/oat/arm64/oculus-system-services.odex",
+    "/framework/oat/arm64/oculus-system-services.vdex",
+    "/etc/sysconfig/android.software.slices_disabled.xml",
+    "/etc/init/wifitelemetry.rc",
+    "/bin/trackingservice",
+    "/etc/build.prop",
+    "/lib64/libsensordatatransforms.so",
+    "/lib64/libtrackingengines.so",
+    "/etc/init/trackingservice.rc",
+    "/lib64/libmrengine.so",
+    "/etc/init/vr_bootanim.rc",
+    "/bin/vr_bootanimation",
+    "/etc/permissions/com.oculus.updater.xml",
+    "/priv-app/OSUpdater/OSUpdater.apk",
+    "/priv-app/OSUpdater/oat/arm64/OSUpdater.odex",
+    "/priv-app/OSUpdater/oat/arm64/OSUpdater.vdex",
+    "/etc/init/vendor.oculus.hardware.composer-service.rc",
+    "/etc/init/perfstream.rc"
+  ],
+  "rmdir": [
+    "/priv-app/OSUpdater/oat/arm64",
+    "/priv-app/OSUpdater/oat",
+    "/priv-app/OSUpdater"
+  ],
+  "members": {
+    "/app/VrxPoseGatewayV7": {
+      "mtime": 1797522193,
+      "gid": 0,
+      "mode": "0o40755",
+      "label": "system_file"
+    },
+    "/app/VrxPoseGatewayV7/PoseGateway.apk": {
+      "mtime": 1797522193,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "source_receipt": true
+    },
+    "/bin/trackingservice": {
+      "mtime": 1797147996,
+      "gid": 2000,
+      "mode": "0o100755",
+      "label": "trackingserver_exec",
+      "sha256": "e5c764834f6b29110c1280a3719515297c552ce851d481327236a56a8ad3da24"
+    },
+    "/bin/vr_bootanimation": {
+      "mtime": 1797158643,
+      "gid": 2000,
+      "mode": "0o100755",
+      "label": "bootanim_exec",
+      "sha256": "ca24a8e74bc3f2258d365afb41cbdff0f7f057114116a584aa1363e418ec4e31"
+    },
+    "/bin/vrx-charger": {
+      "mtime": 1797447590,
+      "gid": 2000,
+      "mode": "0o100755",
+      "label": "charger_exec",
+      "sha256": "8d8cd328748e4995ea3b93358c634180df6c17165d4bd7120cee5dd4828b409c"
+    },
+    "/bin/vrx-controller-scaffold": {
+      "mtime": 1797529021,
+      "gid": 0,
+      "mode": "0o100755",
+      "label": "vrx_controller_scaffold_exec",
+      "source_receipt": true
+    },
+    "/bin/vrx-devicecert-unavailable": {
+      "mtime": 1797260089,
+      "gid": 0,
+      "mode": "0o100755",
+      "label": "vrx_devicecert_unavailable_exec",
+      "sha256": "9e1877395f159802c32f0627101cbc46133dfe2726bdd557a564393ecff5cc59"
+    },
+    "/bin/vrx-meta-camera-service": {
+      "mtime": 1797520715,
+      "gid": 0,
+      "mode": "0o100755",
+      "label": "vrx_meta_camera_hal_exec",
+      "sha256": "8abf0168258cff0da1facd7999aa4c595ac9b313a9f0d001d17c932545a55a9e"
+    },
+    "/bin/vrx-meta-iad-service": {
+      "mtime": 1797137592,
+      "gid": 0,
+      "mode": "0o100755",
+      "label": "vrx_meta_iad_hal_exec",
+      "sha256": "2b1540fbb7586e11f36893387f480a5f8291351c270fa682f5c8365034fb3dd9"
+    },
+    "/bin/vrx-meta-imu-service": {
+      "mtime": 1797132650,
+      "gid": 0,
+      "mode": "0o100755",
+      "label": "vrx_meta_imu_hal_exec",
+      "source_receipt": true
+    },
+    "/bin/vrx-powerstate-hal": {
+      "mtime": 1794934766,
+      "gid": 0,
+      "mode": "0o100755",
+      "label": "vrx_powerstate_hal_exec",
+      "sha256": "68bbddee4c203948cafdfd37804c925e1597a12c14d16bcb72700c0d78657aef"
+    },
+    "/bin/vrx-qxr-bootstrap": {
+      "mtime": 1794983513,
+      "gid": 0,
+      "mode": "0o100755",
+      "label": "vrx_qxr_client_exec",
+      "sha256": "bcfa92126400391579e83f8ea40e6514db4d2f8c622b916b1a7c1873166490fe"
+    },
+    "/bin/vrx-qxr-camera-check": {
+      "mtime": 1795108847,
+      "gid": 0,
+      "mode": "0o100755",
+      "label": "vrx_qxr_client_exec",
+      "sha256": "e6f3c0878a575e458d7bb23b61c931cadaf043a32eba03e5241cb0bfc0e71682"
+    },
+    "/bin/wm": {
+      "mtime": 1797147570,
+      "gid": 2000,
+      "mode": "0o100755",
+      "label": "system_file",
+      "sha256": "fdf876c3a68a97ba2cff48a26189c6fdb197acb4b72b917cc16ae90f2a304a4d"
+    },
+    "/etc/build.prop": {
+      "mtime": 1797529021,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "974fad065c1132935a6d452538e9464a6134386e6d934e416a6e0e3e49bbbbf7"
+    },
+    "/etc/init/mrsystemservice.rc": {
+      "mtime": 1794994195,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "4e918b37b4ff88b4cc835a697fb5e37be64c00572cd141c43435a1b2dbbc2d1f"
+    },
+    "/etc/init/perfstream.rc": {
+      "mtime": 1797261194,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "a5cfe92794fcea604431c4ba0a2e9ca518ca53514364f595ff7cd42355d05601"
+    },
+    "/etc/init/trackingservice.rc": {
+      "mtime": 1797152268,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "9cbf9737e48aadfe9eb2260fed241907a1bf02931f2064f4ba30006337c7e3e7"
+    },
+    "/etc/init/vendor.oculus.hardware.composer-service.rc": {
+      "mtime": 1797259541,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "f86dd9328c37f8561521657e39ad359743a5fc9c1efcedc7b6f819e37ed0aa6b"
+    },
+    "/etc/init/vr_bootanim.rc": {
+      "mtime": 1797158643,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "e72ba6cb3b84eb12b66cfcc9ecd36fe9871e8e6e9e5ec3e9b449941049ca81fa"
+    },
+    "/etc/init/vrx-controller-scaffold.rc": {
+      "mtime": 1797425117,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "174a812ab6b993fe0defd2a278f623551e72c973fa7581402447cce893ad40ad"
+    },
+    "/etc/init/vrx-devicecert-unavailable.rc": {
+      "mtime": 1795107873,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "1b2b6ea7979979fd2981b8def7891a2d6d9c6278a50f360c1ee2f6500879473e"
+    },
+    "/etc/init/vrx-meta-camera-service.rc": {
+      "mtime": 1797135465,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "2da4b6c35c193c7d6612cdc1b923bfce314e3a783332a544c0f93167ff40be59"
+    },
+    "/etc/init/vrx-meta-iad-service.rc": {
+      "mtime": 1797137592,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "460d9782f41d3964d4ce3111a10d066e22894317b69b9b33b80af6e570501aaf"
+    },
+    "/etc/init/vrx-meta-imu-service.rc": {
+      "mtime": 1797134350,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "2b930c7ae67f6ade870f6a0beb0992fba27ad3bf9785848c8b7e356b906869d1"
+    },
+    "/etc/init/vrx-powerstate-hal.rc": {
+      "mtime": 1794934766,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "15d479995c3d4ea4ce77cf0e2c719454d2c7622ac76295e3bfb3f8f664c546f5"
+    },
+    "/etc/init/vrx-qxr-bootstrap.rc": {
+      "mtime": 1795032111,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "9b49ffd7a13205a94a2d12879693c39a43050816112faa81541c8aed6e9bd2c4"
+    },
+    "/etc/init/vrx-usb-diagnostic.rc": {
+      "mtime": 1797356687,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "640c7cc491e9972f645f421634ad7f065c101364efd3a60a511f70793670dc57"
+    },
+    "/etc/init/wifitelemetry.rc": {
+      "mtime": 1795099737,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "a573d9721c45ceb926de374be0dd212a94d4cf06b12b56c9aec76df45a45c261"
+    },
+    "/etc/permissions/vrx_hardware_features.xml": {
+      "mtime": 1797170519,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "d4e928003c61669a1aba4bac4c30d11dec6d05c31850bd4b559c21f739275d9c"
+    },
+    "/etc/selinux/system_ext_file_contexts": {
+      "mtime": 1797425117,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "file_contexts_file",
+      "sha256": "ad5d121ee595308e7215a7ce0b6dfce7f98fe7c9a176f09a5b3ac7ab2637c587"
+    },
+    "/etc/selinux/system_ext_hwservice_contexts": {
+      "mtime": 1797137592,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "hwservice_contexts_file",
+      "sha256": "e9611284e771add5d1264512954b093a44b0f18f2051be8ac985936218669338"
+    },
+    "/etc/selinux/system_ext_mac_permissions.xml": {
+      "mtime": 1797352517,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "mac_perms_file",
+      "sha256": "370cb95e0b93a63625f9b88cea9f4bdc2b4deb2b7564cb95b54040fc41953365"
+    },
+    "/etc/selinux/system_ext_property_contexts": {
+      "mtime": 1797443198,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "property_contexts_file",
+      "sha256": "a056dece71299301c365c699d6db425bde8549afc5d709f18228832c8b2ddc36"
+    },
+    "/etc/selinux/system_ext_seapp_contexts": {
+      "mtime": 1797352517,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "seapp_contexts_file",
+      "sha256": "a3b8566421dfb797f59be657b5256b39c3eaee4c09a627f941383302f37a61c3"
+    },
+    "/etc/selinux/system_ext_sepolicy.cil": {
+      "mtime": 1797524243,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "dc9fd9cccbae99fff77051abae6e53adcc91c36e7b08064a8a667849f90e1d91"
+    },
+    "/etc/selinux/system_ext_sepolicy_and_mapping.sha256": {
+      "mtime": 1797524243,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "50c6557e53d86915a305c90f160f2054a3604c9403fb5112a899b986df6a8857"
+    },
+    "/etc/selinux/system_ext_service_contexts": {
+      "mtime": 1795099737,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "service_contexts_file",
+      "sha256": "d48faae17ce93df15116de5c312c0ad5d210c4f2636a2b4a8929150d3e755e82"
+    },
+    "/etc/vintf/manifest.xml": {
+      "mtime": 1797137592,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "9a4b9329ad2825eac07c14b5bdcbb64f0ea7e6091d8f3681857c7537ac3b58ab"
+    },
+    "/etc/vrx-meta-camera.profile": {
+      "mtime": 1797143350,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "vrx_meta_camera_profile",
+      "sha256": "0880d8452ddf2262bd5722affcb0fdfb10b72118f02dd921745e4aca2f84853f"
+    },
+    "/etc/vrx-meta-imu.profile": {
+      "mtime": 1797132650,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "vrx_meta_imu_profile",
+      "sha256": "c2bd19e39587c902ba1192aac1b06d78b14ff273a7fd507da842251507705641"
+    },
+    "/framework/oat/arm64/oculus-system-services.art": {
+      "mtime": 1795058517,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "a753d13d28a59dff9f0032f38675462a4cc984a6c50d5e2d580258448e8feac1"
+    },
+    "/framework/oat/arm64/oculus-system-services.odex": {
+      "mtime": 1795058517,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "1c5cee27b5c32c767d89021a15caa6a28ae5a13b9fd8dde582ce6a80fe4d4266"
+    },
+    "/framework/oat/arm64/oculus-system-services.vdex": {
+      "mtime": 1795058517,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "b20de8e8aa82add1aae60442877e9867c9a4700d4f8c5a4fc057afbc0b7566c2"
+    },
+    "/lib64/libcvp2.so": {
+      "mtime": 1797157815,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "sha256": "c12939db0ccffdcb91740e1f552c68a519b67bfe5681275e093293aacf8b4726"
+    },
+    "/lib64/libcvp2_hfi.so": {
+      "mtime": 1797157816,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "sha256": "76aefee3982f1066ccc44939d5984713a42c8cb2c517ce6375631f84522f9b3a"
+    },
+    "/lib64/libcvp_common.so": {
+      "mtime": 1797157816,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "sha256": "a04abd9ffe42cb82ae455b26ef8299d65dbd816d7e5ff35412faf53617a9516c"
+    },
+    "/lib64/libheadtracker.oculus.so": {
+      "mtime": 1794936888,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "sha256": "43ab4c53b27d63ad3c6517778430b8b0142ed0b1593e6367df9812e26e240e0c"
+    },
+    "/lib64/libmemorybroker.so": {
+      "mtime": 1797136525,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "sha256": "500292d548dfed3cdacdafd804162233e78ff0ae0833a063513c9091287ced7c"
+    },
+    "/lib64/libmrengine.so": {
+      "mtime": 1797527145,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "sha256": "41121b3fa8d2f2d174a986e1e2240802810abc649178fae5f1ab1848f832c112"
+    },
+    "/lib64/libsensordatatransforms.so": {
+      "mtime": 1797431912,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "sha256": "db9a168b6d3f9629db3d2578ac4c9992329bbfc60c9ff82c2286c14cf45c167a"
+    },
+    "/lib64/libtrackingengines.so": {
+      "mtime": 1797146810,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "sha256": "373fa6c5991cd747e451eefd8dba2fa6a0f7f840326dba3b981c1d8b98654c4b"
+    },
+    "/lib64/libvrx_meta_camera_backend.so": {
+      "mtime": 1797529021,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "source_receipt": true
+    },
+    "/lib64/libvrx_meta_imu.so": {
+      "mtime": 1797445452,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "source_receipt": true
+    },
+    "/lib64/libvrxpowergate.so": {
+      "mtime": 1797171461,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "sha256": "274be44101f1caadd0c09a3fce058c2211db275ff6770f977d0ef6213f7671a3"
+    },
+    "/lib64/vrx_qxr": {
+      "mtime": 1794983513,
+      "gid": 0,
+      "mode": "0o40755",
+      "label": "system_lib_file"
+    },
+    "/lib64/vrx_qxr/libc++_shared.so": {
+      "mtime": 1794983513,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "sha256": "f1ce8bc0759504421da60393b8654cce473973615416254e68255306ec913222"
+    },
+    "/lib64/vrx_qxr/libqxrcamclient.so": {
+      "mtime": 1794983513,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_lib_file",
+      "sha256": "f35442aa8725c45e91cf455a97d1ae4dc51c120e0696a5eb44624643cb014336"
+    },
+    "/overlay": {
+      "mtime": 1794862400,
+      "gid": 0,
+      "mode": "0o40755",
+      "label": "vendor_overlay_file"
+    },
+    "/overlay/VrxXrcbPackageVisibility.apk": {
+      "mtime": 1794862400,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "vendor_overlay_file",
+      "sha256": "5dad348a0114ef479701003da1c6966bdaea50e027c9b5bcefcf6cf8712620cc"
+    },
+    "/priv-app/xrcbservice": {
+      "mtime": 1794862400,
+      "gid": 0,
+      "mode": "0o40755",
+      "label": "system_file"
+    },
+    "/priv-app/xrcbservice/xrcbservice.apk": {
+      "mtime": 1794862400,
+      "gid": 0,
+      "mode": "0o100644",
+      "label": "system_file",
+      "sha256": "7580157ca074df1b6dfdf8c91b25576c21f96266069a09b7ea119c0b0d63e713"
+    }
+  }
 }
