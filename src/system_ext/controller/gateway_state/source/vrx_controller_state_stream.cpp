@@ -11,6 +11,7 @@
 #include "vrx_controller_gateway_buttons.h"
 #include "vrx_controller_gateway_transport.h"
 #include "vrx_controller_heads.h"
+#include "vrx_tracking_progress.h"
 #include "vrx_quest_tracking_injection.h"
 #include <hwbinder/IPCThreadState.h>
 #include <fmq/MessageQueue.h>
@@ -600,6 +601,12 @@ private:
             state = {};
             state.address = address;
         }
+        // Never re-stamp a backlogged press as current after a socket stall.
+        // A release can still clear a held state, subject to event ordering.
+        if (event.component == 4 && event.identifier == 4 && VrxTriggerPressure(event.value)) {
+            const auto stamp = static_cast<uint64_t>(event.factory_timestamp);
+            if (stamp > arrival || arrival - stamp >= 250'000'000ULL) return;
+        }
         const bool first = !state.Active(address);
         const int result = ApplyControllerGatewayEvent(event, state);
         if (result) {
@@ -707,11 +714,20 @@ private:
 
     void PoseLoop() {
         RegistrationContinuity registration{};
+        ControllerReference reference{};
+        uint64_t next_probe_ns = 0;
         std::array<ControllerAcquisition, 2> acquisition{};
         std::array<bool, 2> lost{};
-        std::array<uint64_t, 2> last_loss_ns{};
         std::array<uint64_t, 2> last_valid_ns{};
         std::array<uint64_t, 2> addresses{};
+        const auto clear_reference = [&] {
+            for (unsigned side = 0; side < 2; ++side)
+                if (quest_injection_) quest_injection_->Invalidate(side);
+            registration = {};
+            acquisition = {};
+            last_valid_ns = {};
+            lost.fill(true);
+        };
         constexpr uint64_t kLossGraceNs = 250'000'000ULL;
         const auto timeout_expired = [&](unsigned hand, uint64_t now) {
             const uint64_t address = addresses[hand];
@@ -727,7 +743,6 @@ private:
                   (unsigned long long)((now - last_valid_ns[hand]) / 1000000));
             acquisition[hand] = {};
             lost[hand] = true;
-            last_loss_ns[hand] = now;
             return true;
         };
         while (true) {
@@ -763,6 +778,21 @@ private:
                     pose_pending_[hand] = false;
                 }
             }
+            const uint64_t batch_now = NowNs();
+            if (reference.Update(TrackingEpoch(), batch_now)) {
+                clear_reference();
+                ALOGI("controller reference epoch=%llu blocked=%d",
+                      (unsigned long long)reference.epoch, int(reference.Blocked()));
+            }
+            if (reference.Blocked()) {
+                // Keep the S1154 head helper live even when SCTRL still
+                // produces fresh hands. No pose can cross this boundary.
+                if (batch_now >= next_probe_ns && (GatewayAddress(0) || GatewayAddress(1))) {
+                    next_probe_ns = batch_now + 500'000'000ULL;
+                    head_reader_->ProbeMountedQvr(batch_now);
+                }
+                continue;
+            }
             if (!woke_with_pending) {
                 const uint64_t now = NowNs();
                 bool any_expired = false;
@@ -787,6 +817,13 @@ private:
                 }
                 if (!address || !valid[hand] || samples[hand].target_ns <= 0) {
                     const uint64_t now = NowNs();
+                    // SCTRL can remain NotInitialized until QVR supplies 6DoF.
+                    // Signal demand even before the first usable controller
+                    // pose, without publishing this probe or blocking a peer.
+                    if (address && !valid[hand] && !valid[1-hand] && now >= next_probe_ns) {
+                        next_probe_ns = now + 500'000'000ULL;
+                        head_reader_->ProbeMountedQvr(now);
+                    }
                     const uint64_t age = last_valid_ns[hand] && now >= last_valid_ns[hand]
                         ? now - last_valid_ns[hand] : 0;
                     if (address && !lost[hand]
@@ -798,19 +835,18 @@ private:
                               (unsigned long long)now,
                               (unsigned long long)(age / 1000000));
                         lost[hand] = true;
-                        last_loss_ns[hand] = now;
                     }
                     continue;
                 }
                 HeadPose3D quest_head, lenovo_head, body, aligned;
-                // ITrackingDataInjectionService receives the remote body.
-                // Keep Lenovo's separate grip/aim transforms out of the
-                // world registration, including when the ring rests face down.
+                // The Quest injection ABI accepts the tracked body. Derive
+                // the grip and pointing ray in the same Y-up world below.
                 body.rotation = samples[hand].body.orientation;
                 body.position = samples[hand].body.position;
                 std::array<float, 4> quest_from_lenovo{};
                 const uint64_t target = static_cast<uint64_t>(samples[hand].target_ns);
                 const auto& sample = samples[hand];
+                if (!reference.Allows(TrackingEpoch(), sample.measurement_ns)) continue;
                 const bool was_ready = acquisition[hand].ready;
                 const auto decision = ControllerTargetFresh(target, NowNs())
                     ? acquisition[hand].Observe(sample.epoch, target, sample.measurement_ns,
@@ -842,16 +878,27 @@ private:
                 if (reset) {
                     // Both hands share the head reference. Discard this batch
                     // and reacquire independently without losing pairing.
-                    for (unsigned side = 0; side < 2; ++side)
-                        if (quest_injection_) quest_injection_->Invalidate(side);
-                    registration = {};
-                    acquisition = {};
-                    last_valid_ns = {};
-                    lost = {};
+                    clear_reference();
                     break;
                 }
                 if (!result) {
                     const uint64_t aligned_count = ++aligned_samples_logged_[hand];
+                    if (CompatTrace() && aligned_count % 4 == 1) {
+                        const auto map = [&](const ControllerPose& p) {
+                            return RegisteredPoint(body, {p.orientation, p.position},
+                                                   aligned, quest_from_lenovo);
+                        };
+                        const auto aim = map(sample.aim);
+                        const auto grip = map(sample.grip);
+                        const auto ray = Rotate3(aim.rotation, {0, 0, -1});
+                        ALOGI("VrxCompat floor_ray hand=%u target=%llu capture=%lld epoch=%llu "
+                              "origin=%.5f,%.5f,%.5f dir=%.5f,%.5f,%.5f grip_y=%.5f dy=%.5f",
+                              hand, (unsigned long long)target, (long long)sample.measurement_ns,
+                              (unsigned long long)sample.epoch,
+                              aim.position[0], aim.position[1], aim.position[2],
+                              ray[0], ray[1], ray[2], grip.position[1],
+                              quest_head.position[1] - lenovo_head.position[1]);
+                    }
                     if (CompatTrace() && aligned_count % 30 == 1) {
                         // Keep all three references on one timestamp. Do not log
                         // the room origin or substitute an aim pose for a body.
@@ -914,12 +961,16 @@ private:
                     const auto linear_acceleration = Rotate3(
                         quest_from_lenovo, samples[hand].linear_acceleration);
                     const ControllerPose pose{aligned.rotation, aligned.position};
+                    if (!reference.Allows(TrackingEpoch(), sample.measurement_ns)) break;
                     result = quest_injection_
                             && quest_injection_->Submit(
                                 hand, address, target, pose, linear, angular,
                                 linear_acceleration)
                             ? 0 : -ENOTCONN;
                     if (!result) {
+                        if (lost[hand])
+                            ALOGI("controller reference resumed hand=%u epoch=%llu",
+                                  hand, (unsigned long long)reference.epoch);
                         const uint64_t log_count = ++pose_input_logged_[hand];
                         if (log_count <= 3 || log_count % 600 == 0) {
                             ALOGI("quest host pose hand=%u address=%llu "
@@ -948,7 +999,6 @@ private:
                               (unsigned long long)now,
                               (unsigned long long)(age / 1000000), result);
                         lost[hand] = true;
-                        last_loss_ns[hand] = now;
                     }
                     if (++pose_failures_[hand] == 1 || pose_failures_[hand] % 1000 == 0)
                         ALOGW("controller pose align hand=%u result=%d failures=%llu",
@@ -1049,6 +1099,12 @@ private:
                             for (const auto& s : inputs_)
                                 if (Selected(s->client, s->pid, input.address))
                                     s->Push(i, input, epoch);
+                        } else if (buttons.ReconcileTrigger(input.tracking_ns, input.controls.trigger)) {
+                            PublishGatewayButtonsLocked(i, input.address, buttons.controls,
+                                                        input.tracking_ns, now);
+                            if (CompatTrace())
+                                ALOGI("VrxCompat radio release hand=%u ns=%llu", i,
+                                      (unsigned long long)input.tracking_ns);
                         }
                         if (counts[i] == 1 || counts[i] % 5000 == 0)
                             ALOGI("Nordic input slot=%u decoded at=%llu", i, (unsigned long long)counts[i]);

@@ -9,6 +9,7 @@ from build_vrx_performance_profile import (
 )
 from build_vrx_quest_mesh import write_branch
 
+TARGET = 0x4AD064
 WINDOW = 0x47D308
 AUTO_REFRESH = 0x47D670
 SLICE = 0x4BC168
@@ -25,6 +26,7 @@ def assemble(ndk: Path, work: Path, address: int, panel) -> bytes:
         "-include", "panel.h", str(SOURCE), "-o", "timing.o")
     run(ndk / "ld.lld.exe", work, f"--Ttext={address:#x}", "--entry=vrx_slice_index",
         "--no-relax", f"--defsym=quest_property_get={PROPERTY_GET_PLT:#x}",
+        "--defsym=quest_frame_now=0x6f3f70", f"--defsym=quest_target_resume={TARGET + 4:#x}",
         f"--defsym=quest_window_resume={WINDOW + 4:#x}",
         f"--defsym=quest_refresh_resume={AUTO_REFRESH + 4:#x}",
         f"--defsym=quest_strcmp={STRCMP_PLT:#x}",
@@ -58,6 +60,7 @@ def adapt(server: bytes, ndk: Path, work: Path, panel) -> bytes:
     write_branch(result, SLICE, 0x510412A8, entry)
     write_branch(result, ACK, 0x51041113, entry + 0x20)
     write_branch(result, VSYNC, 0xF9403F20, entry + 0x40)
+    write_branch(result, TARGET, 0x1E604008, entry + 0x1C)
     write_branch(result, WINDOW, 0x2A1F03E1, entry + 0x18)
     write_branch(result, AUTO_REFRESH, 0x1A9FA7E1, entry + 0x38)
     result.extend(bytes(offset - header.size))

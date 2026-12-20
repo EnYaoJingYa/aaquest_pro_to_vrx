@@ -36,10 +36,7 @@ SOURCES = {
 BUILD2_RECEIPT = "ccddb23e125579558ffc9abda474d1f2b5fa7de7f706d86286e5e6680b7e8adf"
 CAMERA = "bb8aa96a892541990168866808c95fdd8aaa17930d2876501d6953283b6ada3f"
 TRACKING = "32083a4105dbd6fd5fdb29aad997da9773c0756c7405b212085b2c822344cb29"
-TARGETS = {
-    "lib64/" + backend.TARGET: (601824, backend.EXPECTED),
-    "bin/" + service.TARGET: (102448, service.TARGET_SHA256),
-}
+TARGETS = dict.fromkeys(("lib64/" + backend.TARGET, "bin/" + service.TARGET))
 
 
 def run_root(tag: str) -> Path:
@@ -156,12 +153,12 @@ def build(tag: str) -> None:
                            "--new-backend-receipt", str(lib.parent / "receipt.json")], fresh_links=links)
         if rc:
             raise ValueError("Camera service failed to rebuild")
-        members = {}
-        for name, src in candidates.items():
-            size, pin = TARGETS[name]
-            members[name] = backend.fmt(src, 3)
-            if src == exe and members[name] != {"bytes": size, "sha256": pin}:
-                raise ValueError("Unexpected camera member: " + name)
+        members = {name: backend.fmt(src, 3) for name, src in candidates.items()}
+        linked = backend.load(exe.parent / "receipt.json")
+        if (linked["service"] != members["bin/" + service.TARGET] or linked["service_link_exit"] != 0
+                or linked["linked_backend_sha256"] != members["lib64/" + backend.TARGET]["sha256"]
+                or linked["source_lock_sha256"] != backend.digest(HERE / "build2-ordinary-lock.json")):
+            raise ValueError("Camera source build or link mismatch")
         create_private(dest)
         for name, path in locations(dest, tag).items():
             path.parent.mkdir()

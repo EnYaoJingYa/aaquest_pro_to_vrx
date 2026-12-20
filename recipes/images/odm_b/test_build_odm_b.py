@@ -21,7 +21,7 @@ class OdmBRecipeTests(unittest.TestCase):
         command = ["python", "-I", "-B", "build_qvr_pose_probe.py"]
         log = Mock(spec=Path)
         log.name = "component-qvr-pose.log"
-        failure = CompletedProcess(command, 2, b"built_not_byte_exact", b"")
+        failure = CompletedProcess(command, 2, b"compile_failed", b"")
         with patch.object(recipe.subprocess, "run", return_value=failure):
             with self.assertRaisesRegex(RuntimeError, r"component-qvr-pose\.log"):
                 recipe.run_component(command, log, PROJECT)
@@ -47,7 +47,7 @@ class OdmBRecipeTests(unittest.TestCase):
         self.assertEqual(len(recipe.TARGET_SHA), 64)
         self.assertEqual(recipe.IMAGE_BYTES, 83_886_080)
         self.assertEqual(recipe.TARGET_SHA[:8], "eeebc0c8")
-        self.assertEqual(recipe.COMPONENT_SHA["apex"][0], "afb5d246c900e68ac9ff12e24f78b0b0e982d31921c251d24f9b408e9e053fb9")
+        self.assertEqual(set(recipe.SERVICE_PATHS), {"clocks", "session", "helper", "qvr", "ssc"})
 
     def test_layout_apex_stage_set(self):
         self.assertEqual(set(recipe.LAYOUT_APEX), {"v10", "perf", "scene", "mesh", "frame"})

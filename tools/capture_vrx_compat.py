@@ -10,11 +10,17 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 TAG = "log.tag.VrxCompat"
 FILTER = ("vrx-controller-scaffold:I", "ControllerPoseGateway:I", "VrxControllerHeads:I",
+          "VrxControllerPrediction:I", "QVRServiceTrackerNative:E", "VrxControllerQvrHead:I",
+          "MRSS:I", "UsbDeviceManager:E",
+          "ControllerManagement:D", "HandShankService:I", "VrxMetaCameraPlatform:I",
           "VrxDisplay:I", "CompositorVR:I", "SCTRL:I", "GuardianTelemetry:I",
           "GuardianMapMgr:I", "AutoStationaryHelper:I", "GuardianSystem:I",
           "SetFloorHeightChildStateMachine:I", "GuardianMapDataMgr:I",
           "GuardianGatekeeperAndSysPropMgr:I", "SafetyBoundMgr:I", "DisplaySurface:I",
-          "Telemetry:W", "[CT]:W", "Tracking:W", "VrxMetaCameraSource:I", "*:S")
+          "Telemetry:W", "[CT]:W", "Tracking:I", "VrxMetaCameraSource:I",
+          "VrxMetaColorStream:I", "VrxQvrCamera:W", "VrxMetaImu:I", "VrxDirectImu:W", "VrApi:I", "SurfaceFlinger:E",
+          "GuardianPassthroughMgr:I", "GuardianRender:I", "VrGuardianService:I",
+          "VrSensors-HidlWrapper:W", "libsensortelemetry:E", "AndroidRuntime:E", "libc:F", "*:S")
 
 
 def snapshot(raw, power):
@@ -76,7 +82,10 @@ BOOT = "/proc/sys/kernel/random/boot_id"
 
 def restore_tag(shell, session, original):
     """Handle a transient USB outage without crossing a reboot or changing another override."""
-    for attempt in range(6):
+    # The USB gadget can disappear for over a minute while Android retries
+    # adb,xrsp. Keep checking the selected serial and original boot only.
+    attempts = 46
+    for attempt in range(attempts):
         try:
             if shell("cat", BOOT) != session:
                 return  # Non-persistent log.tag.* vanished on reboot.
@@ -88,7 +97,7 @@ def restore_tag(shell, session, original):
                 return
         except (subprocess.SubprocessError, OSError):
             pass
-        if attempt < 5:
+        if attempt + 1 < attempts:
             time.sleep(2)
     raise RuntimeError("USB unavailable or log tag restore failed. Check log.tag.VrxCompat.")
 
@@ -110,27 +119,42 @@ def record(adb, seconds, folder):
     folder.mkdir(parents=True, exist_ok=False)
     with (folder / "device.log").open("xb") as output, (folder / "tracking.jsonl").open(
             "x", encoding="utf8") as rows:
-        process = subprocess.Popen([*adb, "logcat", "-T", "1", "-v", "epoch", *FILTER], stdout=output)
+        def follow():
+            return subprocess.Popen([*adb, "logcat", "-b", "main,system,crash,tracking",
+                                     "-T", "1", "-v", "epoch", *FILTER], stdout=output)
+
+        def sample_once():
+            before = shell("dumpsys", "--pid", "TrackingService")
+            worn = shell("getprop", "sys.hmt.mounted")
+            sample = snapshot(shell("dumpsys", "TrackingService"), shell("dumpsys", "power"))
+            after = shell("dumpsys", "--pid", "TrackingService")
+            if shell("cat", BOOT) != session:
+                raise RuntimeError("Boot changed during tracking capture")
+            if worn in ("0", "1"):
+                sample["mounted"] = worn == "1"
+            sample["session"] = before if before.isdecimal() and before == after else None
+            return sample
+
+        process = follow()
         try:
             shell("setprop", TAG, "D")
             if shell("getprop", TAG) != "D":
                 raise RuntimeError("Cannot enable VRX diagnostics")
             end = time.monotonic() + seconds
             while time.monotonic() < end:
-                if process.poll() is not None:
-                    raise RuntimeError("ADB log stream stopped")
-                before = shell("getprop", "init.svc_debug_pid.trackingservice")
-                worn = shell("getprop", "sys.hmt.mounted")
-                sample = snapshot(shell("dumpsys", "TrackingService"), shell("dumpsys", "power"))
-                after = shell("getprop", "init.svc_debug_pid.trackingservice")
-                if shell("cat", BOOT) != session:
-                    raise RuntimeError("Boot changed during tracking capture")
-                if worn in ("0", "1"):
-                    sample["mounted"] = worn == "1"
-                if before.isdecimal() and before == after:
-                    sample["session"] = before
-                else:
-                    sample["session"] = None
+                try:
+                    if process.poll() is not None:
+                        if shell("cat", BOOT) != session:
+                            raise RuntimeError("Boot changed during tracking capture")
+                        process = follow()
+                    sample = sample_once()
+                    if process.poll() is not None:
+                        raise OSError("ADB log stream stopped")
+                except (OSError, subprocess.SubprocessError):
+                    # A USB mode change terminates logcat. Never interpolate
+                    # head progress across this gap or mix two boot sessions.
+                    sample = {"h": "", "events": [], "controllers": {}, "session": None,
+                              "sample_time": time.time(), "transport_gap": True}
                 # Local digest correlates reboots without storing the boot identifier.
                 sample["boot_id"] = hashlib.sha256(session.encode()).hexdigest()[:16]
                 rows.write(json.dumps(sample) + "\n")

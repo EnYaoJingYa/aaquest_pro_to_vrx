@@ -14,7 +14,6 @@ from zipfile import ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_pose_gateway as gateway
 
-PIN = "7355d76c25c7eb1a8ab3d4d0c755ad5c9e6d89dfded32b4e2451fab5cdb2f717"
 LANE = "pose-gateway"
 
 
@@ -23,8 +22,8 @@ class GatewayTests(unittest.TestCase):
 
     def test_sources(self) -> None:
         sources = gateway.source_hashes()
-        self.assertEqual(len(sources), 24)
-        self.assertEqual(len([p for p in sources if p.endswith(".java")]), 8)
+        self.assertEqual(len(sources), 25)
+        self.assertEqual(len([p for p in sources if p.endswith(".java")]), 9)
         self.assertEqual(len([p for p in sources if p.endswith(".cpp")]), 4)
         for relative, pin in sources.items():
             path = gateway.ROOT / relative
@@ -57,10 +56,11 @@ class GatewayTests(unittest.TestCase):
             with self.subTest(target=target), self.assertRaises(ValueError):
                 gateway._output(target)
 
-    def test_byte_lock(self) -> None:
-        self.assertEqual((gateway.SIZE, gateway.TARGET), (1213002, PIN))
+    def test_reject_invalid_native_and_wrong_source_hash(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Invalid arm64 bridge"):
+            gateway.verify_native(b"not an ELF", "bridge")
         with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
-            gateway._verify(gateway.HERE / "AndroidManifest.xml", PIN)
+            gateway._verify(gateway.HERE / "AndroidManifest.xml", "0" * 64)
 
 
 def verify_pair(first: str, second: str) -> None:

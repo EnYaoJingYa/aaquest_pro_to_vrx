@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import struct
 import sys
 import tempfile
 import unittest
@@ -98,6 +99,42 @@ class AuditTests(unittest.TestCase):
 
 
 class RecipeTests(unittest.TestCase):
+    def test_service_accepts_new_code_only_with_current_source_and_receipt(self):
+        name = "bin/vrx-meta-iad-service"
+        registry = {"system-ext-native": {name: None}}
+        self.assertIn(name, verifier.SERVICE_OUTPUTS)
+        with tempfile.TemporaryDirectory(dir=ROOT / "out") as folder:
+            root = Path(folder)
+            lane = root / "system-ext-native"
+            path = lane / name
+            path.parent.mkdir(parents=True)
+            exe = bytearray(136)
+            exe[:7] = b"\x7fELF\x02\x01\x01"
+            struct.pack_into("<HHIQQ", exe, 16, 3, 183, 1, 120, 64)
+            struct.pack_into("<HH", exe, 54, 56, 1)
+            struct.pack_into("<II6Q", exe, 64, 1, 5, 0, 0, 0, 136, 136, 8)
+            receipt = lane / "receipt.json"
+
+            def publish(sources):
+                path.write_bytes(exe)
+                record = {"bytes": len(exe), "sha256": sha256(exe).hexdigest()}
+                receipt.write_text(json.dumps({"members": {name: record}, "sources": sources}), "utf8")
+
+            for version in (b"first", b"second"):
+                exe.extend(version)
+                publish(native.source_hashes())
+                self.assertEqual(verifier.check_run(root, registry), {name: path})
+            path.write_bytes(exe + b"changed")
+            with self.assertRaisesRegex(ValueError, "Receipt mismatch"):
+                verifier.check_run(root, registry)
+            publish({})
+            with self.assertRaisesRegex(ValueError, "source changed"):
+                verifier.check_run(root, registry)
+            exe[18] = 0
+            publish(native.source_hashes())
+            with self.assertRaisesRegex(ValueError, "ARM64"):
+                verifier.check_run(root, registry)
+
     def test_reject_unbound_calibration(self):
         with self.assertRaises(ValueError):
             pair.headers(b"<Fake/>", b"{}", 0)

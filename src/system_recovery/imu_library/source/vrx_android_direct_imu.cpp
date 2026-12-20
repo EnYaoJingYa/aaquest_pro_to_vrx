@@ -13,12 +13,15 @@
 
 namespace vrx {
 namespace {
-constexpr uint32_t direct_bytes = 4096;
+// One 4 KiB page only held 39 samples (~38 ms at 1024 Hz). Leave
+// headroom for a scheduler stall during camera attach and graphics tracing.
+// The poll interval and capture timestamps are independent of capacity.
+constexpr uint32_t direct_bytes = 4 * 4096;
 constexpr size_t records_per_channel = direct_bytes / sizeof(ASensorEvent);
 constexpr uint64_t cpu_usage = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
 constexpr char tag[] = "VrxDirectImu";
 static_assert(sizeof(ASensorEvent) == 104 && offsetof(ASensorEvent, reserved0) == 12);
-static_assert(records_per_channel == 39);
+static_assert(records_per_channel == 157);
 
 uint32_t PublishedCounter(const ASensorEvent& slot) noexcept {
     return static_cast<uint32_t>(__atomic_load_n(&slot.reserved0, __ATOMIC_ACQUIRE));

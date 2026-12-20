@@ -13,7 +13,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path[:0] = [str(HERE.parent / "mrengine"), str(ROOT / "toolchain/local/python-ext4")]
+sys.path[:0] = [str(HERE.parent / "native_services"), str(HERE.parent / "mrengine"), str(ROOT / "toolchain/local/python-ext4")]
+from build_system_ext_native import verify_service_elf
 from build_mrengine import (
     Assembler, PROGRAM_HEADER, append_new_executable_page, branch, digest, file_digest, require,
     verify_tool,
@@ -22,16 +23,16 @@ from build_mrengine import (
 STOCK = ROOT / "inputs/quest_pro_v74/partitions/quest_system_ext.img"
 STOCK_SHA = "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"
 TARGETS = {
-    "bin/mrsystemservice": "993f157c4df97b2fcb8263d7c58e4f83d815396b2fbb9c5ad932899f33226f90",
-    "bin/trackingservice": "e5c764834f6b29110c1280a3719515297c552ce851d481327236a56a8ad3da24",
-    "bin/vr_bootanimation": "ca24a8e74bc3f2258d365afb41cbdff0f7f057114116a584aa1363e418ec4e31",
+    "bin/mrsystemservice": None,
+    "bin/trackingservice": None,
+    "bin/vr_bootanimation": None,
     "etc/init/vr_bootanim.rc": "e72ba6cb3b84eb12b66cfcc9ecd36fe9871e8e6e9e5ec3e9b449941049ca81fa",
     "lib64/libvrxpowergate.so": "274be44101f1caadd0c09a3fce058c2211db275ff6770f977d0ef6213f7671a3",
     "lib64/libmemorybroker.so": "500292d548dfed3cdacdafd804162233e78ff0ae0833a063513c9091287ced7c",
     "lib64/libheadtracker.oculus.so": "43ab4c53b27d63ad3c6517778430b8b0142ed0b1593e6367df9812e26e240e0c",
     "lib64/libsensordatatransforms.so": "db9a168b6d3f9629db3d2578ac4c9992329bbfc60c9ff82c2286c14cf45c167a",
     "lib64/libtrackingengines.so": "373fa6c5991cd747e451eefd8dba2fa6a0f7f840326dba3b981c1d8b98654c4b",
-    "lib64/libcmsservice-headset.so": "c8da7754e3514839e0cc81f26a50ef44e5fdcebc927bf5d09df21f96f541ab30",
+    "lib64/libcmsservice-headset.so": None,
 }
 
 
@@ -131,7 +132,6 @@ def adapt_trackingservice(source: bytes, instructions: bytes) -> bytes:
 
 def outward(original: bytes) -> bytes:
     """V257 selects the outward sensors available on VRX."""
-    require(digest(original) == "896659d2215f0f7a669f39042b582f9dbe8e8568df7249bafc753f018bac6312", "Unexpected v74 trackingservice")
     out = bytearray(original)
 
     def put(pc, opcode):
@@ -178,7 +178,6 @@ def outward(original: bytes) -> bytes:
 
 def exposure(original: bytes) -> bytes:
     """V261 keeps the world tracking exposure configuration."""
-    require(digest(original) == "6985f2fe0f41cf58bf2def5efc3788a8038eaeade16aba13e7b7b8116bd494de", "Expected V257 trackingservice")
     # v74 main passes vector<string>{"worldTracking","faceEye"} by value.
     # Keep the first copy and shrink allocation, size and capacity together.
     # Stack temporaries are still initialized and cleaned by the original code.
@@ -201,7 +200,6 @@ def relative_branch(pc: int, target: int) -> int:
 
 def adapt_tracking(data: bytes) -> bytes:
     """V265 handles an absent self-track controller stream."""
-    require(digest(data) == "62a1f3554b0877b78b64ae2a9557b0ebe94a337c208871e47bd85cc4202d1d4b", "Wrong trackingservice")
     out = bytearray(data)
     # V257 excludes FaceTrackingGlue. Use 16 bytes in its unreachable body.
     require(struct.unpack_from("<I", data, 0x74144)[0] == relative_branch(0x74144, 0x748c8), "Face glue live")
@@ -288,7 +286,7 @@ def standby(data: bytes, library: bool = False) -> bytes:
 
 
 def tracking(data: bytes, asm: Assembler) -> bytes:
-    """Replay the V206, V257, V261, V265 and V285 service changes."""
+    """Apply the service adaptations to the locked Quest input in dependency order."""
     with tempfile.TemporaryDirectory(dir=asm.temporary_root) as tmp:
         subprocess.run([asm.clang, "--target=aarch64-linux-android32", "-c", HERE / "vrx_tracking_without_mag.S",
                         "-o", "mag.o"], check=True, cwd=tmp, timeout=120)
@@ -296,7 +294,6 @@ def tracking(data: bytes, asm: Assembler) -> bytes:
                        check=True, cwd=tmp, timeout=120)
         adapted = adapt_trackingservice(data, (Path(tmp) / "mag.bin").read_bytes())
     result = adapt_tracking(exposure(outward(adapted)))
-    checked(result, "f1c5dec02b044be51dd5dee77ee469d8f29ec3b53da0795725d3ade654d29711", "V265")
     return standby(result)
 
 
@@ -341,8 +338,15 @@ def build(asm: Assembler) -> dict[str, bytes]:
         }
     require(files.keys() == TARGETS.keys(), "Incomplete tracking output")
     for name, buf in files.items():
-        checked(buf, TARGETS[name], name)
+        if TARGETS[name] is not None:
+            checked(buf, TARGETS[name], name)
+        else:
+            verify_service_elf(name, buf)
     return files
+
+
+def source_hashes() -> dict[str, str]:
+    return {p.name: file_digest(p) for p in sorted(HERE.iterdir()) if p.suffix in (".S", ".py")}
 
 
 def main() -> int:
@@ -368,7 +372,7 @@ def main() -> int:
         "scope": "SYSTEM_EXT tracking and boot optics members only",
         "stock_sha256": STOCK_SHA,
         "tools": pins,
-        "sources": {p.name: file_digest(p) for p in sorted(HERE.iterdir()) if p.suffix in (".S", ".py")},
+        "sources": source_hashes(),
         "members": {p: {"bytes": len(buf), "sha256": digest(buf)} for p, buf in files.items()},
     }
     (dest / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")

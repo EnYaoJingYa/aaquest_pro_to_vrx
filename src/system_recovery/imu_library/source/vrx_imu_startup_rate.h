@@ -91,7 +91,8 @@ public:
         return 0;
     }
     static constexpr bool Recoverable(int error) {
-        return error == -ESTALE || error == -ERANGE || error == -ETIMEDOUT;
+        return error == -ESTALE || error == -ERANGE || error == -ETIMEDOUT ||
+               error == -EOVERFLOW;
     }
     static constexpr bool RetryStartup(int status, unsigned attempts, int64_t elapsed_ms) {
         // Reserve 250 ms for the next native rate window and 50 ms for backoff.

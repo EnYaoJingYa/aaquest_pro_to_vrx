@@ -18,7 +18,6 @@ from build_stock_ui_subset import B_TABLE_SHA, ExtentView, load_ext4, regular, r
 
 SERVICE = "/bin/vrx-meta-camera-service"
 SERVICE_LIMIT = 2 * 1024 * 1024
-HISTORICAL_SERVICE_SHA = "8abf0168258cff0da1facd7999aa4c595ac9b313a9f0d001d17c932545a55a9e"
 SYSTEM_EXT_B_SIZE = 1_357_778_944
 
 
@@ -78,7 +77,6 @@ def verify(run_id: str) -> dict:
         "service_path": SERVICE,
         "service_bytes": len(raw),
         "service_sha256": service_sha,
-        "same_service_as_historical_build2": service_sha == HISTORICAL_SERVICE_SHA,
         "catalog_bytes": CATALOG_SIZE,
         "catalog_sha256": CATALOG_SHA,
         "catalog_occurrences": occurrences,

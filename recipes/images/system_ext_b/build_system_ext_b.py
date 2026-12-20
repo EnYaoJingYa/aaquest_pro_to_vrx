@@ -27,7 +27,7 @@ from ext4 import Volume
 import verify_system_ext_members as sources
 import build_camera_factory_pair as camera_pair
 
-LAYOUT = "5c3911cf7cb435c18d467b4e7a48274cd10d1fbc430615d2b401fc1498ac0818"
+LAYOUT = "04c856164c77932a8ef51d716017f87ec843578225722b77528c50efcf26b1a9"
 SIZE = 1357778944
 BS = 4096
 UPDATER = "/priv-app/OSUpdater/oat/arm64/OSUpdater.odex"
@@ -105,7 +105,15 @@ def collect(args, data: dict) -> dict[str, Path]:
             require(key not in files, "Duplicate input " + key)
             require(path.resolve(strict=True) == path and path.stat().st_nlink == 1, "Unexpected source link")
             files[key] = path
-    data["members"][CAMERA]["sha256"] = base.sha256(files[CAMERA])
+    for name in sources.SERVICE_OUTPUTS:
+        path = "/" + name
+        if path in data["inplace"]:
+            data["inplace"][path] = base.sha256(files[path])
+        else:
+            require(data["members"][path].get("source_receipt"), "Missing source binding: " + path)
+            data["members"][path]["sha256"] = base.sha256(files[path])
+    for component in (CAMERA, CAMERA_SERVICE):
+        data["members"][component]["sha256"] = base.sha256(files[component])
     gateway = "/" + sources.POSE
     data["members"][gateway]["sha256"] = base.sha256(files[gateway])
     expected = {k: v["sha256"] for k, v in data["members"].items() if k.startswith("/") and "sha256" in v}
@@ -167,6 +175,7 @@ def clock(epoch: int) -> str:
 
 
 CAMERA = "/lib64/libvrx_meta_camera_backend.so"
+CAMERA_SERVICE = "/bin/vrx-meta-camera-service"
 KEYLAYOUT = "/usr/keylayout/gpio-keys.kl"
 KEY_SOURCE = ROOT / "src/system_ext/config/gpio-keys.kl"
 

@@ -11,12 +11,17 @@ SOURCE = ROOT / "src/system_ext/controller/gateway_native"
 
 
 def compile_probe(folder):
-    cpp = ROOT / "tests/tracking_progress.cpp"
+    probe = ROOT / "tests/tracking_progress.cpp"
+    provider = (ROOT / "src/system_recovery/imu_library/source/vrx_meta_imu.cpp").read_text("utf8")
+    stop = provider[provider.index("case meta::StreamCommand::stop:"):
+                    provider.index("case meta::StreamCommand::release:")]
+    cpp = folder / "tracking.cpp"
+    cpp.write_text(probe.read_text("utf8").replace("// IMU STOP", stop), encoding="utf8")
     elf = folder / "tracking.elf"
     subprocess.run([
         NDK / "bin/clang++.exe", "--target=aarch64-linux-android32", "-std=c++20", "-O2",
         "-fno-stack-protector", "-ffreestanding", "-fno-exceptions", "-fno-rtti",
-        "-nostdlib", "-I", SOURCE, "-static", "-Wl,-e,probe", cpp, "-o", elf,
+        "-nostdlib", "-I", SOURCE, "-I", probe.parent, "-static", "-Wl,-e,probe", cpp, "-o", elf,
     ], check=True, env=dict(os.environ, TMP=str(folder), TEMP=str(folder)))
     return elf.read_bytes()
 
@@ -33,7 +38,20 @@ class TrackingProgress(unittest.TestCase):
         self.assertEqual(code, 0, f"failure injection {case}, check {code}")
 
     def test_runtime_fault_matrix(self):
-        for case in range(11):
+        for case in range(33):
+            with self.subTest(case=case):
+                self.check_case(case)
+
+    def test_completed_imu_stop_does_not_return_old_acquisition_error(self):
+        for case in (33, 34, 35):
+            with self.subTest(case=case):
+                self.check_case(case)
+
+    def test_controller_reference_blocks_old_samples_until_reacquisition(self):
+        self.check_case(36)
+
+    def test_first_frame_requires_fresh_producer_evidence_and_unchanged_session(self):
+        for case in range(37, 50):
             with self.subTest(case=case):
                 self.check_case(case)
 
@@ -52,3 +70,9 @@ class TrackingProgress(unittest.TestCase):
         policy = (config / "policy/vrx_tracking_monitor.cil").read_text()
         self.assertNotIn("vrx_controller_scaffold vrx_tracking_budget_prop (property_service", policy)
         self.assertIn("vrx_controller_scaffold vrx_tracking_recovery_prop (property_service (set))", policy)
+        self.assertIn("sys.vrx.iot_stall u:object_r:vrx_iot_stall_prop:s0 exact string", text)
+        self.assertIn("vrx_meta_camera_hal vrx_iot_stall_prop (property_service (set))", policy)
+        self.assertIn("vrx_controller_scaffold vrx_iot_stall_prop (file (read getattr map open))", policy)
+        self.assertNotIn("vrx_controller_scaffold vrx_iot_stall_prop (property_service", policy)
+        self.assertNotIn("vrx_meta_camera_hal vrx_tracking_recovery_prop", policy)
+        self.assertNotIn("vrx_meta_camera_hal vrx_tracking_budget_prop", policy)

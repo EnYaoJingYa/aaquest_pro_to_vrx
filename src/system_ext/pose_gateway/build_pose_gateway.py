@@ -20,11 +20,9 @@ KEYS = ROOT / "inputs/device/rom_runtime_dev_keys"
 JDK = "jdk17tmp/jdk-17.0.20.1+1"
 NDK = "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64"
 TOOLS = "build-tools/35.0.0"
-TARGET = "7355d76c25c7eb1a8ab3d4d0c755ad5c9e6d89dfded32b4e2451fab5cdb2f717"
-SIZE = 1_213_002
 CERT_SHA = "221ee7de12fd99a6fe531d8e5c75e8190a82be7946fd779650e98a26393e0e68"
 LOCKS = {
-    "sources.lock.json": "f29f1b7433957b50cafbadf0c53e1c34dc898bf756b455f6cffd402301b181dd",
+    "sources.lock.json": "c2687b737d56fd7b70c3d6b7bd9008f16d682bec085b076f73ec6e7953ccd747",
     "toolchain.lock.json": "6e478ec9aa4a49e05e725337486d239cc5f95bc6bc258739b6d61adeec48526a",
 }
 # Original ZIP entry order and local DOS times, independent of the build host clock.
@@ -120,6 +118,11 @@ def _headers(work: Path, sdk: Path, compiler: Path, expected: dict) -> None:
     require(expected == {"count": len(headers), "sha256": hasher.hexdigest()}, "NDK header closure mismatch")
 
 
+def verify_native(data: bytes, name: str) -> None:
+    require(len(data) >= 64 and data[:7] == b"\x7fELF\x02\x01\x01"
+            and data[16:20] == b"\x03\x00\xb7\x00", "Invalid arm64 bridge: " + name)
+
+
 def _compile(sdk: Path, work: Path, recipe: dict, tools: dict) -> None:
     for relative, pin in recipe["sources"].items():
         src = ROOT / relative
@@ -136,8 +139,8 @@ def _compile(sdk: Path, work: Path, recipe: dict, tools: dict) -> None:
     _run(work, compiler, *FLAGS, *link, "vrx_controller_prediction.cpp", "-landroid", "-ldl", "-llog", "-o", prediction)
     _run(work, compiler, *FLAGS, *link, "-I.", "vrx_controller_pose_bridge.cpp", "vrx_space_bridge.cpp",
          "vrx_qvr_head.cpp", "-landroid", "-o", bridge)
-    for name, pin in recipe["native"].items():
-        _verify(work / name, pin)
+    for name in (prediction, bridge):
+        verify_native((work / name).read_bytes(), name)
 
     java = sdk / JDK / "bin"
     android = sdk / "platforms/android-32/android.jar"

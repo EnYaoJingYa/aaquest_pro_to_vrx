@@ -15,7 +15,29 @@ static_assert(sizeof(HeadPose3D) == 7 * sizeof(float));
 
 extern "C" int probe(HeadPose3D* poses, uint64_t t0, uint64_t t1, uint64_t target,
                      uint64_t* anchor, uint64_t flags) {
+#ifndef SYSTEM_EXT
+    if (flags & (1ULL << 41)) {
+        vrx::QvrProgress gate{};
+        constexpr uint64_t second = 1000000000;
+        for (unsigned i = 1; i <= 12; ++i)
+            if (gate.Check(i * second, i * second, i)) return 1;
+        if (gate.Check(20*second, 12*second, 12)) return 2;
+        if (gate.Check(21*second, 21*second, 0)) return 3;
+        if (gate.Check(26*second, 26*second, 0)) return 4;
+        if (!gate.Check(27*second, 27*second, 0)) return 5;
+        if (gate.Check(41*second, 41*second, 0)) return 6;
+        return 0;
+    }
+#endif
 #ifdef SYSTEM_EXT
+    if (flags & (1ULL << 40)) {
+        std::array<float, 4> rotation{};
+        int rc = vrx::RegisterControllerSample(poses[0], poses[1], poses[2], target, t1,
+                                                poses[3], rotation);
+        if (rc) return rc;
+        poses[3] = vrx::RegisteredPoint(poses[2], poses[4], poses[3], rotation);
+        return 0;
+    }
     if (flags & (1ULL << 39)) {
         vrx::RegistrationContinuity state;
         HeadPose3D a{}, b{};
@@ -102,7 +124,7 @@ extern "C" int probe(HeadPose3D* poses, uint64_t t0, uint64_t t1, uint64_t targe
         for (float value : {0.1f, 0.2f, 1.f, 0.5f, 0.1f, 0.f}) {
             event.factory_timestamp++;
             event.value = value;
-            const float expected = value;
+            const float expected = value <= 0.1f ? 0.f : value;
             if (vrx::ApplyControllerGatewayEvent(event, state[hand]) ||
                     state[hand].controls.trigger != expected) return 6;
             vrx::NordicImuSample raw{};
@@ -115,6 +137,21 @@ extern "C" int probe(HeadPose3D* poses, uint64_t t0, uint64_t t1, uint64_t targe
         }
         event.value = 1;
         if (vrx::ApplyControllerGatewayEvent(event, state[hand])) return 8;
+        auto radio = state[hand];
+        const uint64_t start = event.factory_timestamp + 1;
+        constexpr uint64_t step = 5000000;
+        for (unsigned i = 0; i < 20; ++i)
+            if (radio.ReconcileTrigger(start + step*i, 1.f)) return 9;
+        if (radio.ReconcileTrigger(start + step*20, 0) ||
+            radio.ReconcileTrigger(start + step*23, 0)) return 10; // radio gap
+        for (unsigned i = 24; i <= 26; ++i)
+            if (radio.ReconcileTrigger(start + step*i, 0)) return 11;
+        if (!radio.ReconcileTrigger(start + step*27, 0) || radio.controls.trigger ||
+            radio.ReconcileTrigger(start + step*28, 0)) return 12;
+        if (vrx::ApplyControllerGatewayEvent(event, radio) != -ESTALE) return 13;
+        event.factory_timestamp = start + step*29;
+        if (vrx::ApplyControllerGatewayEvent(event, radio) || radio.controls.trigger != 1 ||
+            radio.ReconcileTrigger(start, 0)) return 14;
         vrx::PendingButtons pending{};
         vrx::ControllerButtonPacket packet{};
         packet.address = 77;

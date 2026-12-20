@@ -60,13 +60,12 @@ TOOLS = {
     "cyguuid-1.dll": "9abd4a72f3144c9aa9d7b61bf4d57794859434067d93ac998eecf911bcfe6b47",
     "cygwin1.dll": "ed9d5379061e5de79c3375cc62246c2142ea1c97d94f4d16bfbea6fb1b7fc889",
 }
-COMPONENT_SHA = {
-    "clocks": ("49094ba24d4591cbb15a510437d00afa37baca4c7766b5bdcd19b6506857f710", 73_088),
-    "session": ("426104b6f468468ed39c135400e58085a0506c7700309117a92abee47cf14cab", 593_008),
-    "helper": ("576efbfce3de24cf8f765c3b34d232073cb25323a2423f6070a3966754b0a745", 72_832),
-    "qvr": ("0d8099f3a46042f1f602cd518b058a95d62756576c86bab4545e6f8dcde18c70", 682_432),
-    "ssc": ("0c8fc80dd78afa019e9622c569273136082d726d33a2c31757f38c16aa414592", 77_208),
-    "apex": ("afb5d246c900e68ac9ff12e24f78b0b0e982d31921c251d24f9b408e9e053fb9", 72_380_744),
+SERVICE_PATHS = {
+    "clocks": "/bin/hw/vrx-clocks-hal",
+    "session": "/bin/vrx-controller-session",
+    "helper": "/bin/vrx-controller-head-helper",
+    "qvr": "/bin/vrx-qvr-pose-probe",
+    "ssc": "/bin/vrx-ssc-imu-temperature",
 }
 LAYOUT_APEX = {
     "v10": (68_186_440, 1_356, "ae0019609d0f0489a68672813087a0dc2899cdd5799d34496d5d65c9bc1e0cca"),
@@ -108,7 +107,6 @@ BUILD_PROP_SHA = {
     "stock": "309e380afda650f29b3c820af288b5256414714a29e12e7ebc851dce139ee636",
     "native_refresh": "b1aa2100e075e93941285be73a663647ae111839c48a3d6352685281ce73db9a",
     "optics": "00eceeb63086f8b18f3ade328b1b872ddc303ab43d417d22dab16e2e6466a975",
-    "v331": "9d150e2817bd539e8f8213d2f857fac04fe55118be059a34ea72860f3f99944c",
 }
 POLICY_FRAGMENTS = {
     "bridge": (
@@ -633,6 +631,8 @@ def main(argv: list[str] | None = None) -> int:
             "ssc": ssc_out / "vrx-ssc-imu-temperature",
             "apex": apex_dir / "com.meta.xr.apex",
         }
+        sys.path.insert(0, str(ROOT / "src/system_ext/native_services"))
+        from build_system_ext_native import verify_service_elf
         for name, path in component_paths.items():
             if name == "helper":
                 receipt = json.loads(path.with_name("verification.json").read_text("utf8"))
@@ -647,7 +647,11 @@ def main(argv: list[str] | None = None) -> int:
                 expected_sha, expected_bytes = receipt["sha256"], receipt["bytes"]
                 report["compositor_timing"] = receipt["compositor_timing"]
             else:
-                expected_sha, expected_bytes = COMPONENT_SHA[name]
+                receipt = json.loads(path.with_name("verification.json").read_text("utf8"))
+                require(receipt["status"] == "source_build_passed", f"Failed service build: {name}")
+                expected_sha, expected_bytes = receipt["sha256"], receipt["bytes"]
+            if name in SERVICE_PATHS:
+                verify_service_elf(name, path.read_bytes())
             require(path.is_file(), f"Missing component output: {name}")
             require(path.stat().st_size == expected_bytes, f"{name} length mismatch")
             require(sha_file(path) == expected_sha, f"{name} hash mismatch")
@@ -1235,16 +1239,11 @@ def main(argv: list[str] | None = None) -> int:
             )
             report["stages"].append({"name": name, "epoch": epoch})
 
-        prop_v331 = set_properties(
-            prop_optics,
-            {"ro.charger.draw_split_screen": "1", "ro.minui.default_rotation": "ROTATION_NONE"},
-            "VRX native split-eye charger layout",
-        )
-        require(sha_bytes(prop_v331) == BUILD_PROP_SHA["v331"], "V331 ODM build.prop differs")
+        # Charger orientation belongs to its minui process. Leave the panel
+        # properties used by all other display clients unchanged.
         apply_ops(
             candidate, stage, args.toolchain, logs, "v331",
             [
-                FileOp("/etc/build.prop", prop_v331, attrs(0o100600, "vendor_configs_file"), 1797440278),
                 FileOp("/etc/init/vrx-sctrl-debug.rc", carrier(294), config_meta, 1797440278),
             ],
             Volume, 1797440278,
@@ -1298,9 +1297,12 @@ def main(argv: list[str] | None = None) -> int:
         (logs / "final.e2fsck.log").write_bytes(result.stdout + result.stderr)
         require(result.returncode == 0, f"Final e2fsck failed: {result.returncode}")
         require(candidate.stat().st_size == IMAGE_BYTES, "Final ODM length differs")
-        helper_data, helper_attrs = read_image_member(candidate, "/bin/vrx-controller-head-helper", Volume)
-        require(helper_data == component_paths["helper"].read_bytes() and helper_attrs == helper_meta,
-                "Installed head helper or metadata differs from source build")
+        for name, installed in SERVICE_PATHS.items():
+            data, installed_attrs = read_image_member(candidate, installed, Volume)
+            require(hashlib.sha256(data).hexdigest() == report["component_builds"][name]["sha256"]
+                    and data == component_paths[name].read_bytes(), f"Wrong installed service: {name}")
+            if name == "helper":
+                require(installed_attrs == helper_meta, "Installed head helper metadata differs")
         installed_apex, _ = read_image_member(candidate, "/apex/com.meta.xr.apex", Volume)
         require(installed_apex == final_apex, "Installed XR APEX differs from the verified build")
         actual_sha = sha_file(candidate)

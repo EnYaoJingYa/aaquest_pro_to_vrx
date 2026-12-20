@@ -24,8 +24,6 @@ PROJECT = HERE.parents[2]
 SONAME = "libvrx_meta_imu.so"
 # Binder assertions in the generated AIDL translation units use NDK __FILE__.
 SDK_DIAGNOSTIC_PREFIX = "E:/Gao_Ji/Ni_Xiang/android-sdk"
-TARGET_SIZE = 226560
-TARGET_SHA = "5180d863e5063a88a7d93bc301ef02a4534c3b9663358431295bc801abda13ff"
 API_SHA = "b50401b971b1a8b6dd4cb5eec87937b96dffc3ec"
 
 TRANSLATION_UNITS = (
@@ -345,8 +343,8 @@ def prepare_output(destination: Path) -> None:
     safe_directory(destination)
 
 
-def verify_elf(path: Path) -> tuple[int, str, bool]:
-    """Check AArch64 ET_DYN and compare whole-file length and digest to the locked B component."""
+def verify_elf(path: Path) -> tuple[int, str]:
+    """Check AArch64 ET_DYN and record the identity of this build."""
     size = regular_file(path).st_size
     with path.open("rb") as stream:
         header = stream.read(20)
@@ -356,7 +354,7 @@ def verify_elf(path: Path) -> tuple[int, str, bool]:
         )
         stream.seek(0)
         checksum = stream_sha(stream)
-    return size, checksum, (size, checksum) == (TARGET_SIZE, TARGET_SHA)
+    return size, checksum
 
 
 def build(sdk: Path, destination: Path) -> dict:
@@ -389,7 +387,7 @@ def build(sdk: Path, destination: Path) -> dict:
             shared_command(sdk, stage, native_dir, generated_headers, generated, binary),
             stage, scratch_temp, "Native AArch64 IMU shared link",
         )
-        size, digest, exact = verify_elf(binary)
+        size, digest = verify_elf(binary)
     result = {
         "schema": "vrx_imu_v336_build_result_v1",
         "status": "source_build_passed",
@@ -399,10 +397,7 @@ def build(sdk: Path, destination: Path) -> dict:
         "artifact": binary.relative_to(PROJECT).as_posix(),
         "bytes": size,
         "sha256": digest,
-        "expected_bytes": TARGET_SIZE,
-        "expected_sha256": TARGET_SHA,
         "reference_basis": "pinned manual SYSTEM_EXT_B file identity; reference not read at build time",
-        "exact_b": exact,
         "native_translation_units": list(TRANSLATION_UNITS),
         "source_files_verified": len(native),
         "aidl_api_sha1": API_SHA,

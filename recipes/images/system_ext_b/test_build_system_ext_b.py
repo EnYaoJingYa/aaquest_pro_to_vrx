@@ -46,9 +46,14 @@ class LayoutTests(unittest.TestCase):
         with ZipFile(apk) as archive:
             stock = archive.read("lib/arm64-v8a/libguardian.so")
         built = g.build(apk.read_bytes())
-        self.assertEqual(stock[:g.FLOOR], built[:g.FLOOR])
-        self.assertEqual(stock[g.FLOOR+48:g.CHECK], built[g.FLOOR+48:g.CHECK])
-        self.assertEqual(stock[g.CHECK+4:], built[g.CHECK+4:])
+        end = 0
+        for start, length in ((0x19c1d4, 4), (0x19c548, 4), (0x19c6e8, 32), (0x19c940, 4),
+                              (0x19ca04, 64), (g.FLOOR, 48), (g.CHECK, 4),
+                              (g.CONTACT, 20), (0x4e6ea0, 4), (0x4e6ebc, 4)):
+            self.assertEqual(stock[end:start], built[end:start])
+            self.assertNotEqual(stock[start:start+length], built[start:start+length])
+            end = start + length
+        self.assertEqual(stock[end:], built[end:])
         with self.assertRaises(ValueError):
             g.build(apk.read_bytes()[:-1])
         for code, model in ((stock, 6), (built, 3)):
@@ -68,6 +73,190 @@ class LayoutTests(unittest.TestCase):
                 vm.emu_start(0x23FB04, 0x23FB08, count=1)
                 self.assertEqual(vm.reg_read(UC_ARM64_REG_PC),
                                  0x23FB08 if allowed else 0x23FB64)
+
+    def test_roomscale_paint_fills_enclosed_cells_and_preserves_open_gaps(self):
+        """Replay the v74 brush and flood fill, upstream of polygon validation."""
+        from struct import pack
+        from zipfile import ZipFile
+        from unicorn import Uc, UC_ARCH_ARM64, UC_HOOK_CODE, UC_MODE_ARM
+        import unicorn.arm64_const as reg
+
+        g = writer.guardian
+        apk = writer.ROOT / "inputs/quest_pro_v74/filesystem/system_ext" / g.APK.lstrip("/")
+        with ZipFile(apk) as archive:
+            stock = archive.read("lib/arm64-v8a/libguardian.so")
+        adapted = g.build(apk.read_bytes())
+
+        def replay(code, strokes):
+            # GuardianRoomscalePaintingHelper with an identity floor transform.
+            # Supply already projected XZ points. Each stroke starts a new pen
+            # path on the same canvas. No tracking, trigger or UI simulation.
+            vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+            helper, grid, stack = 0x620000, 0x700000, 0x6ff000
+            vm.mem_map(0x600000, 0x200000)
+            for page in (0x410000, 0x4f2000):
+                vm.mem_map(page, 4096)
+                vm.mem_write(page, code[page:page + 4096])
+            vm.mem_map(0x59f000, 4096)
+            vm.mem_write(0x59f930, bytes.fromhex("00008052c0035fd6"))  # ATrace_isEnabled = 0
+            vm.reg_write(reg.UC_ARM64_REG_TPIDR_EL0, 0x600000)
+            vm.mem_write(helper + 0x50, pack("<Q4f", grid, 0, 0, 0, 1))
+            vm.mem_write(helper + 0x7d, b"\x01")  # valid floor hit
+            vm.mem_write(grid + 0xa0000, code[0x5ccb0:0x5ccc0] + b"\x01")  # initial bounds
+
+            # Skip downstream contour publication and service calls only.
+            # Keep the native stores of the preceding point for interpolation.
+            def skip_publish(machine, pc, size, resume):
+                machine.reg_write(reg.UC_ARM64_REG_PC, resume)
+
+            for start, resume in ((0x410450, 0x4104b0), (0x410a3c, 0x410a9c)):
+                vm.hook_add(UC_HOOK_CODE, skip_publish, resume, begin=start, end=start)
+            for stroke in strokes:
+                for index, (x, z) in enumerate(stroke):
+                    vm.mem_write(helper + 0x9c, pack("<3f", x, 0, z))
+                    vm.reg_write(reg.UC_ARM64_REG_SP, stack)
+                    vm.reg_write(reg.UC_ARM64_REG_X0, helper)
+                    start, end = (0x410258, 0x4104bc) if index == 0 else (0x4107ac, 0x410ab4)
+                    vm.emu_start(start, end, count=4_000_000)
+                    self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), end)
+            return vm.mem_read(grid, 256 * 256)
+
+        path = [(-1, 0), (-1, -1), (1, -1), (1, 1), (-1, 1)]
+        opened = path + [(-1, 0.2)]
+        cases = [
+            ("closed", [path + [path[0]]], 255),
+            ("small gap", [path + [(-1, 0.1)]], 255),
+            ("open", [opened], 0),
+            ("separate strokes", [path[:3], path[3:] + [path[0]]], 0),
+            ("overlapping repair", [opened, [(-1, 0.25), (-1, -0.05)]], 255),
+        ]
+        for name, strokes, center in cases:
+            with self.subTest(name=name):
+                expected = replay(stock, strokes)
+                self.assertEqual(expected[128 * 256 + 128], center)
+                self.assertEqual(expected[128 * 256 + 152], 255)  # painted right edge
+                self.assertEqual(expected[0], 0)
+                self.assertEqual(replay(adapted, strokes), expected)
+
+    def test_ring_basis_matches_s1154_native_prediction(self):
+        # Use actual S1154 code with three unit translations, not a
+        # reimplementation of the packaged column order. Default IMU angle.
+        from zipfile import ZipFile
+        import struct
+        from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
+        import unicorn.arm64_const as reg
+        plugin = writer.ROOT / ("inputs/vrx_1154/filesystem/system_ext/priv-app/"
+                                "ScHandShankOpenxrPlugin/ScHandShankOpenxrPlugin.apk")
+        with ZipFile(plugin) as archive:
+            client = archive.read("lib/arm64-v8a/libsctrlclient.so")
+            predictor = archive.read("lib/arm64-v8a/libprediction.so")
+        axes = ((1., 0., 0.), (0., 0., -1.), (0., 1., 0.))
+        for j, expected in enumerate(axes):
+            vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+            vm.mem_map(0, 0x200000)
+            vm.mem_write(0, client)
+            native = [float(i % 5 == 0) for i in range(16)]
+            native[12+j] = 1.
+            vm.mem_write(0x100050, struct.pack("<16f", *native))
+            vm.reg_write(reg.UC_ARM64_REG_SP, 0x180000)
+            vm.reg_write(reg.UC_ARM64_REG_X0, 0x100000)
+            vm.reg_write(reg.UC_ARM64_REG_X1, 0x110000)
+            vm.reg_write(reg.UC_ARM64_REG_X2, 1)
+            vm.reg_write(reg.UC_ARM64_REG_LR, 0x120000)
+            vm.emu_start(0x7dba0, 0x120000, count=200)  # Pose::to_qvr_pose
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), 0x120000)
+            vm.mem_write(0, predictor)
+            vm.emu_start(0x1330, 0x13a4, count=100)  # static transforms
+            vm.reg_write(reg.UC_ARM64_REG_X29, 0x110090)
+            vm.reg_write(reg.UC_ARM64_REG_X24, 0x110000)
+            vm.reg_write(reg.UC_ARM64_REG_X23, 0x180028)
+            vm.emu_start(0x1eb8, 0x2010, count=300)  # getPoseWithPrediction
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), 0x2010)
+            out = struct.unpack("<16f", vm.mem_read(0x180050, 64))
+            self.assertEqual(out[:12], tuple(native[:12]))
+            self.assertEqual(out[12:15], expected)
+
+    def test_ring_replay_uses_native_minimum_with_rotated_controller(self):
+        import math
+        import struct
+        from zipfile import ZipFile
+        from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
+        import unicorn.arm64_const as reg
+        g = writer.guardian
+        apk = writer.ROOT / "inputs/quest_pro_v74/filesystem/system_ext" / g.APK.lstrip("/")
+        with ZipFile(apk) as archive:
+            stock = archive.read("lib/arm64-v8a/libguardian.so")
+        built = g.build(apk.read_bytes())
+        ref = g.ring_reference(g.SCTRL_CONFIG.read_bytes())
+        self.assertAlmostEqual(ref[0], .0064, places=5)
+        with self.assertRaises(ValueError):
+            g.ring_reference(g.SCTRL_CONFIG.read_bytes() + b" ")
+
+        def height(code, q, points):
+            vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+            for addr in (0x19c000, 0x4e6000):
+                vm.mem_map(addr, 4096)
+                vm.mem_write(addr, code[addr:addr+4096])
+            vm.mem_map(0x10000, 4096)
+            vm.mem_write(0x10000, struct.pack("<7fB", *q, 0., -.826, 0., 1))
+            vm.mem_write(0x10100, b"".join(struct.pack("<3f", *p) for p in points))
+            vm.reg_write(reg.UC_ARM64_REG_SP, 0x10000)
+            vm.reg_write(reg.UC_ARM64_REG_X8, 0x10100)
+            vm.reg_write(reg.UC_ARM64_REG_X9, 0x10100 + len(points)*12)
+            vm.reg_write(reg.UC_ARM64_REG_S8, struct.unpack("<I", struct.pack("<f", -.826))[0])
+            vm.emu_start(0x4e6e28, 0x4e6ec0, count=2000)
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), 0x4e6ec0)
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_X8), 0x10100 + len(points)*12)
+            return struct.unpack("<f", struct.pack("<I", vm.reg_read(reg.UC_ARM64_REG_S8)))[0]
+
+        # No geometry must preserve v74's empty-list path. For nonempty
+        # lists compare against the stock function given the extra point.
+        identity = (0., 0., 0., 1.)
+        self.assertEqual(height(stock, identity, []), height(built, identity, []))
+        for q in [identity, (0., 0., 1., 0.), (.5, .5, .5, .5),
+                  (-.5, .5, .5, .5), (math.sin(-1.17), 0., 0., math.cos(-1.17))]:
+            for points in [[(0., -.02, 0.)], [(.01, .13, -.1), (0., -.2, 0.), (.07, .02, .01)]]:
+                self.assertAlmostEqual(height(built, q, points), height(stock, q, [ref]+points), places=6)
+        # Ring down. The outer LED reference projects below the original
+        # example model. In the upright pose the original point stays lower.
+        q = (math.sin(-1.17), 0., 0., math.cos(-1.17))
+        points = [(0., .041, 0.)]
+        self.assertAlmostEqual(height(built, q, points), -.826 + ref[1]*math.cos(-2.34)
+                               - ref[2]*math.sin(-2.34), places=6)
+        self.assertLess(height(built, q, points), height(stock, q, points))
+        self.assertEqual(height(built, identity, points), height(stock, identity, points))
+
+    def test_floor_handoff_uses_the_confirmed_sample_without_rereading_the_map(self):
+        import struct
+        from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
+        import unicorn.arm64_const as reg
+
+        g = writer.guardian
+        apk = writer.ROOT / "inputs/quest_pro_v74/filesystem/system_ext" / g.APK.lstrip("/")
+        built = g.build(apk.read_bytes())
+        for flag in (0, 1):
+            for valid, height, send in [(0, -0.8, False), (1, float("nan"), False),
+                                        (1, float("inf"), False), (1, -0.868806, True),
+                                        (1, 0.0, True), (1, 0.127, True)]:
+                vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+                vm.mem_map(0x19c000, 4096)
+                vm.mem_write(0x19c000, built[0x19c000:0x19d000])
+                vm.mem_map(0x10000, 0x4000)
+                vm.mem_write(0x101a8, bytes([valid]))
+                vm.mem_write(0x10140, struct.pack("<Q", 0x11000))
+                vm.mem_write(0x11000, struct.pack("<Q", 0x12000))
+                vm.mem_write(0x121d0, struct.pack("<Q", 0x13000))
+                vm.reg_write(reg.UC_ARM64_REG_X20, 0x10000)
+                vm.reg_write(reg.UC_ARM64_REG_W0, flag)
+                raw = struct.unpack("<I", struct.pack("<f", height))[0]
+                vm.reg_write(reg.UC_ARM64_REG_S8, raw)
+                stop = 0x13000 if send else 0x19c718
+                vm.emu_start(0x19c6e8, stop, count=12)
+                self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), stop)
+                if send:
+                    self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_X0), 0x11000)
+                    self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_X1), raw | (1 << 32))
+                    self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_LR), 0x19c718)
 
     def test_guardian_manual_floor_callback(self):
         """Execute v74's actual callback with optional heights and a mock preview."""
@@ -89,6 +278,29 @@ class LayoutTests(unittest.TestCase):
         bad[g.FLOOR] ^= 1
         with self.assertRaises(ValueError):
             g.manual_floor(bad)
+
+        # Execute both re-arm paths, explicit confirmation and nonmatching
+        # message dispatch against the installed ARM64 code.
+        for site in (0x19c548, 0x19c940):
+            vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+            vm.mem_map(0x19c000, 4096)
+            vm.mem_write(0x19c000, built[0x19c000:0x19d000])
+            vm.mem_map(0x10000, 0x2000)
+            vm.mem_write(0x10008, struct.pack("<Q", 0x11000))
+            vm.reg_write(reg.UC_ARM64_REG_X19, 0x10000)
+            vm.reg_write(reg.UC_ARM64_REG_X20, 0x11000)
+            vm.mem_write(0x111a8, b"\1")
+            vm.emu_start(site, site+4, count=8)
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), site+4)
+            self.assertEqual(vm.mem_read(0x111a8, 1), b"\0")
+            for valid, compare, target in ((0, 0, 0x19c888), (1, 0, 0x19c338),
+                                            (0, 1, 0x19c1d8), (1, 1, 0x19c1d8)):
+                vm.mem_write(0x111a8, bytes([valid]))
+                vm.reg_write(reg.UC_ARM64_REG_W0, compare)
+                vm.emu_start(0x19c1d4, target, count=5)
+                self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), target)
+            vm.emu_start(0x19ca04, 0x19ca44, count=1)
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), 0x19ca44)
 
         def replay(code, samples):
             vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -153,9 +365,12 @@ class LayoutTests(unittest.TestCase):
 
     def test_current_member_inventory(self):
         info = writer.plan()
+        dynamic = {"/" + p for p in writer.sources.SERVICE_OUTPUTS}
+        self.assertTrue(all(path in dynamic and pin is None for path, pin in info["inplace"].items()))
         self.assertEqual({k for k,v in info["members"].items() if v.get("source_receipt")},
-                         {writer.IMU, writer.SERVICE, writer.CAMERA,
-                          "/bin/vrx-controller-scaffold", "/" + writer.sources.POSE})
+                         {writer.IMU, writer.SERVICE, writer.CAMERA, writer.CAMERA_SERVICE,
+                          "/bin/vrx-controller-scaffold", "/" + writer.sources.POSE}
+                         | (dynamic - set(info["inplace"])))
         dirs = {k for k,v in info["members"].items() if v["mode"].startswith("0o4")}
         self.assertEqual(dirs, {"/priv-app/xrcbservice", "/overlay", "/lib64/vrx_qxr",
                                 "/app/VrxPoseGatewayV7"})
@@ -164,6 +379,13 @@ class LayoutTests(unittest.TestCase):
         self.assertIn(writer.UPDATER, info["remove"])
         for path, pin in writer.sources.LANES["system-ext-config"].items():
             self.assertEqual(info["members"]["/" + path]["sha256"], pin)
+
+    def test_qxr_camera_endpoint_can_release_its_borrowed_socket(self):
+        policy = writer.ROOT / "src/system_ext/config/policy/vrx_meta_camera_service.cil"
+        sockets = [line.strip() for line in policy.read_text("utf8").splitlines()
+                   if line.startswith("(allow vrx_meta_camera_hal vrx_qxr_client (unix_stream_socket")]
+        self.assertEqual(sockets, [
+            "(allow vrx_meta_camera_hal vrx_qxr_client (unix_stream_socket (read write shutdown)))"])
 
     def test_no_shared_unlink(self):
         inode = SimpleNamespace(has_extents=True, extents=[SimpleNamespace(ee_start=5497, len=1)])

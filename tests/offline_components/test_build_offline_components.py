@@ -162,7 +162,7 @@ class DriverTests(unittest.TestCase):
             self.assertEqual(driver.outcome("full", rows)[1], 1)
 
     def test_missing_artifact_rejected_even_if_report_says_pass(self):
-        self.make("out/odm/clocks-local-driver/verification.json", b'{"status":"byte_exact"}')
+        self.make("out/odm/clocks-local-driver/verification.json", b'{"status":"source_build_passed"}')
         with self.assertRaises(ValueError):
             driver.validate_result(self.root, "clocks")
 
@@ -174,7 +174,7 @@ class DriverTests(unittest.TestCase):
     def test_receipt_cannot_claim_device_execution(self):
         artifact = self.make("test.bin", b"fresh synthetic artifact")
         spec = {"artifact": "test.bin", "receipt": "test.json", **driver.identity(artifact)}
-        self.make("test.json", json.dumps({"status": "byte_exact", "device_run": True,
+        self.make("test.json", json.dumps({"status": "source_build_passed", "device_run": True,
                   **driver.identity(artifact)}).encode())
         with mock.patch.dict(driver.BUILDS, {"fixture": spec}), self.assertRaises(ValueError):
             driver.validate_result(self.root, "fixture")
@@ -182,7 +182,7 @@ class DriverTests(unittest.TestCase):
     def test_valid_synthetic_receipt_still_not_independent(self):
         artifact = self.make("test.bin", b"fresh synthetic artifact")
         spec = {"artifact": "test.bin", "receipt": "test.json", **driver.identity(artifact)}
-        self.make("test.json", json.dumps({"status": "byte_exact", "device_run": False,
+        self.make("test.json", json.dumps({"status": "source_build_passed", "device_run": False,
                   **driver.identity(artifact)}).encode())
         with mock.patch.dict(driver.BUILDS, {"fixture": spec}):
             result = driver.validate_result(self.root, "fixture")

@@ -30,7 +30,13 @@ LANES = {
     "system-ext-xrcb": build_xrcb_overlay.PINS,
 }
 POSE = "app/VrxPoseGatewayV7/PoseGateway.apk"
-POSE_PIN = "7355d76c25c7eb1a8ab3d4d0c755ad5c9e6d89dfded32b4e2451fab5cdb2f717"
+
+
+SERVICE_LANES = {
+    "system-ext-native": build_system_ext_native,
+    "system-ext-tracking": build_system_ext_tracking,
+}
+SERVICE_OUTPUTS = {path for lane in SERVICE_LANES for path, pin in LANES[lane].items() if pin is None}
 
 
 def check_run(root: Path, registry: dict) -> dict[str, Path]:
@@ -40,14 +46,21 @@ def check_run(root: Path, registry: dict) -> dict[str, Path]:
         folder = root / lane
         receipt = json.loads((folder / "receipt.json").read_text("utf-8"))
         require(receipt["members"].keys() == pins.keys(), f"Unexpected inventory: {lane}")
+        if lane in SERVICE_LANES:
+            require(receipt.get("sources") == SERVICE_LANES[lane].source_hashes(),
+                    f"Service source changed since compilation: {lane}")
         for name, pin in pins.items():
             require(name not in results, f"Duplicate member: {name}")
             path = folder / name
             require(path.resolve(strict=True) == path and path.is_file(), f"Unexpected link: {name}")
             data = path.read_bytes()
             identity = {"bytes": len(data), "sha256": sha256(data).hexdigest()}
-            require(identity == receipt["members"][name] and identity["sha256"] == pin,
-                    f"Receipt or source pin mismatch: {name}")
+            require(identity == receipt["members"][name], f"Receipt mismatch: {name}")
+            if pin is None:
+                require(lane in SERVICE_LANES and name in SERVICE_OUTPUTS, f"Unbound member: {name}")
+                build_system_ext_native.verify_service_elf(name, data)
+            else:
+                require(identity["sha256"] == pin, f"Source pin mismatch: {name}")
             results[name] = path
     return results
 
@@ -101,12 +114,18 @@ def private_camera(tag: str) -> dict[str, Path]:
             "Invalid camera backend link")
     build = pair.backend.load(lib.with_name("receipt.json"))
     linked = pair.backend.load(exe.with_name("receipt.json"))
+    pair.service.check_executable(exe)
+    pair.backend.verified(pair.service.HERE / "vrx_meta_camera_service.cpp", pair.service.SOURCE_SHA256)
+    pair.backend.verified(pair.HERE / "catalog/vrx_meta_camera_mux_catalog.h", pair.service.CATALOG_SHA256)
     require(build.get("deployment_eligible") is False and not build.get("historical_binary_used_as_build_input")
             and linked.get("linked_backend_sha256") == pair.backend.digest(lib)
             and linked.get("mode") == "standalone_service" and linked.get("device_operations") == []
             and linked.get("readback_used_as_input") is False and linked.get("deployment_eligible") is False
             and linked.get("service") == data["members"]["bin/" + exe.name]
-            and linked["service"] == {"bytes": 102448, "sha256": pair.service.TARGET_SHA256},
+            and linked.get("source_sha256") == pair.service.SOURCE_SHA256
+            and linked.get("catalog_sha256") == pair.service.CATALOG_SHA256
+            and linked.get("source_lock_sha256") == build["source_lock_sha256"]
+            and linked.get("service_link_exit") == 0,
             "Camera service and backend receipts disagree")
     lock = pair.backend.load(pair.HERE / "build2-ordinary-lock.json")
     for name, pin in lock["ordinary_sources"].items():
@@ -151,9 +170,9 @@ def gateway(tag: str) -> dict[str, Path]:
             and report["readback_used_as_build_input"] is False and report["device_access"] is False,
             "Invalid PoseGateway V32 source receipt")
     with ZipFile(apk) as archive:
-        native = json.loads((pose.HERE / "sources.lock.json").read_bytes())["native"]
-        require(all(report["members"]["lib/arm64-v8a/" + n] == v for n, v in native.items()),
-                "Native bridge does not match current source lock")
+        for member in pose.MEMBERS:
+            if member.endswith(".so"):
+                pose.verify_native(archive.read(member), member)
         require(report["members"] == {name: sha256(archive.read(name)).hexdigest() for name in pose.MEMBERS},
                 "PoseGateway DEX or native member mismatch")
     return {POSE: apk}

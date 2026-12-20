@@ -7,7 +7,9 @@ Do not edit the APK, its certificate, permissions, or AllowMRVRSwitching.
 
 from hashlib import sha256
 from io import BytesIO
+import math
 from pathlib import Path
+import re
 import struct
 from zipfile import ZIP_STORED, ZipFile
 
@@ -20,7 +22,12 @@ LIB_PIN = "ad15206eccec90b03e8d55c5d27e8427ceb4b4a59ef4bdfc7720fb91f2e28977"
 PAGE = 4096
 CHECK = 0x23FAEC
 FLOOR = 0x19CD14
-CHANGED = (FLOOR // PAGE, CHECK // PAGE)
+CONTACT = 0x4E6E50
+RING = 0x19CA38
+CHANGED = (FLOOR // PAGE, CHECK // PAGE, CONTACT // PAGE)
+SCTRL_CONFIG = (Path(__file__).resolve().parents[3] /
+                "inputs/vrx_1154/filesystem/vendor/etc/qvr/ivctrl.yaml")
+SCTRL_PIN = "6d3273c9bddb538938c0e7cf0cd4a39edba4d5fa1d061f7e56e12000c1922a36"
 PRIVATE_BLOCKS = len(CHANGED) + 2  # Tail and extent leaf
 HEADER = 0x112000
 PANTHER, SEACLIFF = 6, 3
@@ -31,8 +38,117 @@ def require(ok, reason):
         raise ValueError("Guardian: " + reason)
 
 
+def ring_reference(raw: bytes) -> tuple[float, float, float]:
+    """Shared reference inside the two mirrored outer LED rows, in metres.
+
+    The emitter plane is a physical lower bound on the ring's reach. The
+    S1154 file does not give the thickness of the plastic above the LEDs.
+    """
+    require(sha256(raw).hexdigest() == SCTRL_PIN, "unexpected S1154 controller geometry")
+    rows = re.findall(rb'leds_pos:\s*\[([^\]]+)\]', raw)
+    require(len(rows) == 2, "expected the right and left SCTRL models")
+    points = []
+    for side, row in enumerate(rows):
+        values = list(map(float, row.split(b',')))
+        require(len(values) == 42 and all(map(math.isfinite, values)), "invalid LED geometry")
+        # The outer and inner rows alternate. Right starts on the outer
+        # row, left ends on it. S1154 Pose::to_qvr_pose uses (Z,-X,-Y)
+        # columns. libprediction postmultiplies by Rz(-90), giving the
+        # (X,Z,-Y) basis for the body passed to Quest.
+        leds = [(x, z, -y) for x, y, z in zip(*[iter(values)] * 3)]
+        outer, inner = leds[side::2], leds[1-side::2]
+        require(min(y-z for _, y, z in outer) > max(y-z for _, y, z in inner),
+                "unexpected SCTRL outer ring")
+        points.extend(outer)
+    # Average mirrored landmarks so the left and right inputs share a
+    # physical contact reference, independent of the active Quest model ID.
+    return tuple(math.fsum(axis) / len(points) for axis in zip(*points))
+
+
+def ring_contact(data: bytearray) -> None:
+    """Give v74's native controller minimum one additional local point."""
+    def branch(at, target):
+        return 0x14000000 | (((target - at) // 4) & 0x3ffffff)
+
+    stub = RING - 12
+    require(data[stub:stub+24] == bytes.fromhex("00c1221e42f5ffd042703a9180008052e10314aab832fe97")
+            and struct.unpack_from("<I", data, 0x19ca04)[0] == branch(0x19ca04, 0x19ca44)
+            and struct.unpack_from("<Q", data, 0x5cdd08+0x58)[0] == 0x4e6d88
+            and struct.unpack_from("<5I", data, CONTACT) == (
+                0x1e270866, 0x1e270847, 0x2d405111, 0xbd400913, 0x91003108)
+            and struct.unpack_from("<I", data, 0x4e6ea0)[0] == 0x1e3128d1
+            and struct.unpack_from("<I", data, 0x4e6ebc)[0] == 0x54fffce1,
+            "unexpected Guardian InputSourceView controller height path")
+    # Reuse the end of the retired automatic-height block for a literal
+    # and two loads. No extra executable mapping or writable instructions.
+    point = ring_reference(SCTRL_CONFIG.read_bytes())
+    struct.pack_into("<3I3f", data, stub, 0x1000006a,  # adr x10, .+12
+                     0x2d405151,  # ldp s17,s20,[x10]
+                     branch(stub+8, CONTACT+4), *point)
+    # Optional pose, controller type and nonempty stock vector were
+    # checked before this point. s7 is already zero. Reuse it in place
+    # of qz*0 and qx*0 to free two instructions for the extra point.
+    struct.pack_into("<5I", data, CONTACT, branch(CONTACT, stub),
+                     0xbd400953,  # ldr s19,[x10,#8]
+                     branch(CONTACT+8, 0x4e6e64),
+                     0xbd400913,  # ldr s19,[x8,#8]
+                     0x2cc1d111)  # ldp s17,s20,[x8],#12
+    struct.pack_into("<I", data, 0x4e6ea0, 0x1e3128f1)  # fadd s17,s7,s17
+    struct.pack_into("<I", data, 0x4e6ebc, 0x54fffd01)  # b.ne 4e6e5c
+
+
 def manual_floor(data: bytearray) -> None:
-    """Seed the editable preview once per SetFloorHeightChildStateMachine."""
+    """Use a fresh tracked height for each explicit floor setup or reset."""
+    # Auto detection still supplies a preview. On VRX an invalid SLAM floor
+    # can yield the stage origin. Do not register that as a completed floor.
+    # Keep the native reset, cancel and chooseManualBoundary handlers, HMD
+    # ceiling, and the setFloorHeight handler after a measured sample.
+    def instruction(at, expected, new):
+        require(struct.unpack_from("<I", data, at)[0] == expected, "unexpected floor handler")
+        struct.pack_into("<I", data, at, new)
+
+    def branch(at, target):
+        return 0x14000000 | (((target - at) // 4) & 0x3ffffff)
+
+    require(data[0x19fee:0x19ffd] == b"setFloorHeight\0" and
+            data[0x19fb3:0x19fc4] == b"resetFloorHeight\0" and
+            data[0x129f5:0x12a0a] == b"chooseManualBoundary\0", "unexpected floor events")
+    # Use the vacated automatic-recording block on this same private page.
+    # Both preview paths rejoin at the original native epilogue.
+    instruction(0x19ca04, 0xf9409ec0, branch(0x19ca04, 0x19ca44))
+    instruction(0x19c1d4, 0x34000b20, 0x34000000 | ((0x19ca08 - 0x19c1d4) // 4 << 5))
+    struct.pack_into("<3I", data, 0x19ca08,
+                     0x3946a288,  # ldrb w8,[x20,#0x1a8]
+                     0x34000008 | (((0x19c888 - 0x19ca0c) // 4 & 0x7ffff) << 5),
+                     branch(0x19ca10, 0x19c338))
+    # Only the explicit manual-confirmation path at 19c67c has s8 set to
+    # the approved preview. The v74 preference path can be disabled on
+    # seacliff, and originally re-reads the active map after commit.
+    # Pass this exact sample to GuardianMapDataMgr +0x1d0 -> MapMgr
+    # +0x48 (SetUserPreferredGroundPlaneHeight). Guardian still owns
+    # cancellation, map changes, spatial validation, and preference lifetime.
+    handoff = 0x19c6e8
+    expected = bytes.fromhex("8001003693a240f9680240f9e00313aa080941f900013fd6"
+                             "680240f90900261ee00313aa08e940f9210160b200013fd6")
+    require(data[handoff:handoff + len(expected)] == expected and
+            struct.unpack_from("<I", data, 0x19c690)[0] == 0x1e204008 and
+            struct.unpack_from("<Q", data, 0x5b5ba0 + 0x1d0)[0] == 0x28a518 and
+            struct.unpack_from("<Q", data, 0x5b6650 + 0x48)[0] == 0x2931f0,
+            "unexpected manual floor handoff")
+    struct.pack_into("<6I", data, handoff,
+                     0x3946a288,  # ldrb w8,[x20,#0x1a8]
+                     0x34000168,  # cbz w8,19c718
+                     0x1e283901,  # fsub s1,s8,s8
+                     0x1e202028,  # fcmp s1,#0
+                     0x54000106,  # b.vs 19c718
+                     0xf940a293)  # ldr x19,[x20,#0x140]
+    instruction(0x19c704, 0x1e260009, 0x1e260109)  # fmov w9,s8
+    # Re-arm on resetFloorHeight and state re-entry, including pooled instances.
+    for site, stub, load, parent in ((0x19c548, 0x19ca14, 0xf9400668, 8),
+                                     (0x19c940, 0x19ca20, 0xf9400676, 22)):
+        instruction(site, load, branch(site, stub))
+        struct.pack_into("<3I", data, stub, load, 0x3900001f | (0x1a8 << 10) | (parent << 5),
+                         branch(stub + 8, site + 4))
     # Both donors clear +0x1a8 in the constructor and set it on a manual
     # update. The old minimum could keep an inherited floor below reach.
     require(struct.unpack_from("<I", data, 0x19B7E4)[0] == 0x3906A27F
@@ -78,6 +194,7 @@ def build(apk: bytes) -> bytes:
     adapted = bytearray(original)
     struct.pack_into("<I", adapted, CHECK, cmp_w0(SEACLIFF))
     manual_floor(adapted)
+    ring_contact(adapted)
     return bytes(adapted)
 
 
@@ -125,7 +242,7 @@ def link_pages(stream, volume):
     stream.seek(lib.offset + 40)
     require(struct.unpack("<HHHH", stream.read(8)) == (0xf30a, extent_count, 4, 0),
             "expected inline extents")
-    # Six runs cannot fit in the four inode slots. Allocate one leaf through
+    # The runs cannot fit in the four inode slots. Allocate one leaf through
     # debugfs. This filesystem has no metadata checksums (checked above).
     runs, start = [], 0
     for index, physical in zip((*CHANGED, last), (*private[:-2], private[-1])):
@@ -151,6 +268,7 @@ def verify(volume):
     data = build(volume.inode_at(APK).open().read())
     require(volume.inode_at(LIB).open().read() == data, "installed library differs")
     return {"apk_sha256": APK_PIN, "library_sha256": sha256(data).hexdigest(),
+            "sctrl_geometry_sha256": SCTRL_PIN, "ring_reference_m": list(ring_reference(SCTRL_CONFIG.read_bytes())),
             "shared_pages": len(data) // PAGE - len(CHANGED),
             "private_pages": len(CHANGED) + 1, "extent_pages": 1,
             "recipe_sha256": sha256(Path(__file__).read_bytes()).hexdigest()}

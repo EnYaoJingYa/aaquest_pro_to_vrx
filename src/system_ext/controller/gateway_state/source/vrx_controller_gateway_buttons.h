@@ -9,6 +9,29 @@ struct GatewayButtonState {
     ControllerButtons controls{};
     uint64_t address = 0;
     int64_t last_event_ns = 0;
+    uint64_t trigger_event_ns = 0;
+    uint64_t neutral_since_ns = 0;
+    uint64_t last_radio_ns = 0;
+    uint64_t released_through_ns = 0;
+
+    // An optical tracking gap alone must not cancel a held trigger.
+    // Only consecutive, newer Nordic levels may repair a missed release.
+    bool ReconcileTrigger(uint64_t stamp, float level) {
+        if (!stamp || stamp <= last_radio_ns) return false;
+        if (stamp - last_radio_ns > 10'000'000) neutral_since_ns = 0;
+        last_radio_ns = stamp;
+        if (level != 0 || stamp <= trigger_event_ns) {
+            neutral_since_ns = 0;
+            return false;
+        }
+        if (!neutral_since_ns) neutral_since_ns = stamp;
+        if (stamp - neutral_since_ns < 20'000'000) return false;
+        released_through_ns = stamp;
+        if (!controls.trigger) return false;
+        controls.trigger = 0;
+        return true;
+    }
+
     bool Active(uint64_t current) const {
         return current && address == current && last_event_ns > 0;
     }
@@ -58,7 +81,14 @@ inline int ApplyControllerGatewayEvent(const ControllerGatewayEvent& event,
             // v74 encoder clamps that relaxed range to zero.
             const float pressure = event.value <= 0 ? 0 :
                     (event.value >= 1 ? 1 : event.value);
-            if (event.identifier == 4) next.trigger = pressure;
+            if (event.identifier == 4) {
+                if (event.factory_timestamp <= 0) return -EINVAL;
+                const uint64_t stamp = static_cast<uint64_t>(event.factory_timestamp);
+                if (stamp <= state.released_through_ns && VrxTriggerPressure(pressure)) return -ESTALE;
+                state.trigger_event_ns = stamp;
+                state.neutral_since_ns = 0;
+                next.trigger = VrxTriggerPressure(pressure);
+            }
             else if (event.identifier == 33) next.squeeze = pressure;
             else return -EINVAL;
         } else {

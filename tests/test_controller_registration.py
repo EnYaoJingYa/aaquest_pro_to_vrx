@@ -4,6 +4,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -149,6 +150,9 @@ class Registration(unittest.TestCase):
             sys.path.insert(0, str(ROOT / "src/system_ext/native_services"))
             import imu_profile
             cls.xml = ElementTree.fromstring(xml)
+            sys.path.insert(0, str(ROOT / "tools"))
+            from generate_camera_factory_header import render_header
+            cls.lens_header = render_header(xml, config, 1).decode("ascii")
             cls.rotation_vector = staticmethod(imu_profile._rotation_vector_matrix)
             imu = imu_profile.read_vrx_imu_calibration(xml, config).cpf_from_vio_imu
             cls.cpf_from_body = matrix((*imu.rotation_xyzw, *imu.translation_m))
@@ -169,6 +173,9 @@ class Registration(unittest.TestCase):
     def test_head_service_restart_and_bounded_reopen(self):
         self.assertEqual(execute(self.ext, (), flags=1 << 38)[0], 0)
 
+    def test_qvr_progress_reopens_once_only_on_demand(self):
+        self.assertEqual(execute(self.odm, (IDENTITY,), flags=1 << 41)[0], 0)
+
     def test_controller_reacquisition(self):
         # First two accepted positions in wrist.log were 495 mm apart at 17 ms.
         old = (*IDENTITY[:4], -0.031, 0.001, 0.017)
@@ -178,6 +185,15 @@ class Registration(unittest.TestCase):
     def test_independent_hands_and_release(self):
         for side in (0, 1):
             self.assertEqual(execute(self.ext, (), flags=(1 << 35) | side)[0], 0)
+
+    def test_gateway_recovers_without_resetting_a_healthy_peer(self):
+        jdk = ROOT / "toolchain/local/android-sdk/jdk17tmp/jdk-17.0.20.1+1/bin"
+        with tempfile.TemporaryDirectory(dir=ROOT / "out") as folder:
+            subprocess.run([jdk / "javac.exe", "-J-XX:-UsePerfData", "--release", "8", "-d", folder,
+                            ROOT / "src/system_ext/pose_gateway/java/ControllerPoseHealth.java",
+                            ROOT / "tests/controller_registration/PoseHealthTest.java"], check=True)
+            subprocess.run([jdk / "java.exe", "-XX:-UsePerfData", "-ea", "-cp", folder,
+                            "local.vrx.bridge.PoseHealthTest"], check=True)
 
     def test_camera_ring_transition(self):
         # Real SCTRL captures on wake, one frame at 30 Hz. Keep the earlier
@@ -247,6 +263,21 @@ class Registration(unittest.TestCase):
                 self.assertLess(max(abs(a-b) for a, b in zip(matrix(pose), expected)), 2e-6)
                 relative = product(inverse(matrix(quest)), matrix(pose))
                 self.assertLess(max(abs(a-b) for a, b in zip(relative, matrix(body))), 2e-6)
+
+    def test_calibrated_ray_and_grip_use_same_floor_even_when_looking_down(self):
+        # S1154 gives both hands the same local 5 mm aim offset.
+        s = math.sqrt(0.5)
+        for sign in (-1, 1):
+            head = (-s, 0, 0, s, 0, 1.5, 0)
+            quest = (-s*sign, 0, 0, s*sign, 0, 0.5, 0)
+            wrist = (0, 0, s, s, .2, .82, -.6)
+            for offset in ((.005, 0, 0), (0, -.012, .008)):
+                xyz = product(matrix(wrist), matrix(IDENTITY[:4] + offset))[12:15]
+                point = (*wrist[:4], *xyz)
+                rc, mapped, _ = execute(self.ext, (quest, head, wrist, IDENTITY, point),
+                                        flags=1 << 40)
+                self.assertEqual(rc, 0)
+                self.assertLess(math.dist(mapped[4:], (xyz[0], xyz[1]-1, xyz[2])), 1e-6)
 
     def test_body_gyro_uses_wrist_and_head_registration(self):
         # A local X spin after +90 degrees about Z is world Y.
@@ -333,6 +364,65 @@ class Registration(unittest.TestCase):
                         self.assertEqual(status, 0)
                         observed = product(inverse(quest_from_camera), matrix(body))[12:15]
                         self.assertLess(math.dist(point, observed), 2e-6)
+
+    def test_passthrough_rgb_lines_and_depth_in_factory_frame(self):
+        # Forward via the original XML. Decode via the independent generated
+        # calibration records, including their lens order and extrinsics.
+        # This tests camera input to MR, not its renderer or panel warp.
+        state = self.xml.find("SFConfig/Stateinit")
+        body_from_a = rigid(self.rotation_vector(numbers(state, "ombc")), numbers(state, "tbc"))
+        cpf_from_a = product(self.cpf_from_body, body_from_a)
+        records = [line for line in self.lens_header.splitlines() if line.startswith('    {"')]
+        origins = []
+        for index, name in enumerate(("rgb-left", "rgb-right"), 4):
+            entry = records[index]
+            self.assertTrue(entry.startswith('    {"' + name + '", 2460, 2460, '))
+            focal, center, coeff, rotation, trans = [
+                tuple(map(float, block.split(","))) for block in re.findall(r"\{([^{}\"]+)\}", entry)]
+            lens = self.xml.find(f"Camera[@cam_name='{name}']")
+            optics, rig = lens.find("Calibration"), lens.find("Rig")
+            native = numbers(optics, "radial_distortion")[:4]
+            f = numbers(optics, "focal_length")
+            c = numbers(optics, "principal_point")
+            rows = numbers(rig, "rowMajorRotationMat")
+            camera_from_cpf = product(rigid([rows[i:i+3] for i in (0, 3, 6)],
+                                            numbers(rig, "translation")), inverse(cpf_from_a))
+            decoded = product(cpf_from_a, inverse(rigid([rotation[i:i+3] for i in (0, 3, 6)], trans)))
+            origins.append(decoded[12])
+
+            def radius(theta, k):
+                return theta + sum(v*theta**(3+2*i) for i, v in enumerate(k))
+
+            limit = math.atan(float(optics.get("distortion_limit")))
+            self.assertAlmostEqual(radius(limit, coeff), float(optics.get("undistortion_limit")), delta=1e-6)
+            for i in range(101):
+                t = i * limit / 100
+                self.assertGreater(1 + sum((3+2*j)*v*t**(2+2*j) for j, v in enumerate(coeff)), 0)
+            for depth in (0.4, 1.0, 2.0):
+                for row in (-0.3, 0.0, 0.3):
+                    for col in range(-5, 6):
+                        point = (depth*col/10, depth*row, -depth)
+                        x, y, z = product(camera_from_cpf, matrix((*IDENTITY[:4], *point)))[12:15]
+                        self.assertGreater(z, 0)
+                        rho = math.hypot(x, y)
+                        theta = math.atan2(rho, z)
+                        self.assertLess(theta, limit)
+                        pix = [c[i] + f[i]*v*radius(theta, native)/rho for i, v in enumerate((x, y))]
+                        self.assertTrue(all(0 <= v < 2460 for v in pix))
+                        uv = [(v-center[i])/focal[i] for i, v in enumerate(pix)]
+                        r = math.hypot(*uv)
+                        lo, hi = 0., limit
+                        for _ in range(40):
+                            mid = (lo + hi)/2
+                            if radius(mid, coeff) < r:
+                                lo = mid
+                            else:
+                                hi = mid
+                        scale = z*math.tan(mid)/r if r else 0.
+                        recovered = product(decoded, matrix((*IDENTITY[:4], uv[0]*scale, uv[1]*scale, z)))
+                        self.assertLess(math.dist(point, recovered[12:15]), 1e-5)
+        self.assertLess(origins[0], 0)
+        self.assertGreater(origins[1], 0)
 
     def test_matching_wire_contract(self):
         self.assertEqual((ROOT / "src/odm/vrx_controller_qvr_protocol.h").read_text(),

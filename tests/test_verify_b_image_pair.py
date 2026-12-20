@@ -309,16 +309,19 @@ class ReceiptTests(unittest.TestCase):
             "ssc": folder + "/work/components/ssc-imu-temperature/vrx-ssc-imu-temperature",
         }
         row = {
-            "status": "exact_20261218_odm_b_rebuilt", "target_bytes": odm.IMAGE_BYTES,
-            "target_sha256": odm.TARGET_SHA, "device_access": False,
+            "status": "odm_b_built", "target_bytes": odm.IMAGE_BYTES, "device_access": False,
             "stages": [{"name": "v7-base"}, {"name": "v335-v336-preserve"}],
-            "component_builds": {k: {"path": paths[k], "bytes": n, "sha256": h}
-                                 for k, (h, n) in odm.COMPONENT_SHA.items()},
+            "component_builds": {k: {"path": path, "bytes": 9137, "sha256": sha256(k.encode()).hexdigest()}
+                                 for k, path in paths.items()},
             "inputs": {"stock_odm_sha256": odm.STOCK_ODM_SHA, "quest_odm_sha256": odm.QUEST_ODM_SHA,
                        "quest_vendor_sha256": odm.QUEST_VENDOR_SHA, "quest_system_sha256": odm.QUEST_SYSTEM_SHA,
                        "vrx_persist_sha256": odm.VRX_PERSIST_SHA, "vndk_apex_sha256": odm.VNDK_SHA},
         }
         self.check("odm_b", row)
+        row["component_builds"]["ssc"]["sha256"] = "missing"
+        with self.assertRaisesRegex(ValueError, "component_builds"):
+            self.check("odm_b", row)
+        row["component_builds"]["ssc"]["sha256"] = sha256(b"new build").hexdigest()
         row["component_builds"]["apex"]["path"] = "out/another"
         with self.assertRaisesRegex(ValueError, "component_builds"):
             self.check("odm_b", row)
@@ -342,13 +345,13 @@ class ReceiptTests(unittest.TestCase):
 
         row = {
             "layout": ext.LAYOUT, "source_file_count": 59, "assembly": "final-members", "debugfs_exit": 0,
-            "prebuilt": {ext.sources.POSE: ext.sources.POSE_PIN}, "run": "r", "earlier": "e", "camera": "c", "art": "a",
+            "prebuilt": {ext.sources.POSE: sha256(b"current apk").hexdigest()}, "run": "r", "earlier": "e", "camera": "c", "art": "a",
             "input_sha256": ext.QUEST_SHA,
         }
         with self.assertRaisesRegex(ValueError, "source_file_count"):
             self.check("system_ext_b", row)
         source = row | {"prebuilt": {}, "source_file_count": 60, "pose_run": "pose-a",
-                        "pose_sha256": ext.sources.POSE_PIN}
+                        "pose_sha256": sha256(b"current apk").hexdigest()}
         with patch.object(ext.sources, "gateway") as check, patch.object(ext.base, "sha256", return_value=source["pose_sha256"]):
             self.check("system_ext_b", source)
             check.assert_called_once_with("pose-a")

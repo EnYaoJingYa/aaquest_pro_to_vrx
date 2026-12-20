@@ -11,12 +11,12 @@
 
 ## 成员来源
 
-| 镜像成员 | 来源 | 参考身份或验证依据 |
+| 镜像成员 | 来源 | 验证依据 |
 | --- | --- | --- |
-| `/bin/hw/vrx-clocks-hal` | `src/odm/clocks` | `49094ba2…7f710` |
-| `/bin/vrx-qvr-pose-probe` | `src/odm/qvr_pose_probe` + 工厂 `persist` | `0d8099f3…18c70` |
-| `/bin/vrx-ssc-imu-temperature` | `src/odm/ssc_imu_temperature` | `0c8fc80d…14592` |
-| `/bin/vrx-controller-session` | `src/odm/controller_session` | `426104b6…14cab` |
+| `/bin/hw/vrx-clocks-hal` | `src/odm/clocks` | HIDL 依赖、ARM64 可执行文件与当次产物 |
+| `/bin/vrx-qvr-pose-probe` | `src/odm/qvr_pose_probe` + 工厂 `persist` | 标定来源、编译记录与当次产物 |
+| `/bin/vrx-ssc-imu-temperature` | `src/odm/ssc_imu_temperature` | AIDL 接口、编译记录与当次产物 |
+| `/bin/vrx-controller-session` | `src/odm/controller_session` | 动态依赖、ARM64 可执行文件与当次产物 |
 | `/bin/vrx-controller-head-helper` | `src/odm/build_controller_head_helper.py` | 本机工厂配置、源码构建记录和装入镜像的实际内容 |
 | `/apex/com.meta.xr.apex` | `recipes/images/odm_apex` + `src/odm/xr_apex` | 从本次签名的 APEX 回读合成库和畸变网格 |
 | `odm_sepolicy.cil` / 三个 contexts | `src/odm/policy` 与配方内逐阶段规则 | 最终 `6ff81fec…0e70b` 等 |

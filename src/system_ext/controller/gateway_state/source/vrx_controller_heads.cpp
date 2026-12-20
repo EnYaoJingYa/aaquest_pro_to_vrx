@@ -46,7 +46,18 @@ uint64_t TrackingGeneration() {
     return generation;
 }
 
-std::atomic<bool> head_frozen{false};
+// Low bit blocks registration. Higher bits distinguish a full freeze/thaw
+// between two controller updates even if no hand was awake at the time.
+std::atomic<uint64_t> head_epoch{0};
+
+uint64_t NowNs();
+uint64_t ReadIotFault() {
+    char value[PROP_VALUE_MAX]{}, extra;
+    unsigned long long since = 0, pulse = 0;
+    if (__system_property_get("sys.vrx.iot_stall", value) <= 0 ||
+        sscanf(value, "%llu:%llu%c", &since, &pulse, &extra) != 2) return 0;
+    return IotFaultEpoch(since, pulse, NowNs() / 1'000'000ULL);
+}
 
 uint64_t MountEpoch() {
     uint64_t epoch = 0;
@@ -78,8 +89,12 @@ void* DrainTracking(void* arg) {
         if (!seen && strstr(line, "Tracking Level:") && !strstr(line, "READ AS POSE") &&
             !strstr(line, "InHand:")) {
             seen = true;
-            s.valid = strstr(line, "Valid: Yes") && strstr(line, "Tracking Level: 6DOF") &&
+            const bool timed = strstr(line, "Valid: Yes") &&
                 sscanf(line, "Time: %lf", &s.head) == 1;
+            s.valid = timed && strstr(line, "Tracking Level: 6DOF") &&
+                strstr(line, "PT=1, PV=1, OT=1, OV=1");
+            s.rotation_only = timed && strstr(line, "Tracking Level: 3DOF") &&
+                strstr(line, "PT=0, PV=0, OT=1, OV=1");
         }
         if (!strncmp(line, "Engine State: ", 14))
             s.running = !strncmp(line + 14, "Running", 7);
@@ -117,6 +132,7 @@ TrackingSample ReadProgress() {
                 s = reader.sample;
                 s.mount = mount;
                 s.generation = gen;
+                if (s.rotation_only && s.frames <= 0) s.iot_fault = ReadIotFault();
             }
         } else { close(fds[0]); close(fds[1]); }
     }
@@ -133,15 +149,26 @@ void* Monitor(void*) {
         char budget[PROP_VALUE_MAX]{};
         __system_property_get("sys.vrx.tracking_budget", budget);
         const bool request = state.Observe(s, !strcmp(budget, "ready"));
-        const bool changed = head_frozen.exchange(state.frozen) != state.frozen;
-        if (changed || request || (++polls % 30 == 1 && MountEpoch()))
+        const bool changed = TrackingFrozen() != state.frozen;
+        if (changed) ++head_epoch;
+        if (changed || request || s.iot_fault || (++polls % 30 == 1 && MountEpoch()))
             __android_log_print(ANDROID_LOG_INFO, kTag,
-                "progress running=%d valid=%d dump=%.3f head=%.3f frames=%lld imu=%lld frozen=%d consumed=%d",
+                "progress running=%d valid=%d dump=%.3f head=%.3f frames=%lld imu=%lld frozen=%d consumed=%d rotation_only=%d iot_stall=%d",
                 s.running, s.valid, s.dump, s.head, (long long)s.frames, (long long)s.imu,
-                state.frozen, state.attempted);
-        if (request && MountEpoch() == s.mount && TrackingGeneration() == s.generation) {
+                state.frozen, state.attempted, s.rotation_only, int(s.iot_fault != 0));
+        if (request) {
+            if (MountEpoch() != s.mount || TrackingGeneration() != s.generation ||
+                    (s.iot_fault && ReadIotFault() != s.iot_fault)) {
+                // The owner changed before we sent any request.
+                state.attempted = false;
+                state.Observe({}, false);
+                continue;
+            }
             const int rc = __system_property_set("sys.vrx.tracking_recovery", "1");
-            __android_log_print(ANDROID_LOG_WARN, kTag, "tracking recovery requested rc=%d", rc);
+            __android_log_print(ANDROID_LOG_WARN, kTag, "tracking recovery requested rc=%d cause=%s",
+                                rc, s.iot_fault ? "iot_first_frame_missing" :
+                                s.rotation_only ? "image_counter_stalled" :
+                                state.stalled_inputs ? "sensors_stalled" : "head_stalled");
         }
     }
 }
@@ -391,7 +418,8 @@ int ControllerHeadReader::Start() {
     return qvr;
 }
 
-bool TrackingFrozen() { return head_frozen.load(); }
+uint64_t TrackingEpoch() { return head_epoch.load(); }
+bool TrackingFrozen() { return (TrackingEpoch() & 1) != 0; }
 
 void StartTrackingMonitor() {
     pthread_t worker;
@@ -400,6 +428,15 @@ void StartTrackingMonitor() {
 }
 
 void ControllerHeadReader::Stop() { impl_->Stop(); }
+
+void ControllerHeadReader::ProbeMountedQvr(uint64_t now) {
+    if (!now || !MountEpoch()) return;
+    HeadPose3D unused{};
+    uint64_t captured = 0;
+    const int status = impl_->qvr.Read(now, unused, captured);
+    if (status && __android_log_is_loggable(ANDROID_LOG_DEBUG, "VrxCompat", ANDROID_LOG_INFO))
+        __android_log_print(ANDROID_LOG_WARN, kTag, "QVR before controller pose result=%d", status);
+}
 
 int ControllerHeadReader::Sample(uint64_t target_ns, HeadPose3D& quest_from_head,
                                  HeadPose3D& lenovo_world_from_head) {

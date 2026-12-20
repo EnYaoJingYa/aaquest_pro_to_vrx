@@ -12,16 +12,16 @@
   "historical_manifest_sha256": "655e70078714a84d57149b19816c7676682ec29c2b9f18f68699496756be1703",
   "native": {
     "vrx_android_direct_imu.cpp": {
-      "bytes": 13970,
-      "sha256": "962446930699cba117d134a9aa6c5d494d306de6c66a0704822e954653fa8e5f"
+      "bytes": 14191,
+      "sha256": "ccfd71df257bbb63dd6608e9ce993a55faad4669e14dcba568aee3337ff5a8b3"
     },
     "vrx_android_imu.h": {
       "bytes": 2970,
       "sha256": "01605b37c20f75d7bcf99fa958f1877b39abd7dc7ebc6203a304c58ec7f09f65"
     },
     "vrx_imu_startup_rate.h": {
-      "bytes": 4092,
-      "sha256": "cf88fed8b67d30616b83fac791dade22201e120370a1457dd777905c6c02aeb9"
+      "bytes": 4130,
+      "sha256": "46afa3ad431d794ca518b0874e3c3aa670480fdd2e8e1b61977a256e4250fb89"
     },
     "vrx_meta_camera_calibration.cpp": {
       "bytes": 21089,
@@ -40,8 +40,8 @@
       "sha256": "468ca925243780a9be822e224b93873201d9d59ecee14436831c04fb3764dbc2"
     },
     "vrx_meta_imu.cpp": {
-      "bytes": 28844,
-      "sha256": "ff1deb3ecf74ad59d3b2e44e47e8fd80dcb0c7ead4b21e7948ff0dccd2788698"
+      "bytes": 28485,
+      "sha256": "eee96746b8445b8f7e326a119c61d63aa2b785af0c7fd7a4d59003ad85698361"
     },
     "vrx_meta_imu.h": {
       "bytes": 6436,

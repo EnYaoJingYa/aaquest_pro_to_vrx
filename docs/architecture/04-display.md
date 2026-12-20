@@ -49,7 +49,8 @@ flowchart TB
 
 1. 区分中央横线、局部撕裂与整幅运动重影。对照同一时间段的佩戴反馈和显示记录。
 2. 同步检查头姿时间是否推进，再核对 `VrApi` 的 `FPS`、`Tear`、`Stale` 和最长连续旧帧。计数器的单位与物理面板扫描不同。
-3. 对照取缓冲、GPU 完成、交换和显示节奏。同步日志正常仍可能存在旧帧。最近一次实测出现 `Tear=0` 与高 `Stale` 同时存在，不能把减少交换等待记作重影已修复。
+3. 对照取缓冲、GPU 完成、交换和显示节奏。同步日志正常仍可能存在旧帧。VRX 主表面通过 v74 的 0x4ad064 选取目标。若背缓冲等待结束时原目标已过且落后不足一周期，在图层选择与预测之前推进至下一次内屏刷新。原厂超时保护和 GPU 栅栏保留。缺少可用内屏时钟时沿用原调度。
+4. BLAST 在 `eglSwapBuffers` 里可以先创建 GPU 栅栏再调用 `queueBuffer`。分析器按线程、上下文和序号匹配，合并嵌套调用。`signaled_before_queue` 计数代表提交前已完成的栅栏，对应有符号的负偏移。结合 `queue_spacing_ms` 识别长短帧交替。
 
 [显示回归测试](../../recipes/images/odm_apex/test_compositor_timing.py)　·　[图形时序分析](../../tools/audit_timewarp.py)　·　[ODM 说明](../ODM_B_USAGE.md)
 

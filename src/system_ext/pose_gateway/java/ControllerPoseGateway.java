@@ -110,6 +110,7 @@ public final class ControllerPoseGateway extends Service {
     private final ServiceConnection connection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             disconnected = false;
+            endpoints.clear();
             endpoints.offer(binder);
         }
 
@@ -169,10 +170,11 @@ public final class ControllerPoseGateway extends Service {
 
     private static final class Source implements AutoCloseable {
         final int slot, type;
-        final LenovoControllerPoseBridge.LocalProbe probe;
+        LenovoControllerPoseBridge.LocalProbe probe;
+        final ControllerPoseHealth health = new ControllerPoseHealth();
         final LenovoControllerInput input;
         final float optimalFrequency;
-        final LenovoControllerHost.VendorPoseChannels channels;
+        LenovoControllerHost.VendorPoseChannels channels;
         volatile LenovoControllerPoseBridge.LocalProbe.Reading lastReading;
         long lastValidMs;
         long lastValidBootNs;
@@ -195,6 +197,11 @@ public final class ControllerPoseGateway extends Service {
 
         void published(int hand, LenovoControllerPoseBridge.LocalProbe.Reading reading) {
             long now = SystemClock.elapsedRealtime();
+            health.accepted(now, reading.bootNs);
+            if (lastValidMs == 0) {
+                Log.i(TAG, "OEM first pose hand=" + hand + " slot=" + slot
+                        + " capture=" + reading.bootNs + " quality=" + reading.predictedQuality);
+            }
             if (lastValidMs > 0 && now - lastValidMs >= 100) {
                 Log.i(TAG, "OEM pose resumed hand=" + hand + " gapMs=" + (now - lastValidMs)
                         + " captureDeltaNs=" + (reading.bootNs - lastValidBootNs)
@@ -202,6 +209,24 @@ public final class ControllerPoseGateway extends Service {
             }
             lastValidMs = now;
             lastValidBootNs = reading.bootNs;
+        }
+
+        void refreshPose(LenovoControllerHost host)
+                throws IOException, android.os.RemoteException {
+            // Do not replay the input ring or synthesize a trigger release
+            // while the optical producer recovers.
+            LenovoControllerHost.VendorPoseChannels next = host.vendorPoseChannels(slot);
+            if (next == null) throw new IOException("Missing replacement channels");
+            try {
+                probe = new LenovoControllerPoseBridge.LocalProbe(host, slot, type, next);
+            } catch (IOException | android.os.RemoteException | RuntimeException failure) {
+                try { next.close(); } catch (IOException ignored) { }
+                throw failure;
+            }
+            LenovoControllerHost.VendorPoseChannels old = channels;
+            channels = next;
+            lastReading = null;
+            old.close();
         }
 
         Source(LenovoControllerHost host, int slot, int type)
@@ -430,7 +455,7 @@ public final class ControllerPoseGateway extends Service {
                 + " raw=" + event.value + " normalized=" + pressureValue(event));
     }
 
-    private ByteBuffer encode(int hand, int slot,
+    private ByteBuffer encode(int hand, long observedEpoch,
                               LenovoControllerPoseBridge.LocalProbe.Reading evidence,
                               LenovoControllerPrediction.PoseSample pose) {
         ByteBuffer message = header(KIND_POSE, hand, true, sequence.incrementAndGet());
@@ -438,7 +463,7 @@ public final class ControllerPoseGateway extends Service {
         message.putLong(evidence.measurementNs);
         message.putFloat(pose.quality);
         message.putInt(1);
-        message.putLong(slotGenerations[slot].get());
+        message.putLong(observedEpoch);
         putPose(message, pose.grip);
         putPose(message, pose.aim);
         putVector(message, pose.linearVelocity);
@@ -593,6 +618,8 @@ public final class ControllerPoseGateway extends Service {
 
     private void work() {
         Context app = getApplicationContext();
+        android.os.PowerManager power = app.getSystemService(android.os.PowerManager.class);
+        ControllerPoseHealth.Session recovery = new ControllerPoseHealth.Session();
         Transport transport = new Transport();
         while (running.get()) {
             if (!handshankStarted) {
@@ -626,8 +653,6 @@ public final class ControllerPoseGateway extends Service {
                 SystemClock.sleep(bound ? 100 : 500);
                 continue;
             }
-            endpoints.poll();
-            disconnected = false;
             Log.i(TAG, "Using fresh HandShank ring descriptors for controller sessions");
             try (LenovoControllerHost host =
                          new LenovoControllerHost(remote, handshank, events)) {
@@ -643,173 +668,230 @@ public final class ControllerPoseGateway extends Service {
                 slotGenerations[0].incrementAndGet();
                 slotGenerations[1].incrementAndGet();
                 transport.attach(host, snapshot(sources));
-                while (running.get() && !disconnected) {
-                    boolean anyActivity = false;
-                    for (int hand = 0; hand < 2; hand++) {
-                        if (invalidBurstRemaining[hand] > 0
-                                && sendInvalid(transport, hand, lastInvalidMs)) {
-                            invalidBurstRemaining[hand]--;
-                        }
-                    }
-                    for (int slot = 0; slot < 2; slot++) {
-                        int hand = handForSlot(sources, slot);
-                        long now = SystemClock.elapsedRealtime();
-                        if (hand < 0) {
-                            if (now < nextConnectProbeMs[slot]) continue;
-                            // Lenovo exposes connected() by polling, not a
-                            // per-device status stream. Probe an unused slot at
-                            // 10 Hz instead of tying it to the live hand's rate.
-                            nextConnectProbeMs[slot] = now + 100;
-                        }
-                        boolean connected = host.connected(slot);
-                        if (!connected) {
-                            if (hand >= 0) {
-                                closeSlot(transport, host, sources, slot, "disconnected");
-                                invalidBurstRemaining[hand] = sendInvalid(
-                                        transport, hand, lastInvalidMs) ? 4 : 5;
+                long nextPowerPoll = 0;
+                boolean awake = false;
+                try {
+                    while (running.get() && !disconnected && endpoints.peek() == remote
+                            && handshankBinder == handshank && !handshankBindingLost) {
+                        long tick = SystemClock.elapsedRealtime();
+                        if (tick >= nextPowerPoll) {
+                            nextPowerPoll = tick + 150;
+                            boolean interactive = power.isInteractive();
+                            if (awake && !interactive) {
+                                recovery.idle();
+                                for (int slot = 0; slot < 2; ++slot) {
+                                    closeSlot(transport, host, sources, slot, "screen off");
+                                    transport.send(invalidate(slot));
+                                }
+                                host.setTracking(false);
                             }
-                            nextConnectProbeMs[slot] = now + 100;
-                            nextSourceRetryMs[slot] = 0;
+                            awake = interactive;
+                        }
+                        if (!awake) {
+                            SystemClock.sleep(50);
                             continue;
                         }
-                        if (hand < 0) {
-                            if (now < nextSourceRetryMs[slot]) continue;
-                            int type = 0;
-                            Source opening = null;
-                            try {
-                                type = host.controllerType(slot);
-                                if (type != 1 && type != 2) {
-                                    throw new IOException("Unknown controller type " + type);
+                        boolean anyActivity = false;
+                        for (int hand = 0; hand < 2; hand++) {
+                            if (invalidBurstRemaining[hand] > 0
+                                    && sendInvalid(transport, hand, lastInvalidMs)) {
+                                invalidBurstRemaining[hand]--;
+                            }
+                        }
+                        for (int slot = 0; slot < 2; slot++) {
+                            int hand = handForSlot(sources, slot);
+                            long now = SystemClock.elapsedRealtime();
+                            if (hand < 0) {
+                                if (now < nextConnectProbeMs[slot]) continue;
+                                // Lenovo exposes connected() by polling, not a
+                                // per-device status stream. Probe an unused slot at
+                                // 10 Hz instead of tying it to the live hand's rate.
+                                nextConnectProbeMs[slot] = now + 100;
+                            }
+                            boolean connected = host.connected(slot);
+                            if (!connected) {
+                                if (hand >= 0) {
+                                    closeSlot(transport, host, sources, slot, "disconnected");
+                                    invalidBurstRemaining[hand] = sendInvalid(
+                                            transport, hand, lastInvalidMs) ? 4 : 5;
                                 }
-                                hand = 2 - type;
-                                if (sources[hand] != null && sources[hand].slot != slot) {
-                                    throw new IOException("Hand slot already registered by "
-                                            + "plugin slot " + sources[hand].slot);
-                                }
-                                opening = new Source(host, slot, type);
-                                if (!host.connected(slot)
-                                        || host.controllerType(slot) != type) {
-                                    opening.close();
+                                nextConnectProbeMs[slot] = now + 100;
+                                nextSourceRetryMs[slot] = 0;
+                                continue;
+                            }
+                            if (hand >= 0 && host.controllerType(slot) != sources[hand].type) {
+                                closeSlot(transport, host, sources, slot, "hand reassigned");
+                                transport.send(invalidate(hand));
+                                nextSourceRetryMs[slot] = now + 100;
+                                continue;
+                            }
+                            if (hand < 0) {
+                                if (now < nextSourceRetryMs[slot]) continue;
+                                int type = 0;
+                                Source opening = null;
+                                try {
+                                    type = host.controllerType(slot);
+                                    if (type != 1 && type != 2) {
+                                        throw new IOException("Unknown controller type " + type);
+                                    }
+                                    hand = 2 - type;
+                                    if (sources[hand] != null && sources[hand].slot != slot) {
+                                        throw new IOException("Hand slot already registered by "
+                                                + "plugin slot " + sources[hand].slot);
+                                    }
+                                    host.setTracking(true);
+                                    long openingEpoch = slotGenerations[slot].get();
+                                    opening = new Source(host, slot, type);
+                                    if (!host.connected(slot)
+                                            || handshank != handshankBinder || endpoints.peek() != remote
+                                            || openingEpoch != slotGenerations[slot].get()
+                                            || host.controllerType(slot) != type) {
+                                        opening.close();
+                                        opening = null;
+                                        throw new IOException(
+                                                "Controller changed while opening session");
+                                    }
+                                    sources[hand] = opening;
                                     opening = null;
-                                    throw new IOException(
-                                            "Controller changed while opening session");
+                                    lastInvalidMs[hand] = 0;
+                                    invalidBurstRemaining[hand] = 0;
+                                    transport.attach(host, snapshot(sources));
+                                    Log.i(TAG, "controller session active hand=" + hand
+                                            + " slot=" + slot + " type=" + type);
+                                } catch (IOException | android.os.RemoteException
+                                         | RuntimeException unavailable) {
+                                    if (opening != null) opening.close();
+                                    logHandSessionFailure(slot, hand, type, unavailable);
+                                    nextSourceRetryMs[slot] = now + 250;
+                                    continue;
                                 }
-                                sources[hand] = opening;
-                                opening = null;
-                                lastInvalidMs[hand] = 0;
-                                invalidBurstRemaining[hand] = 0;
-                                transport.attach(host, snapshot(sources));
-                                Log.i(TAG, "controller session active hand=" + hand
-                                        + " slot=" + slot + " type=" + type);
-                            } catch (IOException | android.os.RemoteException
-                                     | RuntimeException unavailable) {
-                                if (opening != null) opening.close();
-                                logHandSessionFailure(slot, hand, type, unavailable);
+                            }
+                            Source source = sources[hand];
+                            boolean poseValid = false;
+                            try {
+                                long epoch = slotGenerations[source.slot].get();
+                                // LocalProbe owns the independent raw-before/raw-after
+                                // observation. Preserve its exact target and evidence.
+                                LenovoControllerPoseBridge.LocalProbe.Reading evidence =
+                                        source.observe();
+                                boolean stillConnected = host.connected(source.slot);
+                                if (evidence.rawCode != 0 || evidence.endCode != 0
+                                        || evidence.sample == null || evidence.predictionError != null
+                                        || !evidence.calibrated
+                                        || evidence.measurementNs <= 0
+                                        || evidence.targetNs <= 0
+                                        || evidence.predictedQuality <= 0
+                                        || evidence.predictedQuality > 1
+                                        || !stillConnected) {
+                                    throw new IOException("OEM freshness failed raw="
+                                            + evidence.rawCode + " end=" + evidence.endCode
+                                            + " prediction=" + evidence.predictionError
+                                            + " calibrated=" + evidence.calibrated
+                                            + " measurement=" + evidence.measurementNs
+                                            + " endCaptureNs=" + evidence.endBootNs
+                                            + " endCursor=" + evidence.endCursor
+                                            + " target=" + evidence.targetNs
+                                            + " quality=" + evidence.predictedQuality
+                                            + " connected=" + stillConnected);
+                                }
+                                // This exact prediction was bracketed by the two ring reads.
+                                // A second call could cross into an unverified/lost frame.
+                                LenovoControllerPrediction.PoseSample pose = evidence.sample;
+                                if (pose.targetNs != evidence.targetNs
+                                        || handshank != handshankBinder || endpoints.peek() != remote
+                                        || !host.connected(source.slot)
+                                        || host.controllerType(source.slot) != source.type
+                                        || slotGenerations[source.slot].get() != epoch
+                                        || !finitePose(pose.grip.orientationXyzw,
+                                                pose.grip.positionMeters)
+                                        || !finitePose(pose.aim.orientationXyzw,
+                                                pose.aim.positionMeters)) {
+                                    throw new IOException("OEM binding changed");
+                                }
+                                if (!transport.send(encode(hand, epoch, evidence, pose))) {
+                                    throw new IOException("pose transport closed");
+                                }
+                                source.published(hand, evidence);
+                                poseValid = true;
+                            } catch (IOException unavailable) {
+                                logSampleFailure(hand, source, unavailable);
+                                sendInvalid(transport, hand, lastInvalidMs);
+                                LenovoControllerPoseBridge.LocalProbe.Reading r = source.lastReading;
+                                ControllerPoseHealth.Action action = source.health.missing(now,
+                                        r == null ? 0 : r.bootNs,
+                                        r != null && r.rawStatus == 0 && r.rawQuality == 0,
+                                        r != null && r.rawCode == 0 && r.rawQuality > 0);
+                                if (action != ControllerPoseHealth.Action.WAIT) {
+                                    Log.w(TAG, "OEM pose recovery hand=" + hand + " reason=" + action);
+                                    slotGenerations[slot].incrementAndGet();
+                                    try {
+                                        source.refreshPose(host);
+                                    } catch (IOException failed) {
+                                        Log.w(TAG, "Cannot refresh pose hand=" + hand, failed);
+                                    }
+                                }
+                            } catch (android.os.RemoteException | RuntimeException unavailable) {
+                                logSampleFailure(hand, source, unavailable);
+                                sendInvalid(transport, hand, lastInvalidMs);
+                                closeSlot(transport, host, sources, slot,
+                                        "pose session error");
+                                invalidBurstRemaining[hand] = 4;
                                 nextSourceRetryMs[slot] = now + 250;
                                 continue;
                             }
-                        }
-                        Source source = sources[hand];
-                        boolean poseValid = false;
-                        try {
-                            long epoch = slotGenerations[source.slot].get();
-                            // LocalProbe owns the independent raw-before/raw-after
-                            // observation. Preserve its exact target and evidence.
-                            LenovoControllerPoseBridge.LocalProbe.Reading evidence =
-                                    source.observe();
-                            boolean stillConnected = host.connected(source.slot);
-                            if (evidence.rawCode != 0 || evidence.endCode != 0
-                                    || evidence.sample == null || evidence.predictionError != null
-                                    || !evidence.calibrated
-                                    || evidence.measurementNs <= 0
-                                    || evidence.targetNs <= 0
-                                    || evidence.predictedQuality <= 0
-                                    || evidence.predictedQuality > 1
-                                    || !stillConnected) {
-                                throw new IOException("OEM freshness failed raw="
-                                        + evidence.rawCode + " end=" + evidence.endCode
-                                        + " prediction=" + evidence.predictionError
-                                        + " calibrated=" + evidence.calibrated
-                                        + " measurement=" + evidence.measurementNs
-                                        + " endCaptureNs=" + evidence.endBootNs
-                                        + " endCursor=" + evidence.endCursor
-                                        + " target=" + evidence.targetNs
-                                        + " quality=" + evidence.predictedQuality
-                                        + " connected=" + stillConnected);
-                            }
-                            // This exact prediction was bracketed by the two ring reads.
-                            // A second call could cross into an unverified/lost frame.
-                            LenovoControllerPrediction.PoseSample pose = evidence.sample;
-                            if (pose.targetNs != evidence.targetNs
-                                    || !host.connected(source.slot)
-                                    || host.controllerType(source.slot) != source.type
-                                    || slotGenerations[source.slot].get() != epoch
-                                    || !finitePose(pose.grip.orientationXyzw,
-                                            pose.grip.positionMeters)
-                                    || !finitePose(pose.aim.orientationXyzw,
-                                            pose.aim.positionMeters)) {
-                                throw new IOException("OEM binding changed");
-                            }
-                            if (!transport.send(encode(hand, source.slot, evidence, pose))) {
-                                throw new IOException("pose transport closed");
-                            }
-                            source.published(hand, evidence);
-                            poseValid = true;
-                        } catch (IOException unavailable) {
-                            logSampleFailure(hand, source, unavailable);
-                            sendInvalid(transport, hand, lastInvalidMs);
-                        } catch (android.os.RemoteException | RuntimeException unavailable) {
-                            logSampleFailure(hand, source, unavailable);
-                            sendInvalid(transport, hand, lastInvalidMs);
-                            closeSlot(transport, host, sources, slot,
-                                    "pose session error");
-                            invalidBurstRemaining[hand] = 4;
-                            nextSourceRetryMs[slot] = now + 250;
-                            continue;
-                        }
 
-                        // Input is an independent ring. A missed pose sample must
-                        // not leave trigger/squeeze/buttons stuck or delayed.
-                        try {
-                            for (LenovoControllerInput.Event event : source.input.drain()) {
-                                logAnalogEvent(hand, event);
-                                if (!transport.send(encodeInputEvent(hand, event))) {
-                                    throw new IOException("input transport closed");
+                            // Input is an independent ring. A missed pose sample must
+                            // not leave trigger/squeeze/buttons stuck or delayed.
+                            try {
+                                for (LenovoControllerInput.Event event : source.input.drain()) {
+                                    logAnalogEvent(hand, event);
+                                    if (!transport.send(encodeInputEvent(hand, event))) {
+                                        throw new IOException("input transport closed");
+                                    }
+                                    anyActivity = true;
                                 }
-                                anyActivity = true;
+                            } catch (IOException unavailable) {
+                                logInputFailure(hand, source, unavailable);
+                                sendInvalid(transport, hand, lastInvalidMs);
+                                closeSlot(transport, host, sources, slot,
+                                        "input session error");
+                                invalidBurstRemaining[hand] = 4;
+                                nextSourceRetryMs[slot] = now + 250;
+                            } catch (android.os.RemoteException | RuntimeException unavailable) {
+                                logInputFailure(hand, source, unavailable);
+                                sendInvalid(transport, hand, lastInvalidMs);
+                                closeSlot(transport, host, sources, slot,
+                                        "input session error");
+                                invalidBurstRemaining[hand] = 4;
+                                nextSourceRetryMs[slot] = now + 250;
                             }
-                        } catch (IOException unavailable) {
-                            logInputFailure(hand, source, unavailable);
-                            sendInvalid(transport, hand, lastInvalidMs);
-                            closeSlot(transport, host, sources, slot,
-                                    "input session error");
-                            invalidBurstRemaining[hand] = 4;
-                            nextSourceRetryMs[slot] = now + 250;
-                        } catch (android.os.RemoteException | RuntimeException unavailable) {
-                            logInputFailure(hand, source, unavailable);
-                            sendInvalid(transport, hand, lastInvalidMs);
-                            closeSlot(transport, host, sources, slot,
-                                    "input session error");
-                            invalidBurstRemaining[hand] = 4;
-                            nextSourceRetryMs[slot] = now + 250;
+                            // Keep the normal polling cadence during a brief optical
+                            // dropout. Back off only when both hands stay inactive.
+                            if (poseValid || (source.lastValidMs > 0
+                                    && now - source.lastValidMs < 500)) anyActivity = true;
                         }
-                        // Keep the normal polling cadence during a brief optical
-                        // dropout. Back off only when both hands stay inactive.
-                        if (poseValid || (source.lastValidMs > 0
-                                && now - source.lastValidMs < 500)) anyActivity = true;
+                        if (sources[0] == null && sources[1] == null) {
+                            host.setTracking(false);
+                        } else if (recovery.restart(SystemClock.elapsedRealtime(),
+                                sources[0] == null ? null : sources[0].health,
+                                sources[1] == null ? null : sources[1].health)) {
+                            Log.w(TAG, "No usable controller pose after refresh, rebinding OEM clients once");
+                            break;
+                        }
+                        SystemClock.sleep(anyActivity ? 8 : 20);
                     }
-                    SystemClock.sleep(anyActivity ? 8 : 20);
-                }
-                transport.detach(host);
-                for (int hand = 0; hand < 2; hand++) {
-                    if (sources[hand] != null) {
-                        Source source = sources[hand];
-                        transport.resetInput(hand);
-                        sources[hand] = null;
-                        try {
-                            source.close();
-                        } catch (RuntimeException failure) {
-                            Log.w(TAG, "OEM session cleanup failed hand=" + hand, failure);
+                } finally {
+                    transport.detach(host);
+                    for (int hand = 0; hand < 2; hand++) {
+                        if (sources[hand] != null) {
+                            Source source = sources[hand];
+                            transport.resetInput(hand);
+                            sources[hand] = null;
+                            try {
+                                source.close();
+                            } catch (RuntimeException failure) {
+                                Log.w(TAG, "OEM session cleanup failed hand=" + hand, failure);
+                            }
                         }
                     }
                 }
@@ -829,6 +911,7 @@ public final class ControllerPoseGateway extends Service {
                 bound = false;
             }
             endpoints.clear();
+            if (running.get()) SystemClock.sleep(500);
         }
         if (handshankBound) {
             try { app.unbindService(handshankConnection); }

@@ -9,6 +9,12 @@
 
 [统一入口](../tools/build_sources.py)自动安排源码、ART、相机和网关依赖。每轮产出 `out/system_ext_b/source-<运行名>/system_ext_b.img`。本流程使用锁定的 Quest Pro SYSTEM_EXT、VRX SYSTEM_EXT、原厂依赖和本机 persist。无需手工指定以前的输出。
 
+服务和网关允许随源码变化。装配时按当次构建记录核对可执行文件、依赖、镜像内的内容和权限，取消对旧服务大小及摘要的要求。原厂输入、补丁指令位置和来源记录仍需核验。
+
+### 关机充电
+
+关机插电时由 `vr_bootanim.rc` 启动 `/system_ext/bin/vrx-charger`。[原生组件配方](../src/system_ext/native_services/build_system_ext_native.py)沿用 S1154 充电程序的双眼绘制，将电池图标和电量文字统一走 minui 的 180° 旋转路径。每眼按 2280 × 2280 像素和本机 `xr_device_config.json` 里的 `meshOffsetLeft`、`meshOffsetRight` 计算偏移。该设置只影响充电程序。验证时需关机后插电，分别观察图标和数字的朝向，再双眼确认是否重合。开机运行时的画面无法验证此项。
+
 <a id="members"></a>
 ## 装配成员
 
@@ -46,7 +52,9 @@ Quest Pro 和 Quest 3 v74 的 Guardian 使用相同的 `SetFloorHeightChildState
 
 `tools/capture_vrx_compat.py` 采集原厂地面设置日志。`tools/audit_tracking_sessions.py` 的 `boundary_sessions` 按会话记录设置步骤、绘制射线生效时间、左右手超时和桥接层扳机采样。未启用输入诊断时峰值可为空。扳机记录不能证明 Guardian 已将轨迹画到地面。
 
-构建时从锁定的 Quest Pro 分区读取原始 APK。原 APK、证书和权限不变。适配库安装在 `/system_ext/priv-app/Guardian/lib/arm64/libguardian.so`。地面和机身键各占一页，另分配末尾不足一页的数据块和一个 ext4 extent 叶节点。其余 1490 个完整数据页与 APK 共享。此机制只适用于当前只读共享块文件系统。更换 APK 或文件系统布局时构建会停止。
+构建时从锁定的 Quest Pro 分区读取原始 APK。原 APK、证书和权限不变。适配库安装在 `/system_ext/priv-app/Guardian/lib/arm64/libguardian.so`。地面预览、机身键与手柄触地计算各占一页，另分配末尾不足一页的数据块和一个 ext4 extent 叶节点。其余 1489 个完整数据页与 APK 共享。此机制只适用于当前只读共享块文件系统。更换 APK 或文件系统布局时构建会停止。
+
+[手柄触地计算](architecture/05-guardian.md#手柄触地)读取项目内 `inputs/vrx_1154/filesystem/vendor/etc/qvr/ivctrl.yaml`。在 `result.json` 的 `guardian_mr_button` 下核对配置摘要和以米为单位的灯环参考点。原厂坐标转换及测地回放用 `python -B -m unittest discover -s recipes/images/system_ext_b -p test_build_system_ext_b.py` 检查，需使用工程附带的 Python 和原厂 S1154 手柄插件。
 
 实机须确认 Guardian 使用该库。按键应触发 `MR button pressed to enable/disable Passthrough` 和 `method: 6`，再核对状态转换与实际画面。面板的 `method: 5` 不计作实体键验收。原有状态检查依旧可能拒绝切换。
 

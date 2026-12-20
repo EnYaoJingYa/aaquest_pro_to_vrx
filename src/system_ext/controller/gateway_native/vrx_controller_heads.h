@@ -8,6 +8,7 @@
 namespace vrx {
 
 void StartTrackingMonitor();
+uint64_t TrackingEpoch();
 bool TrackingFrozen();
 
 class ControllerHeadReader {
@@ -20,6 +21,7 @@ public:
 
     int Start();
     void Stop();
+    void ProbeMountedQvr(uint64_t now);
 
     // Positive sentinel, distinct from transport errors (negative errno).
     static constexpr int SessionReset = 1;

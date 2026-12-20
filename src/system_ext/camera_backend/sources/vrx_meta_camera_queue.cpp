@@ -204,6 +204,12 @@ size_t MetaCameraQueue::Outstanding() const {
     return pending_.size() + releasing_;
 }
 
+bool MetaCameraQueue::EmptyAndWritable() const {
+    std::lock_guard lock(mutex_);
+    return frames_ && returns_ && !stopped_ && !disconnected_ && !fault_ &&
+           pending_.empty() && !releasing_ && frames_->availableToWrite() > 0;
+}
+
 int MetaCameraQueue::Fault() const {
     std::lock_guard lock(mutex_);
     return fault_;

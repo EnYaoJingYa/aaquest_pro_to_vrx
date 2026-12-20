@@ -61,7 +61,10 @@ flowchart TB
     choice --> draw
     pad -->|指向与按住| draw
     ring --> confirm
-    draw --> confirm
+    draw --> paint["投影地面点 · 插值绘制 · 网格填充"]:::quest
+    paint --> valid{"轮廓生成与边界检查通过？"}:::quest
+    valid -->|通过| confirm
+    valid -->|需要重画| draw
     old --> next
     confirm --> next
     classDef quest fill:#E3EDFF,stroke:#3464AD,color:#122F61
@@ -75,10 +78,32 @@ flowchart TB
 | 责任点 | 代码或记录 | 如何核对 |
 | --- | --- | --- |
 | 设置入口 | [产品默认值](../../recipes/images/product_b/build_product_b.py) | `auto_stationary_in_vr_home` 与 `auto_stationary_in_vr_home_v2` 默认设为 0。核对设备实际状态和是否沿用旧边界。 |
-| 地面预览 | [manual_floor](../../src/system_ext/config/guardian_mr_button.py) | 新实例第一次有效的手动高度初始化预览。后续保留原厂的下压和微调。确认有手动更新记录。 |
+| 地面预览 | [manual_floor](../../src/system_ext/config/guardian_mr_button.py) | 进入或重设时清除本轮手动采样标记。自动地面仅供预览，收到有效手动高度后才能提交 `setFloorHeight`。保留下压、微调、取消和选择手动边界。确认后把同一个高度交给原厂 `SetUserPreferredGroundPlaneHeight`。地图切换、取消和清除仍由 Guardian 管理。检查实际高度、手动确认和偏好更新日志。 |
 | 绘制输入 | [状态与射线分析](../../tools/audit_tracking_sessions.py) | 关联同一设置会话内的地面、射线窗口、扳机和超时。输入采样本身不能证明射线命中了地面。 |
 | 空间复用 | [状态采样](../../tools/capture_vrx_compat.py) | 锚点无效、定位失败和重新注册分别统计。重戴后核对同一房间的地面与边界。 |
 
-用户实测仍有异常，定位与边界通过前请勿依赖虚拟边界走动。
+### 原厂 v74 怎样判断画线围出了区域
+
+Quest Pro 和 Quest 3 的 `Guardian.apk` 包含逐字节相同的 `libguardian.so`。在房间尺度模式，用户把手柄指向地面，按住扳机沿空地边缘画线。可以让笔迹稍微越过起点。原地模式使用预设圆形。
+
+1. `GuardianRoomscalePaintingHelper` 把地面落点转换到 256 × 256 的网格。第一点从 `0x410258` 开始处理，续笔从 `0x4107ac` 开始，沿同一笔的相邻点插值。
+2. `0x4f2b28` 画有宽度的笔迹。网格发生变化时，`GuardianSystem::FloodFillTiles`（`0x4f25f0`）从外侧填充，判断哪些格子已被围住。按住扳机期间就会计算。
+3. 后续从网格提取平滑轮廓（`0x4f3b68`）。`FinalizePoints` 检查的是生成的多边形首尾，不能据此推算用户松开扳机时的吸附距离。边界能否确认还取决于后续检查。
+
+[离线回放测试](../../recipes/images/system_ext_b/test_build_system_ext_b.py)给原厂库和适配库输入相同的地面落点，比较全部 65,536 个格子。2 米见方的测试路径在一条边中间留 10 厘米缺口时中心填满，留 20 厘米时中心为空，补一笔跨过缺口后填满。两笔间缺一整边时中心仍为空。数值仅适用于该组轨迹，不能设为通用阈值。测试跳过界面、轮廓发布与保存，不覆盖实际射线投影、手柄失追或房间定位。
+
+### 手柄触地
+
+原厂 v74 的 `InputSourceView` 从手柄的局部几何点计算世界坐标最低点。S1154 的 VRX 有实体灯环。[测地适配](../../src/system_ext/config/guardian_mr_button.py)在本机 S1154 的 `vendor/etc/qvr/ivctrl.yaml` 同一份配置中读左右各 14 个灯珠，取左右外排各 7 个点的共同中心。通过联想 `Pose::to_qvr_pose` 和 `getPoseWithPrediction` 验证从 SCTRL 到手柄本体的轴映射为 `(x,z,-y)`。
+
+仅在原厂手柄位姿和点集有效时，额外参与最低点计算。点随当前姿态旋转，先前的点集仍参与比较。手势分支、轮廓填充和碰撞检测不变。外排灯珠中心是环面参考点，原厂配置没有外壳厚度，不能把计算值当作实测地面。用户反馈灯环贴地且按键朝下时仍悬空，需在本次适配后重新验证确认高度、抬手后的预览和绘制时的高度。
+
+### 实机排查
+
+开启诊断后，`VrxCompat floor_ray` 记录同一配准变换下的联想原厂射线原点和方向。分析工具仅在手动地面已确认、绘制窗口开启、对应手扳机按下且预测时间有效时，按该高度求交并记录 `estimated_floor_hits`。它用于核对空间基准，无法代替 Guardian 实际命中或保存结果。Quest 端继续接收手柄本体位姿，避免对握持点和射线做两次偏移。
+
+用户已能用手柄定位地面。实测进入绘制后地面仍有偏差，轮廓未正常闭合。定位与边界通过前请勿依赖虚拟边界走动。
+
+检查每个绘制窗口的 `pose_timeouts`、`prediction_warnings` 和 `failed_dialog`。超时记录附带最近一次扳机样本是否大于半量程，缺少样本时为未知。该字段不决定按键行为。v74 拒绝超过 200 毫秒的手柄预测，联想失追期间不应补画线段、伪造新位姿或自动认可尚未验证的活动区域。
 
 [会话分析](../../tools/audit_tracking_sessions.py)将机身键、拒绝、面板与实体键请求、灰度启动、首个已观测提交分别记录在 `passthrough_attempts`。五秒内按事件顺序关联，遇到新请求、关闭或拒绝就截断。已运行的流可能不再启动，缺少日志不能判为显示失败。每个边界会话单列地面来源、选中的模式、射线窗口、扳机和超时，不从原地圆形推断自由绘制成功。

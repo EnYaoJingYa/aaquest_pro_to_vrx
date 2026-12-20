@@ -28,7 +28,36 @@ public final class LenovoControllerHost implements AutoCloseable {
     private final IBinder remote;
     private final IBinder handshankRemote;
     private final Binder callback;
+    // S1154 IClient is a lifetime token. getResult(1) transfers the two
+    // shared rings but only connect(IClient) participates in nativeResume.
+    private final Binder trackingClient = new Binder(
+            "com.shadowcreator.service.handshank.aidl.IClient");
+    private boolean tracking;
     private boolean closed;
+
+    IBinder poseOwner() {
+        return handshankRemote != null ? handshankRemote : remote;
+    }
+
+    synchronized void setTracking(boolean active) throws RemoteException {
+        if (tracking == active || handshankRemote == null) return;
+        if (closed) throw new IllegalStateException("Closed controller host");
+        Parcel request = Parcel.obtain();
+        Parcel response = Parcel.obtain();
+        try {
+            request.writeInterfaceToken(HANDSHANK_DESCRIPTOR);
+            request.writeStrongBinder(trackingClient);
+            if (!handshankRemote.transact(active ? 2 : 3, request, response, 0)) {
+                throw new RemoteException("HandShank client registration unavailable");
+            }
+            response.readException();
+            tracking = active;
+            android.util.Log.i("ControllerPoseGateway", "HandShank client active=" + active);
+        } finally {
+            response.recycle();
+            request.recycle();
+        }
+    }
 
     public static Intent serviceIntent() {
         return new Intent(ACTION).setClassName(PACKAGE, SERVICE);
@@ -341,7 +370,11 @@ public final class LenovoControllerHost implements AutoCloseable {
     public synchronized void close() throws RemoteException {
         if (!closed) {
             try {
-                call(2, request -> {}, response -> null);
+                try {
+                    setTracking(false);
+                } finally {
+                    call(2, request -> {}, response -> null);
+                }
             } finally {
                 closed = true;
             }

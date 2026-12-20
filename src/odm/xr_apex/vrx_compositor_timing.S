@@ -16,6 +16,7 @@ vrx_slice_index:
 
 .org 0x18
     b       .Lwindow_mode
+    b       .Lnext_target
 
 .org 0x20
     sub     w19, w8, #260
@@ -298,6 +299,66 @@ vrx_slice_index:
 .Lother_surface:
     mov     w0, wzr
     ret
+
+// At 4ad064 v74 has clamped the requested *integer* display index,
+// tolerating a lag up to one tick for front-buffer scanout. On BLAST the
+// previous dequeue may already have crossed that edge. Retarget before
+// layer selection and pose prediction, never after WarpToScreen begins.
+// Leave the stock 6 ms late-slice guard, GPU fences and wake times intact.
+.Lnext_target:
+    fmov    d8, d0
+    mov     w8, #0x4378
+    ldr     w9, [x19, x8]
+    cmn     w9, #1
+    b.ne    .Ltarget_done
+    add     x8, x19, x8
+    ldr     w9, [x8, #0x138]
+    ldr     w10, [x8, #0x13c]
+    adr     x11, .Lmode
+    ldp     w12, w13, [x11]
+    cmp     w9, w12
+    ccmp    w10, w13, #0, eq
+    b.ne    .Ltarget_done
+    add     x8, x19, #0x13, lsl #12
+    ldrb    w9, [x8, #0x1b0]
+    cbz     w9, .Ltarget_done
+    // Only the verified VRX panel uses timer sampling with device type -1.
+    // The same source and monitor fields are checked by the ACK gate.
+    ldr     x0, [x24, #0x18]
+    cbz     x0, .Ltarget_done
+    ldr     w8, [x0, #0x90]
+    cmp     w8, #1
+    b.ne    .Ltarget_done
+    ldrb    w8, [x0, #0x188]
+    cbnz    w8, .Ltarget_done
+    ldrb    w8, [x0, #0xa0]
+    tbz     w8, #0, .Ltarget_done
+    ldr     w8, [x0, #0xb8]
+    tbnz    w8, #31, .Ltarget_done
+    ldr     x0, [x0, #0xb0]
+    cbz     x0, .Ltarget_done
+    adr     x1, .Levent
+    bl      quest_strcmp
+    cbnz    w0, .Ltarget_done
+    ldr     x0, [x24, #0x18]
+    bl      quest_refresh
+    fcvtas  w8, s0
+    adr     x9, .Lmode
+    ldr     w9, [x9, #8]
+    cmp     w8, w9
+    b.ne    .Ltarget_done
+    ldr     x0, [x24, #0x18]
+    bl      quest_frame_now
+    fsub    d1, d0, d8
+    fcmp    d1, #0.0
+    b.le    .Ltarget_done
+    fmov    d2, #1.0
+    fcmp    d1, d2
+    b.hs    .Ltarget_done
+    frintp  d8, d0
+.Ltarget_done:
+    fmov    d0, d8
+    b       quest_target_resume
 
 .Lbrand_key:  .asciz "ro.product.vendor.brand"
 .Ldevice_key: .asciz "ro.product.vendor.device"

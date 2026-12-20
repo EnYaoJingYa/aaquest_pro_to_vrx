@@ -191,6 +191,18 @@ inline int AlignControllerBodyToQuest(const HeadPose3D& quest_from_head,
     return ValidHeadPose(quest_from_body) ? 0 : -EPROTO;
 }
 
+// Preserve the plugin's calibrated body-to-point transform. Using the
+// aligned body's origin avoids introducing a second floor or head reference.
+inline HeadPose3D RegisteredPoint(const HeadPose3D& body, const HeadPose3D& point,
+                                  const HeadPose3D& aligned, const std::array<float,4>& rotation) {
+    const auto offset = Rotate3(rotation, {point.position[0] - body.position[0],
+                                          point.position[1] - body.position[1],
+                                          point.position[2] - body.position[2]});
+    return {Normalize4(Multiply4(rotation, point.rotation)),
+            {aligned.position[0]+offset[0], aligned.position[1]+offset[1],
+             aligned.position[2]+offset[2]}};
+}
+
 // Predict the Quest head from the new QVR head using the preceding
 // registration. Common head motion cancels, including a fast head turn.
 // A discontinuity invalidates the pair, never add a correction to the hand.
@@ -338,8 +350,8 @@ inline int RegisterControllerSample(const HeadPose3D& quest_head, const HeadPose
                                     const HeadPose3D& body, uint64_t target, uint64_t now,
                                     HeadPose3D& output, std::array<float, 4>& world_rotation) {
     if (!ControllerTargetFresh(target, now)) return -ESTALE;
-    // A single rigid registration preserves the hand relative to the head
-    // in both camera views, including when the two head estimates differ in roll.
+    // Keep the full calibrated camera transform. Only the Quest map owns
+    // the floor plane, which cannot be copied as a Y height into QVR.
     return AlignControllerBodyToQuest(quest_head, vrx_head, body, output, world_rotation);
 }
 

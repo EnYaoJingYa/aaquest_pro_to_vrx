@@ -75,9 +75,25 @@ struct MetaCameraFmqSourceConfig {
     // gain and shutter properties. The endpoint writes the FMQ bytes itself.
     std::function<int(std::span<const MetaCameraCapturedPair>, MetaCameraFrameSetMapping&)> map_frame;
     // VRX 1154 configures its native stereo peer matcher to align mid-exposure
-    // in the shared camera clock. This flag only controls pair selection.
+    // in the shared camera clock. Pair and publish at that same phase.
     bool align_exposure_midpoints = false;
+    bool watch_iot_start = false;
     size_t CameraCount() const { return 2 * streams.size(); }
+};
+
+// The SDK may supply both stereo readers continuously without a single
+// publishable IOT frame set. Measure only time with a free, healthy FMQ.
+struct IotFirstFrame {
+    uint64_t since_ms = 0, last_ms = 0;
+    bool Expired(uint64_t now, bool writable) {
+        if (!writable || !now) {
+            since_ms = last_ms = 0;
+            return false;
+        }
+        if (!last_ms || now < last_ms || now - last_ms > 1000) since_ms = now;
+        last_ms = now;
+        return now - since_ms >= 3000;
+    }
 };
 
 // Continuous Lenovo acquisition -> original Meta image buffers -> FMQ ->
@@ -119,6 +135,10 @@ private:
     void Fail(int error) noexcept;
     int StartLocked();
     int StopLocked();
+    void SignalIotStall(uint64_t now);
+    IotFirstFrame first_frame_{}; // control_ and the existing return worker
+    uint64_t fault_since_ms_ = 0, last_signal_ms_ = 0;
+    bool iot_start_failed_ = false;
     unsigned capture_reopens_ = 0;
     unsigned returned_since_start_ = 0;  // guarded by control_
     std::atomic<unsigned> committed_since_start_{0};
@@ -136,6 +156,7 @@ private:
     std::atomic<bool> disconnected_{false};
     std::atomic<bool> accepting_{false};
     uint64_t packet_id_ = 0;
+    uint64_t tracking_skew_rejects_ = 0;
     uint64_t mr_pair_rejects_ = 0;
     std::array<uint64_t, 4> last_capture_tracking_ns_{};
     std::array<uint64_t, 4> last_capture_processing_ns_{};

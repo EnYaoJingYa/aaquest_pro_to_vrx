@@ -17,11 +17,15 @@ def body(name, signature, end):
 
 
 def compile_probe(folder):
+    first = body("vrx_meta_camera_fmq_source.h", "struct IotFirstFrame", "// Continuous Lenovo")
+    exposure = body("vrx_meta_camera_fmq_source.cpp", "constexpr bool ExposureCenter(",
+                    "\n}\n}")
     reader = body("vrx_qvr_camera.cpp", "constexpr int TrackingReadStatus(", "constexpr bool RetryDroppedFrame(")
     stall = body("vrx_meta_camera_stream.cpp", "constexpr bool StalledReader(", "\n}\n}")
     native = body("vrx_meta_camera_fmq_source.cpp", "int MetaCameraFmqSource::DrainReturned()",
                   "int MetaCameraFmqSource::PeerDisconnected()")
-    color = body("vrx_meta_color_endpoint.cpp", "                if (source_->ReleaseFailed())",
+    deadline = body("vrx_meta_color_endpoint.cpp", "struct ColorDeadline", "bool Transient(")
+    color = body("vrx_meta_color_endpoint.cpp", "                if (source_->ReleaseFailed() || stalled)",
                  "                if (Transient(status))")
     budget = body("vrx_meta_color_endpoint.cpp", "                    if (release_reopens &&",
                   "                    if (!frames")
@@ -29,7 +33,8 @@ def compile_probe(folder):
                  "    time_us = static_cast")
     fixture = (Path(__file__).parent / "camera_recovery/probe.cpp").read_text(encoding="utf8")
     cpp = folder / "camera.cpp"
-    cpp.write_text(fixture.replace("// NATIVE", reader + stall + "\n}\n" + native).replace("// COLOR", color)
+    cpp.write_text(fixture.replace("// FIRST_FRAME", first)
+                   .replace("// NATIVE", exposure + "\n}\n" + reader + deadline + stall + "\n}\n" + native).replace("// COLOR", color)
                    .replace("// DRAWS", draws).replace("// BUDGET", budget), encoding="utf8")
     elf = folder / "camera.elf"
     subprocess.run([
@@ -107,3 +112,30 @@ class CameraRecovery(unittest.TestCase):
 
     def test_no_rearm_without_sustained_returns(self):
         self.check_case(19)
+
+    def test_discrete_aec_centers_and_strict_quest_limit(self):
+        self.check_case(20)
+
+    def test_future_missing_and_overflowing_exposure(self):
+        self.check_case(21)
+
+    def test_empty_native_ring_only_defers_before_acquire(self):
+        self.check_case(22)
+
+    def test_stalled_color_reopens_without_detaching_on_backpressure(self):
+        self.check_case(23)
+
+    def test_iot_missing_actual_commit_reopens_twice_and_clears_on_late_frame(self):
+        self.check_case(24)
+
+    def test_iot_backpressure_other_purposes_and_observation_gaps_never_escalate(self):
+        for scenario in (25, 26, 27, 28, 29):
+            with self.subTest(scenario=scenario):
+                self.check_case(scenario)
+
+    def test_iot_first_commit_during_transition_wins_over_timeout(self):
+        self.check_case(30)
+
+    def test_iot_native_error_budget_preserves_witness_only_for_startup(self):
+        self.check_case(31)
+        self.check_case(32)

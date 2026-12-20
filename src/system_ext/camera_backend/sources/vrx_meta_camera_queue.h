@@ -103,6 +103,7 @@ public:
     // stream teardown. Stop alone does not prove it no longer reads images.
     int PeerDisconnected();
     size_t Outstanding() const;
+    bool EmptyAndWritable() const;
     int Fault() const;
 
 private:

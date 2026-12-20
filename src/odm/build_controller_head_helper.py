@@ -19,9 +19,9 @@ import tarfile
 from zipfile import ZipFile
 
 SOURCE_SHA256 = {
-    "vrx_controller_qvr_helper.cpp": "49987f727df1de2292c6caafbb5773b4e23889ed6055c0e02ff06fe304280872",
+    "vrx_controller_qvr_helper.cpp": "54a288630de30500844aeb27442cc3563c7dd36a68823ddb13e143f24eb40684",
     "vrx_controller_qvr_protocol.h": "e1abe9a704de1d1ca9384f66746bd2572eedc66fdf5b66f7c2d2e530c4ce8359",
-    "vrx_controller_head_alignment.h": "cc9c1d5a035574398346839134c1ee507ffd61058596b239fc8753568a833cb2",
+    "vrx_controller_head_alignment.h": "f1de352dbaff9dda6480b68e5d97d51c3372e0163ced35c1cc44d097f381e34d",
     "vrx_qvr_head.cpp": "9895c3be4bbd4d536d0aa46b2cfe12da636fbd9ce8f77be0b34089aa1079f904",
     "vrx_qvr_head.h": "34e7dc195c466b658d9ec35f1b0601f602420374198785fbb010839acc90f424",
 }

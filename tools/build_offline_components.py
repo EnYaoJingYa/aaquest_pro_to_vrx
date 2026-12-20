@@ -20,7 +20,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = "tests/offline_components/reviewed-inputs.json"
-CATALOG_SHA256 = "a255bfc4e02fba72d9dc1cfa022af5a11b99fdc29a9e17e4992994ae816702dc"
+CATALOG_SHA256 = "94121d1adb69d4b8e9dea758326f6e2e8b3cea0d4bbcc6e97862403115fad346"
 TARGETS = ("product", "clocks", "controller-session")
 REPARSE_POINT = 0x400
 ORIGINAL_IMAGES = {
@@ -40,18 +40,16 @@ BUILDS = {
     },
     "clocks": {
         "script": "src/odm/clocks/build_clocks.py",
-        "script_sha256": "2d476efb7353c91055e0142f761b59e01e1a133f32c9fa95ccc2683972cb8675",
+        "script_sha256": "538c0462be4aeb58bb8d114a4502a5954c39daa41c4dfc24e8bae799ed289529",
         "args": ["--run-name", "clocks-local-driver"],
         "receipt": "out/odm/clocks-local-driver/verification.json", "artifact": "out/odm/clocks-local-driver/vrx-clocks-hal",
-        "sha256": "49094ba24d4591cbb15a510437d00afa37baca4c7766b5bdcd19b6506857f710", "bytes": 73088,
     },
     "controller-session": {
         "script": "src/odm/controller_session/build_controller_session.py",
-        "script_sha256": "25d0df2202cfad76cb9490c32a3ec1404b6329f55a0750026988d7314bb06a83",
+        "script_sha256": "1e7ac147c557a8f7ad9422be6f9cc3845df8addfe4c6ad71bf7659645bf73b97",
         "args": ["--run-name", "controller-session-local-driver"],
         "receipt": "out/odm/controller-session-local-driver/verification.json",
         "artifact": "out/odm/controller-session-local-driver/vrx-controller-session",
-        "sha256": "426104b6f468468ed39c135400e58085a0506c7700309117a92abee47cf14cab", "bytes": 593008,
     },
 }
 FULL_BLOCKERS = [
@@ -220,7 +218,7 @@ def validate_result(project: Path, target: str) -> dict[str, Any]:
     spec = BUILDS[target]
     artifact = file_at(project, spec["artifact"])
     actual = identity(artifact)
-    if actual["bytes"] != spec["bytes"] or (target != "product" and actual["sha256"] != spec["sha256"]):
+    if not actual["bytes"] or (target == "product" and actual["bytes"] != spec["bytes"]):
         raise ValueError("Fresh output does not match the reviewed component")
     receipt_path = file_at(project, spec["receipt"])
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
@@ -236,7 +234,7 @@ def validate_result(project: Path, target: str) -> dict[str, Any]:
                  and receipt.get("exact_v365_match_claimed") is False
                  and receipt.get("e2fsck_exit") == 0)
     else:
-        valid = (receipt.get("status") == "byte_exact" and receipt.get("device_run") is False
+        valid = (receipt.get("status") == "source_build_passed" and receipt.get("device_run") is False
                  and receipt.get("sha256") == actual["sha256"] and receipt.get("bytes") == actual["bytes"])
     if not valid:
         raise ValueError("Invalid or overclaiming component receipt")

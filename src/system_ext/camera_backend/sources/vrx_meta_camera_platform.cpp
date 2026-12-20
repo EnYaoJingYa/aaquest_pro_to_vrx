@@ -142,6 +142,9 @@ int MapVrx1154IotFrames(std::span<const MetaCameraCapturedPair> frames,
 
 void BindWorldPurpose(MetaCameraEndpointConfig& endpoint, std::string_view purpose) {
     endpoint.world_purpose = purpose;
+    // Copies of the IOT endpoint also serve object, hand and MR clients.
+    // Only the head-tracking consumer owns first-frame recovery.
+    endpoint.source.watch_iot_start = purpose == "iot";
     endpoint.source.map_frame = [window = endpoint.source.max_start_delta_ns, mask = VrxSlotMask(purpose),
                                  mono = purpose == "mr_monochrome"](
             std::span<const MetaCameraCapturedPair> frames, MetaCameraFrameSetMapping& mapping) {
@@ -300,8 +303,8 @@ int BindVrx1154TrackingCamera(VrxMetaCameraSystem& system,
                 source.streams[1].tracking_clock != MetaTrackingClock::host_monotonic)
             return -ENODEV;
         // Both native tracking devices request stereo_sync_align_mid_exp in
-        // trinity.txt. Match the physical exposures at that phase, leaving
-        // each eye's SOF and exposure duration intact for the Meta consumer.
+        // trinity.txt. Publish each calibrated center with its measured
+        // exposure duration. Avoid mixing a midpoint match with SOF output.
         source.align_exposure_midpoints = true;
         constexpr uint64_t kMaxCaptureSpreadNs = 1'000'000;
         if (!source.max_start_delta_ns) source.max_start_delta_ns = kMaxCaptureSpreadNs;

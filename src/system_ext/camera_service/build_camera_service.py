@@ -1,4 +1,4 @@
-"""Compile only the V365 Build2 camera service, with no deployment effects."""
+"""Link the camera service against the backend from the same source build."""
 from __future__ import annotations
 
 import argparse
@@ -17,12 +17,19 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 BACKEND = HERE.parent / "camera_backend"
 TARGET = "vrx-meta-camera-service"
-TARGET_SHA256 = "8abf0168258cff0da1facd7999aa4c595ac9b313a9f0d001d17c932545a55a9e"
 SOURCE_SHA256 = "d229ff320a4e5e6da7d2ac0ebd60bcd50a2706736b57176b846834ae9a858c52"
 CATALOG_SHA256 = "dd4e6c32b9e09ee74ab288c457424e410a2ae381bc5670b1e3c2244ff875139b"
 STOCK_LIBS = ("liblog.so", "vendor.oculus.hardware.sensors@1.0.so")
 GSI_LIBS = ("libc++.so", "libhidlbase.so", "libutils.so")
 CRT = ("crtbegin_dynamic.o", "crtend_android.o")
+
+
+def check_executable(path):
+    data = path.read_bytes()
+    # ELF64 little-endian, ET_DYN (PIE), EM_AARCH64, dynamic backend dependency.
+    if (data[:7] != b"\x7fELF\x02\x01\x01" or data[16:20] != b"\x03\0\xb7\0"
+            or b"libvrx_meta_camera_backend.so\0" not in data):
+        raise ValueError("Unexpected Android camera executable")
 
 
 def backend_support():
@@ -138,18 +145,18 @@ def main(argv=None, *, fresh_links=None):
                                   "error_count":run.stderr.count(b"error:"),
                                   "undefined_count":run.stderr.count(b"undefined symbol:")}))
                 return 2
+        check_executable(target)
         actual = support.fmt(target, 3)
-        exact = actual == {"bytes": 102448, "sha256": TARGET_SHA256}
         record = {"mode": "standalone_service", "service": actual,
-                  "known_B_reference_exact": exact,
-                  "linked_fresh_verified_B_backend": support.digest(selected_backend) == support.EXPECTED,
+                  "source_sha256": support.digest(source), "catalog_sha256": support.digest(catalog),
+                  "source_lock_sha256": support.digest(BACKEND / "build2-ordinary-lock.json"),
+                  "service_link_exit": run.returncode,
                   "linked_backend_sha256": support.digest(selected_backend), "readback_used_as_input": False,
                   "device_operations": [], "deployment_eligible": False}
         with (result / "receipt.json").open("x", encoding="utf-8") as stream:
             json.dump(record, stream, indent=2)
-        print(json.dumps({"service_link_exit": 0, "bytes": actual["bytes"],
-                          "known_B_reference_exact": exact}))
-        return 0 if exact else 3
+        print(json.dumps({"service_link_exit": 0, **actual}))
+        return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
         print("ERROR: Pinned offline service input, private staging, or build prerequisite did not verify.",
               file=sys.stderr)

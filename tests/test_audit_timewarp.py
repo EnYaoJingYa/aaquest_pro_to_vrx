@@ -69,9 +69,30 @@ class TimewarpTraceTests(unittest.TestCase):
         result = advancing_frames(samples, frames, [{"vsync_ns": 6000000000, "period_ns": 11111000}])
         self.assertEqual(result["bracketed_frames"], 1)
         self.assertEqual(result["frames"][0]["nearby_sde_ns"], 6000000000)
+        # GPU completion may precede BLAST queueing. Both must be in the
+        # same valid head-motion window, including the late submit.
+        swaps = [(6.0, 6.4, 6.2), (6.0, 7.2, 6.2), (6.0, 6.2, 5.9)]
+        self.assertEqual(advancing_frames(samples, swaps, [])["bracketed_frames"], 1)
         self.assertEqual(advancing_frames([], frames, [])["unclassified_frames"], 3)
         with self.assertRaisesRegex(ValueError, "Multiple boots"):
             advancing_frames(samples + [row(13, 12, "other")], frames, [])
+
+    def test_blast_swap_fence_precedes_queue(self):
+        thread = "OVR::TimeWarp-7 ( 1) [001] .... "
+        stream = "driver=kgsl-timeline timeline=gpu-OVR::TimeWarp(7) context=89 seqno=4"
+        result = timing([
+            thread + "1.000: tracing_mark_write: B|1|dequeueBuffer",
+            thread + "1.001: tracing_mark_write: B|1|dequeueBuffer",
+            thread + "1.002: tracing_mark_write: B|1|eglSwapBuffers",
+            thread + "1.003: dma_fence_init: " + stream,
+            "worker 1.004: dma_fence_signaled: " + stream,
+            thread + "1.005: tracing_mark_write: B|1|queueBuffer",
+            thread + "1.006: tracing_mark_write: B|1|queueBuffer",
+        ])
+        self.assertEqual((result["completed"], result["incomplete"]), (1, 0))
+        self.assertEqual(result["signaled_before_queue"], 1)
+        self.assertEqual(result["dequeue_to_fence_ms"]["p50"], 4)
+        self.assertEqual(result["queue_to_fence_ms"]["p50"], -1)
 
     def test_no_completed_frames(self):
         with self.assertRaises(ValueError):

@@ -37,6 +37,8 @@ class CompositorTimingTests(unittest.TestCase):
             dt = ROOT / "inputs/vrx_1154/partitions"
             panel = load_panel(dt / "dtbo_a.img", dt / "dtbo_b.img")
             cls.code = timing.assemble(ndk, Path(directory), ENTRY, panel)
+        cls.target = bytearray(donor[0x4AD000:0x4AE000])
+        timing.write_branch(cls.target, timing.TARGET - 0x4AD000, 0x1E604008, ENTRY + 28 - 0x4AD000)
         cls.window = bytearray(donor[0x47D000:0x47E000])
         for pc, word, offset in ((timing.WINDOW, 0x2A1F03E1, 24),
                                  (timing.AUTO_REFRESH, 0x1A9FA7E1, 56)):
@@ -184,6 +186,32 @@ class CompositorTimingTests(unittest.TestCase):
         self.assertEqual(self.panel(previous=976_740_000, last=987_870_000)[:2], (1, 1))
         self.race = 2
         self.assertEqual(self.panel(previous=976_740_000, last=987_870_000)[:2], (0, 0))
+
+    def test_retarget_only_missed_physical_back_buffer_edge(self):
+        for now, expected, options in (
+            (98.2, 99, {}), (99.0, 99, {}), (99.15, 100, {}), (99.98, 100, {}),
+            (100.1, 99, {}), (float("nan"), 99, {}), (99.5, 99, dict(hz=72)),
+            (99.2, 99, dict(width=3600)), (99.2, 99, dict(simulated=True)),
+            (99.2, 99, dict(source=2)), (99.2, 99, dict(clock=False)),
+            (99.2, 99, dict(device=260, donor=True)), (99.2, 99, dict(timer=False, donor=True)),
+        ):
+            with self.subTest(now=now, options=options):
+                self.panel(**options)
+                vm = self.vm
+                vm.mem_map(0x4AD000, 4096)
+                vm.mem_write(0x4AD000, bytes(self.target))
+                vm.reg_write(arm.UC_ARM64_REG_X19, 0x30000)
+                vm.reg_write(arm.UC_ARM64_REG_X24, 0x44388)
+                def number(n):
+                    return struct.unpack("<Q", struct.pack("<d", n))[0]
+                def current(cpu, pc, size, data):
+                    cpu.reg_write(arm.UC_ARM64_REG_D0, number(now))
+                    cpu.reg_write(arm.UC_ARM64_REG_PC, cpu.reg_read(arm.UC_ARM64_REG_LR))
+                vm.hook_add(UC_HOOK_CODE, current, begin=0x6f3f70, end=0x6f3f70)
+                vm.reg_write(arm.UC_ARM64_REG_D0, number(99))
+                vm.emu_start(timing.TARGET, timing.TARGET + 4, count=150)
+                self.assertEqual(vm.reg_read(arm.UC_ARM64_REG_PC), timing.TARGET + 4)
+                self.assertEqual(vm.reg_read(arm.UC_ARM64_REG_D8), number(expected))
 
     def test_sde_diagnostics_off_by_default(self):
         expected = self.panel(count=8)

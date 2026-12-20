@@ -4,7 +4,10 @@
 #include <android/log.h>
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <sys/system_properties.h>
 #include <limits>
 #include <new>
 
@@ -16,6 +19,23 @@ constexpr char tag[] = "VrxMetaCameraSource";
 // Frame callbacks and lease returns never take this lock.
 std::mutex tracking_transition;
 constexpr unsigned stable_publications = 90;
+uint64_t IotClockMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// S1154 OV7251 pairs synchronize integration centers, not SOFs. Keep
+// measured per-lens offsets. v74 InsideOutHealthMonitor (0x12f9844)
+// flags deltas >= 100 us; never substitute one lens timestamp for another.
+constexpr bool ExposureCenter(uint64_t& start, uint64_t duration, uint64_t arrival) {
+    if (!start || !duration || start > arrival || duration / 2 > arrival - start) return false;
+    start += duration / 2;
+    return true;
+}
+
+constexpr bool TrackingSpreadValid(uint64_t earliest, uint64_t latest) {
+    return earliest && earliest <= latest && latest - earliest < 100'000;
+}
 
 bool IsTransientStartError(int error) noexcept {
     return error == -EALREADY || error == -EBUSY || error == -EAGAIN;
@@ -99,6 +119,9 @@ int MetaCameraFmqSource::StartLocked() {
     if (accepting_) return -EALREADY;
     committed_since_start_ = 0;
     returned_since_start_ = 0;
+    first_frame_ = {};
+    iot_start_failed_ = false;
+    if (fault_since_ms_) SignalIotStall(0);
     // A v74 consumer can enter suspend while still holding any number of its
     // published frames up to the pool/recycle capacity. Keep every lease and
     // its generation intact across the native camera stop/start. The same
@@ -160,6 +183,8 @@ int MetaCameraFmqSource::Stop() {
 
 int MetaCameraFmqSource::StopLocked() {
     accepting_ = false;
+    iot_start_failed_ = false;
+    if (fault_since_ms_) SignalIotStall(0);
     channel_->Stop();
     int native_result = 0;
     for (size_t i = 0; i < slots_.size(); ++i) {
@@ -320,11 +345,9 @@ int MetaCameraFmqSource::EncodeFrameSet(std::span<const MetaCameraCapturedPair> 
                 // In Lenovo discrete AEC the two SOFs move in opposite
                 // directions as exposure durations change. Use each actual
                 // integration center independently. Never copy a peer time.
-                if (mapping.mr_exposure_center) {
-                    const int centered = AlignCameraCaptureTime(camera_processing_ns,
-                        observations.read_end_monotonic_ns, sample.duration_ns / 2,
-                        camera_processing_ns);
-                    if (centered) return centered;
+                if (mapping.mr_exposure_center || config_.align_exposure_midpoints) {
+                    if (!native.global_shutter || !ExposureCenter(camera_processing_ns,
+                            sample.duration_ns, observations.read_end_monotonic_ns)) return -ESTALE;
                 }
                 tracking_ns = camera_processing_ns;
             }
@@ -353,6 +376,22 @@ int MetaCameraFmqSource::EncodeFrameSet(std::span<const MetaCameraCapturedPair> 
                     frame.capture_processing_ns <= last_capture_processing_ns_[index]) return -ESTALE;
             // This producer uses the original non-illuminated camera path.
             // It has no Syncboss light event to advertise.
+        }
+    }
+    if (config_.align_exposure_midpoints) {
+        if (ready.frame_count != 4) return -EPROTO;
+        auto first = ready.frames[0].capture_tracking_ns;
+        auto last = first;
+        for (size_t i = 1; i < ready.frame_count; ++i) {
+            first = std::min(first, ready.frames[i].capture_tracking_ns);
+            last = std::max(last, ready.frames[i].capture_tracking_ns);
+        }
+        if (!TrackingSpreadValid(first, last)) {
+            if (++tracking_skew_rejects_ == 1 || tracking_skew_rejects_ % 60 == 0)
+                __android_log_print(ANDROID_LOG_WARN, tag,
+                    "tracking center skew_ns=%llu rejected=%llu",
+                    (unsigned long long)(last - first), (unsigned long long)tracking_skew_rejects_);
+            return -EAGAIN;
         }
     }
     if (mapping.mr_exposure_center) {
@@ -537,6 +576,10 @@ void MetaCameraFmqSource::Receive(size_t stream, const MetaStereoLease& lease) n
                     }, shared_from_this());
                 committed = publication.committed;
                 if (committed) {
+                    if (config_.watch_iot_start && !committed_since_start_)
+                        __android_log_print(ANDROID_LOG_INFO, tag,
+                            "iot first commit packet=%llu slot=%u",
+                            static_cast<unsigned long long>(packet.packet_id), packet.slot_index);
                     if (committed_since_start_ < stable_publications) ++committed_since_start_;
                     for (size_t i = 0; i < packet.frame_count; ++i) {
                         last_capture_tracking_ns_[i] = packet.frames[i].capture_tracking_ns;
@@ -572,6 +615,22 @@ void MetaCameraFmqSource::Receive(size_t stream, const MetaStereoLease& lease) n
     if (!committed) release(*this);
 }
 
+// A heartbeat, never a restart command. A dead producer cannot leave an
+// actionable fault behind. No property calls in a capture callback.
+void MetaCameraFmqSource::SignalIotStall(uint64_t now) {
+    if (!now && !fault_since_ms_) return;
+    if (now && last_signal_ms_ && now - last_signal_ms_ < 1000) return;
+    const bool changed = !now || !fault_since_ms_;
+    if (changed) fault_since_ms_ = now;
+    last_signal_ms_ = now;
+    char value[PROP_VALUE_MAX]{};
+    if (now) std::snprintf(value, sizeof(value), "%llu:%llu",
+        (unsigned long long)fault_since_ms_, (unsigned long long)now);
+    const int rc = __system_property_set("sys.vrx.iot_stall", value);
+    if (changed) __android_log_print(now ? ANDROID_LOG_WARN : ANDROID_LOG_INFO, tag,
+        "iot first-frame stalled=%d signal=%d", int(now != 0), rc);
+}
+
 int MetaCameraFmqSource::DrainReturned() {
     const int result = channel_->DrainReturned();
     if (result < 0) {
@@ -581,33 +640,58 @@ int MetaCameraFmqSource::DrainReturned() {
     // The recycle worker belongs to the prepared FMQ, not a native capture
     // session. An SDK error must never disable returns on the next wake.
     // Only a real recycle failure above terminates this worker.
-    if (!accepting_) return result;
     std::lock_guard lock(control_);
+    if (iot_start_failed_ && !disconnected_ && !channel_->Fault())
+        SignalIotStall(IotClockMs());
     if (!accepting_ || disconnected_ || error_) return result;
     // The peer can still be releasing leases from before the restart.
     // Require both sustained publication and return progress. A successful
     // native Start or a single stale return must never rearm the budget.
     if (result > 0 && returned_since_start_ < stable_publications)
         returned_since_start_ += static_cast<unsigned>(result);
-    for (const auto& slot : slots_) {
-        if (!slot.capture) continue;
-        const int native = slot.capture->LastError();
-        if (!native) continue;
-        std::lock_guard transition(tracking_transition);
-        if (!accepting_ || disconnected_ || error_) break;
-        if (committed_since_start_ >= stable_publications &&
-                returned_since_start_ >= stable_publications) capture_reopens_ = 0;
-        const int stopped = StopLocked();
-        int status = stopped ? stopped : native;
-        if (!stopped && native == -EIO && !channel_->Fault() && capture_reopens_ < 2) {
-            ++capture_reopens_;
-            status = StartLocked();
+    int native = 0;
+    for (const auto& slot : slots_)
+        if (slot.capture && (native = slot.capture->LastError())) break;
+    const bool waiting = config_.watch_iot_start && !committed_since_start_;
+    const bool expired = waiting && first_frame_.Expired(IotClockMs(), channel_->EmptyAndWritable());
+    if (!expired && fault_since_ms_) SignalIotStall(0);
+    if (!native && !expired) return result;
+    if (!native && capture_reopens_ >= 2) {
+        // Leave healthy readers alive. A spontaneous first commit clears
+        // the heartbeat on the next return-worker poll.
+        if (!committed_since_start_) SignalIotStall(IotClockMs());
+        return result;
+    }
+    std::lock_guard transition(tracking_transition);
+    if (!accepting_ || disconnected_ || error_) return result;
+    bool missing_first = false;
+    {
+        // A late first commit wins. Close the publication gate before
+        // joining readers, but never join them while holding publication_.
+        std::lock_guard publication(publication_);
+        if (!accepting_ || error_) return result;
+        missing_first = waiting && !committed_since_start_ && channel_->EmptyAndWritable();
+        if (!native && !missing_first) return result;
+        accepting_ = false;
+    }
+    if (committed_since_start_ >= stable_publications &&
+            returned_since_start_ >= stable_publications) capture_reopens_ = 0;
+    const int stopped = StopLocked();
+    int status = stopped ? stopped : native;
+    if (!stopped && (!native || native == -EIO) && !channel_->Fault() && capture_reopens_ < 2) {
+        ++capture_reopens_;
+        status = StartLocked();
+    }
+    __android_log_print(status ? ANDROID_LOG_ERROR : ANDROID_LOG_WARN, tag,
+        "native capture fault=%d reopen=%u result=%d retained=%zu missing_first=%d",
+        native, capture_reopens_, status, channel_->Outstanding(), int(missing_first));
+    if (status) {
+        if (missing_first && !stopped && !channel_->Fault() &&
+                (status == -EIO || IsTransientStartError(status))) {
+            iot_start_failed_ = true;
+            SignalIotStall(IotClockMs());
         }
-        __android_log_print(status ? ANDROID_LOG_ERROR : ANDROID_LOG_WARN, tag,
-            "native capture fault=%d reopen=%u result=%d retained=%zu",
-            native, capture_reopens_, status, channel_->Outstanding());
-        if (status) Fail(status);
-        break;
+        Fail(status);
     }
     return result;
 }

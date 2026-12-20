@@ -6,7 +6,7 @@ from math import ceil
 from pathlib import Path
 import re
 
-BUFFER = re.compile(r"OVR::TimeWarp-(\d+).*?\s(\d+\.\d+): tracing_mark_write: B\|\d+\|(dequeueBuffer|queueBuffer)\b")
+BUFFER = re.compile(r"OVR::TimeWarp-(\d+).*?\s(\d+\.\d+): tracing_mark_write: B\|\d+\|(dequeueBuffer|queueBuffer|eglSwapBuffers)\b")
 FENCE = re.compile(r"\s(\d+\.\d+): dma_fence_(init|signaled): driver=kgsl-timeline .*?"
                    r"-OVR::TimeWarp\((\d+)\) context=(\d+) seqno=(\d+)")
 
@@ -65,7 +65,7 @@ def advancing_frames(snapshots, frames, cadence):
         raise ValueError("Multiple boots in tracking samples")
     matches = []
     for start, submit, end in frames:
-        windows = [w for w in progress.windows if w[0] <= start <= end <= w[1]]
+        windows = [w for w in progress.windows if w[0] <= start <= min(submit, end) and max(submit, end) <= w[1]]
         if len(windows) != 1:
             continue
         # A sparse SDE sample is only a nearby event, never a present fence.
@@ -79,6 +79,19 @@ def advancing_frames(snapshots, frames, cadence):
 def timing(lines, log=None, snapshots=None):
     """Match queue operations by thread, then GPU completion by fence identity."""
     starts, queued, pending = {}, {}, {}
+    swapping, before_queue, signaled = set(), {}, {}
+    early = 0
+
+    def complete(key, end):
+        nonlocal early
+        start, submit = pending.pop(key)
+        if start <= min(submit, end):
+            # An already signaled KGSL fence can precede queueBuffer. Retain
+            # the signed offset, never move GPU completion to the next frame.
+            early += int(end < submit)
+            frames.append((start, end, key[0]))
+            timeline.append((start, submit, end))
+            samples.append((submit - start, end - submit, end - start))
     samples, anchors, frames, timeline = [], [], [], []
     total = 0
     for line in lines:
@@ -92,11 +105,26 @@ def timing(lines, log=None, snapshots=None):
         if event:
             tid, stamp, name = event.groups()
             if name == "dequeueBuffer":
-                total += 1
-                starts[tid] = float(stamp)
-                queued.pop(tid, None)
+                # libgui nests the producer's call within the EGL wrapper.
+                if tid not in starts or tid in swapping:
+                    total += 1
+                    starts[tid] = float(stamp)
+                    queued.pop(tid, None)
+                    swapping.discard(tid)
+                    signaled.pop(before_queue.pop(tid, None), None)
+            elif name == "eglSwapBuffers":
+                if tid in starts:
+                    swapping.add(tid)
             elif tid in starts:
-                queued[tid] = (starts.pop(tid), float(stamp))
+                pair = starts.pop(tid), float(stamp)
+                swapping.discard(tid)
+                key = before_queue.pop(tid, None)
+                if key is None:
+                    queued[tid] = pair
+                else:
+                    pending[key] = pair
+                    if key in signaled:
+                        complete(key, signaled.pop(key))
             continue
         event = FENCE.search(line)
         if event:
@@ -104,26 +132,26 @@ def timing(lines, log=None, snapshots=None):
             key = tid, context, sequence
             if kind == "init" and tid in queued:
                 pending[key] = queued.pop(tid)
+            elif kind == "init" and tid in swapping:
+                before_queue[tid] = key
             elif kind == "signaled" and key in pending:
-                start, submit = pending.pop(key)
-                end = float(stamp)
-                if start <= submit <= end:
-                    frames.append((start, end, tid))
-                    timeline.append((start, submit, end))
-                    samples.append((submit - start, end - submit, end - start))
+                complete(key, float(stamp))
+            elif kind == "signaled" and before_queue.get(tid) == key:
+                signaled[key] = float(stamp)
     if not samples:
         raise ValueError("No complete OVR::TimeWarp buffer and KGSL fence pairs")
     report = {"completed": len(samples), "incomplete": total - len(samples)}
+    report["signaled_before_queue"] = early
     for name, values in zip(("dequeue_to_queue_ms", "queue_to_fence_ms", "dequeue_to_fence_ms"), zip(*samples)):
         ordered = sorted(values)
         report[name] = {f"p{q}": round(ordered[ceil(len(ordered) * q / 100) - 1] * 1000, 3)
                         for q in (50, 95, 99, 100)}
     # Completion latency and spacing are separate. A slower fence need not
     # imply a missed frame. Ignore extra fence signals at capture boundaries.
-    for name, column in (("dequeue_spacing_ms", 0), ("fence_spacing_ms", 1)):
+    for name, column in (("dequeue_spacing_ms", 0), ("queue_spacing_ms", 1), ("fence_spacing_ms", 2)):
         threads = {}
-        for pair in frames:
-            threads.setdefault(pair[2], []).append(pair[column])
+        for pair, frame in zip(frames, timeline):
+            threads.setdefault(pair[2], []).append(frame[column])
         gaps = []
         for stamps in threads.values():
             stamps.sort()

@@ -75,14 +75,20 @@ sequenceDiagram
 | 彩色透视 | [彩色源](../../src/system_ext/camera_backend/sources/vrx_qxr_color.cpp) · [彩色端点](../../src/system_ext/camera_backend/sources/vrx_meta_color_endpoint.cpp) · [图像转换](../../src/system_ext/camera_backend/sources/vrx_gpu_yuv_copy.cpp) | 核对双眼配对、GPU 完成与原生归还。彩色流的恢复计数独立。 |
 | Quest 接口 | [相机服务](../../src/system_ext/camera_service/vrx_meta_camera_service.cpp) · [Provider](../../src/system_ext/camera_backend/sources/vrx_meta_camera_provider.cpp) · [追踪适配](../../src/system_ext/tracking/build_system_ext_tracking.py) | 按用途提供流和标定，保留 Quest 外向追踪路径，适配 VRX 缺少内向摄像头的条件。 |
 
+## 四路采集的共同时间基准
+
+S1154 的 `trinity.txt` 对两组 OV7251 使用曝光中点同步。配对后分别用各镜头的 SOF、标定偏移及半曝光时长计算单调时钟下的采集时刻。Quest Pro v74 的 `libtrackingengines.so` 在 0x12f9844 至 0x12f9870 对 100000 ns 及以上的差值记录失败。四路校正后跨度达到此值时归还整组并计数，禁止复制其他镜头的时间。双目透视单独沿用 20 微秒的限制。比较健康报告时还要检查丢帧率、提交速率及 `tracking center skew_ns`，防止仅因丢弃样本而误判同步恢复。
+
 ## 追踪故障的判别顺序
 
 1. 先看引擎处于 `Running` 还是 `Standby`。只在同一次运行区间比较连续的 `Dump Timestamp`、头姿 `Time`、相机 `Total Frame Count` 和 IMU `Total Sample Count`。
-2. 双目原生读取特定阶段的 `-22` 转为可恢复的 I/O 错误。有可写槽且持续返回 `-EAGAIN` 时，首帧窗口为 3 秒，已出帧窗口为 450 毫秒。连续重开上限为两次，提交和归还各满 90 包才恢复额度。重开返回成功后仍要检查数据推进。
+2. S1154 查询当前帧号得到 `-5` 且帧号为 `-1` 时，读取线程还没有借出图像，等待下一次轮询。设备状态、取帧和归还阶段的错误仍独立处理。双目原生读取特定阶段的 `-22` 转为可恢复的 I/O 错误。有可写槽且持续返回 `-EAGAIN` 时，首帧窗口为 3 秒，已出帧窗口为 450 毫秒。连续重开上限为两次，提交和归还各满 90 包才恢复额度。重开返回成功后仍要检查数据推进。彩色流连续三秒返回 `-EAGAIN` 且缓冲池未满时，复用归还失败时的两次重开额度。池满、成功发布或其他返回码会打断计时。
 3. `Valid: Yes` 只描述那条记录。若头姿时间冻结，继续区分相机、IMU、队列以及追踪消费端。历史一次三路停读后 718 ms 发生缺图降级。新一轮出现头姿冻结和相机时间戳异常，尚无证据表明两次故障同源。
 
 [相机使用说明](../SYSTEM_EXT_B_CAMERA_USAGE.md)　·　[恢复测试](../../tests/test_camera_recovery.py)　·　[会话分析](../../tools/audit_tracking_sessions.py)
 
 ## 运行控制
 
-[头姿进度监测](../../src/system_ext/controller/gateway_state/source/vrx_controller_heads.cpp)在控制器服务的独立线程中运行，位姿路径只读取一个原子标志。它只提取追踪状态、时间和计数，不保存原始转储。控制流程见[运行控制图](08-runtime.md)。IMU 两个通道独立判断停更，达到 250 毫秒时检查佩戴和订阅状态。相机帧池满时等待客户端归还。
+[头姿进度监测](../../src/system_ext/controller/gateway_state/source/vrx_controller_heads.cpp)在控制器服务的独立线程中运行，位姿路径只读取一个原子标志。它只提取追踪状态、时间和计数，不保存原始转储。主机侧 `capture_vrx_compat.py` 使用 `dumpsys --pid TrackingService` 在采样前后确认进程一致，USB 中断时标注缺口并在同一启动内重新订阅日志。控制流程见[运行控制图](08-runtime.md)。IMU 两个通道独立判断停更，达到 250 毫秒时检查佩戴和订阅状态。相机帧池满时等待客户端归还。
+
+IMU 的两个直连缓冲区各为 16 KiB，每路容纳 157 条真实样本。环形缓冲被写满并覆盖未读样本时，重新检查佩戴状态和两路原生采样率，清空旧的插值历史，不重复使用被覆盖的样本。停止订阅时先在锁内停写该客户端，最后一个订阅退出后等待采集线程结束。已完成的停止请求返回成功，之前的采集或队列错误单独记录为 `stop complete prior_error=`。无效客户端和启动失败仍返回错误。

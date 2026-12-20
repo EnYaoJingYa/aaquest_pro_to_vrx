@@ -17,16 +17,16 @@ sys.path[:0] = [str(HERE.parent / "native_services"), str(ROOT / "toolchain/loca
 from build_system_ext_native import member, sha_file, verify
 
 PINS = {
-    "etc/selinux/system_ext_sepolicy.cil": "dc9fd9cccbae99fff77051abae6e53adcc91c36e7b08064a8a667849f90e1d91",
-    "etc/selinux/system_ext_sepolicy_and_mapping.sha256": "50c6557e53d86915a305c90f160f2054a3604c9403fb5112a899b986df6a8857",
+    "etc/selinux/system_ext_sepolicy.cil": "406d2b67fe03746a778abb81988922ddb7380c2a0cf918985db351a8717c7ec9",
+    "etc/selinux/system_ext_sepolicy_and_mapping.sha256": "9589d200d469e521f08bce0aacc727049dcc533fd5d96cd03940637561ad5120",
     "etc/init/mrsystemservice.rc": "4e918b37b4ff88b4cc835a697fb5e37be64c00572cd141c43435a1b2dbbc2d1f",
     "etc/init/trackingservice.rc": "9cbf9737e48aadfe9eb2260fed241907a1bf02931f2064f4ba30006337c7e3e7",
     "etc/selinux/system_ext_mac_permissions.xml": "370cb95e0b93a63625f9b88cea9f4bdc2b4deb2b7564cb95b54040fc41953365",
     "etc/selinux/system_ext_file_contexts": "ad5d121ee595308e7215a7ce0b6dfce7f98fe7c9a176f09a5b3ac7ab2637c587",
     "etc/selinux/system_ext_seapp_contexts": "a3b8566421dfb797f59be657b5256b39c3eaee4c09a627f941383302f37a61c3",
-    "etc/selinux/system_ext_property_contexts": "a056dece71299301c365c699d6db425bde8549afc5d709f18228832c8b2ddc36",
+    "etc/selinux/system_ext_property_contexts": "1c4e52e7c85774310edb56f8d14e3f68116c2a2ff284f0f5af00e82c9c24b753",
     "bin/wm": "fdf876c3a68a97ba2cff48a26189c6fdb197acb4b72b917cc16ae90f2a304a4d",
-    "etc/build.prop": "974fad065c1132935a6d452538e9464a6134386e6d934e416a6e0e3e49bbbbf7",
+    "etc/build.prop": "8a290ca867c826502e3758f0232ec03c21dbbe2435f290b96b1dc9ba808507ce",
     "etc/init/vrx-controller-scaffold.rc": "174a812ab6b993fe0defd2a278f623551e72c973fa7581402447cce893ad40ad",
     "etc/init/vrx-usb-diagnostic.rc": "640c7cc491e9972f645f421634ad7f065c101364efd3a60a511f70793670dc57",
     "etc/init/vrx-qxr-bootstrap.rc": "9b49ffd7a13205a94a2d12879693c39a43050816112faa81541c8aed6e9bd2c4",
@@ -141,7 +141,7 @@ def expect(data: bytes, pin: str) -> bytes:
 
 
 def properties(stock: bytes) -> bytes:
-    """Replay USB defaults, V290's fixed-width edit, V331 properties and V365 identity."""
+    """Set the USB defaults and build identity without overriding minui globally."""
     data = replace(stock, b"\npersist.sys.usb.config=none\n", b"\npersist.sys.usb.config=adb\n")
     expect(data, "9b6c1ca0b86c02c2502952d3227c71d0ee3bdd8e3d258ddff4ccede346334375")
     key = b"persist.sys.usb.config=adb\n"
@@ -152,10 +152,8 @@ def properties(stock: bytes) -> bytes:
     if lines and lines[-1]:
         lines.append("")
     lines.extend([
-        "# VRX Quest V331 bundle identity and native split-eye charger layout",
+        "# VRX Quest bundle identity",
         "ro.vrx.rom.version=V365-FULL-FLASH-CANDIDATE",
-        "ro.charger.draw_split_screen=1",
-        "ro.minui.default_rotation=ROTATION_NONE",
     ])
     return ("\n".join(lines) + "\n").encode("ascii")
 
@@ -391,6 +389,7 @@ def assemble(images: dict[str, Path]) -> dict[str, bytes]:
         props: (stock(props).rstrip() + b"\nsys.vrx.head_mounted u:object_r:vrx_head_mount_prop:s0 exact bool\n"
                 b"sys.vrx.tracking_budget u:object_r:vrx_tracking_budget_prop:s0 exact string\n"
                 b"sys.vrx.tracking_recovery u:object_r:vrx_tracking_recovery_prop:s0 exact bool\n"
+                b"sys.vrx.iot_stall u:object_r:vrx_iot_stall_prop:s0 exact string\n"
                 b"persist.debug_sctrlloglevel u:object_r:vendor_public_vendor_default_prop:s0 exact string\n"),
         "bin/wm": (HERE / "vrx_wm.sh").read_bytes(),
         "etc/build.prop": properties(stock("etc/build.prop")),

@@ -47,19 +47,15 @@ struct RingIdentity {
     bool operator==(const RingIdentity&) const = default;
 };
 
-// The factory ABI has global mappings and VRX 1154 exports no DeInit. Each
-// physical type (1=right, 2=left) may bind once in this process; a replacement
-// ring for an already-bound hand requires a new process because reinitializing
-// that type leaks the previous mapping.
+// S1154 poseSharedMemoryInit (0x1b50) ignores type and resets BOTH cursors.
+// The two hands select their halves only in getPoseWithPrediction. Keep one
+// binding for HandShankService's pair, even across radio reconnects.
 std::mutex predictor_mutex;
 ReadPrediction read_pose;
 void* factory_library;
 std::string factory_path;
-struct BoundType {
-    bool bound = false;
-    std::array<RingIdentity, 2> rings{};
-};
-std::array<BoundType, 2> bound_types;
+jobject ring_owner;
+std::array<RingIdentity, 2> bound_rings{};
 
 bool ValidType(int32_t type) {
     return type == 1 || type == 2;
@@ -86,7 +82,7 @@ int CheckRing(const VSharedMemory& memory, int32_t expected_bytes, RingIdentity&
     return 0;
 }
 
-int AttachPredictor(const std::string& path, int32_t type,
+int AttachPredictor(JNIEnv* env, jobject owner, const std::string& path, int32_t type,
                     const VSharedMemory& imu, const VSharedMemory& pose) {
     constexpr int32_t imu_bytes = 512008;
     constexpr int32_t pose_bytes = 27208;
@@ -99,8 +95,8 @@ int AttachPredictor(const std::string& path, int32_t type,
     std::lock_guard lock(predictor_mutex);
     if (factory_library != nullptr) {
         if (path != factory_path) return -ESTALE;
-        BoundType& existing = bound_types[type - 1];
-        if (existing.bound) return identities == existing.rings ? 0 : -ESTALE;
+        if (ring_owner && env->IsSameObject(owner, ring_owner) && identities == bound_rings)
+            return 0;
     }
     const bool first_bind = factory_library == nullptr;
     if (first_bind) {
@@ -127,8 +123,23 @@ int AttachPredictor(const std::string& path, int32_t type,
         }
         return -ENOSYS;
     }
+    jobject next = env->NewGlobalRef(owner);
+    if (!next) return -ENOMEM;
+    if (ring_owner) {
+        // ashmem device/inode alone may be identical after producer death.
+        // Release the old local predictor, never the remote tracking service.
+        auto release = reinterpret_cast<int (*)()>(dlsym(factory_library, "SCTRL_CLI_release"));
+        if (!release) {
+            env->DeleteGlobalRef(next);
+            return -ENOSYS;
+        }
+        release();
+        env->DeleteGlobalRef(ring_owner);
+        ring_owner = nullptr;
+    }
     result = bind(type, {imu, pose});
     if (result != 0) {
+        env->DeleteGlobalRef(next);
         if (first_bind) {
             dlclose(factory_library);
             factory_library = nullptr;
@@ -137,22 +148,24 @@ int AttachPredictor(const std::string& path, int32_t type,
         }
         return result < 0 ? result : -EIO;
     }
-    bound_types[type - 1].bound = true;
-    bound_types[type - 1].rings = identities;
+    ring_owner = next;
+    bound_rings = identities;
+    __android_log_print(ANDROID_LOG_INFO, "VrxControllerPrediction",
+                        "Shared S1154 predictor ready first=%d type=%d", first_bind, type);
     return 0;
 }
 }  // namespace
 
 extern "C" JNIEXPORT jint JNICALL Java_local_vrx_bridge_LenovoControllerPrediction_nativeBind(
-    JNIEnv* env, jclass, jstring directory, jint type,
+    JNIEnv* env, jclass, jobject owner, jstring directory, jint type,
     jint imu_fd, jint imu_bytes, jint pose_fd, jint pose_bytes) {
-    if (directory == nullptr || !ValidType(type)) return -EINVAL;
+    if (!owner || directory == nullptr || !ValidType(type)) return -EINVAL;
     const char* utf = env->GetStringUTFChars(directory, nullptr);
     if (utf == nullptr) return -ENOMEM;
     const std::string path(utf);
     env->ReleaseStringUTFChars(directory, utf);
     if (path.empty() || path.front() != '/') return -EINVAL;
-    return AttachPredictor(path + "/libprediction.so", type,
+    return AttachPredictor(env, owner, path + "/libprediction.so", type,
                            {imu_fd, imu_bytes}, {pose_fd, pose_bytes});
 }
 
@@ -164,7 +177,7 @@ extern "C" JNIEXPORT jint JNICALL Java_local_vrx_bridge_LenovoControllerPredicti
     LenovoPose pose{};
     {
         std::lock_guard lock(predictor_mutex);
-        if (read_pose == nullptr) return -ENODEV;
+        if (!ring_owner || read_pose == nullptr) return -ENODEV;
         const int result = read_pose(type, static_cast<uint64_t>(target_ns), &pose);
         if (result != 0) return result < 0 ? result : -EIO;
     }

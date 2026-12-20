@@ -10,6 +10,27 @@
 
 namespace vrx {
 
+// Only a requested stream with a stationary producer clock can qualify.
+// A stationary headset still has advancing sample timestamps.
+struct QvrProgress {
+    uint64_t last = 0, since = 0;
+    bool attempted = false;
+    bool Check(uint64_t now, uint64_t requested, uint64_t stamp) {
+        if (!requested || now < requested || now - requested > 1'500'000'000ULL) {
+            since = last = 0;
+            return false;
+        }
+        if (!since || now < since || (stamp && stamp != last)) {
+            since = now;
+            last = stamp;
+            return false;
+        }
+        if (attempted || now - since < 6'000'000'000ULL) return false;
+        attempted = true;
+        return true;
+    }
+};
+
 struct HeadPose3D {
     std::array<float, 4> rotation{0, 0, 0, 1};
     std::array<float, 3> position{};

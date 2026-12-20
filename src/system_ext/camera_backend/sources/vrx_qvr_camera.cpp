@@ -52,6 +52,13 @@ constexpr int TrackingReadStatus(int raw, bool stereo) {
     return stereo && raw == -EINVAL ? -EIO : raw;
 }
 
+// S1154 GetCurrentFrameNumber (0x32f68..0x3300c) also returns -5
+// when the ring entry contains frame number -1. No lease exists here.
+// The reader deadlines still apply. Never use this for Acquire or Release.
+constexpr int CurrentFrameStatus(int raw, int number) {
+    return raw == -5 && number == -1 ? -EAGAIN : raw;
+}
+
 int NativeTrackingRead(int raw, bool stereo, const char* stage) {
     const int status = TrackingReadStatus(raw, stereo);
     if (status != raw || raw == -EIO) {
@@ -1167,7 +1174,7 @@ int QvrCamera::ReadColorPair(ConsumeQvrColorPair consume, void* context) {
     Input input{};
     input.number = -1;
     status = device_ops_->current_frame(device_, &input.number);
-    if (status) return status;
+    if (status) return CurrentFrameStatus(status, input.number);
     if (input.number <= last_frame_) return -EAGAIN;
     const int32_t requested = input.number;
     Output frame{};
@@ -1252,6 +1259,7 @@ int QvrCamera::ReadLatest(ConsumeQvrCameraFrame consume, void* context) {
     }
     int32_t number = -1;
     const int latest = device_ops_->current_frame(device_, &number);
+    if (stereo && CurrentFrameStatus(latest, number) == -EAGAIN) return -EAGAIN;
     if (latest != 0 || number < 0 || number == last_frame_) {
         return latest != 0 ? NativeTrackingRead(latest, stereo, "current") : -EAGAIN;
     }

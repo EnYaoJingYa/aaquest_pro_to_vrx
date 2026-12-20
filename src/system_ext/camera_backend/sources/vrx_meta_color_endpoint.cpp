@@ -46,6 +46,22 @@ int MakeRecycleNotification(meta::FmqConfig& output) {
     return 0;
 }
 
+// Count consecutive empty polls only. Do not detach a healthy camera
+// when the consumer is holding its entire pool or the queue is blocked.
+struct ColorDeadline {
+    long long since = -1;
+    bool Expired(int status, bool full, long long now_ms) {
+        if (status != -EAGAIN || full) {
+            since = -1;
+            return false;
+        }
+        if (since < 0) since = now_ms;
+        if (now_ms - since < 3000) return false;
+        since = -1;
+        return true;
+    }
+};
+
 bool Transient(int status) {
     return status == -EAGAIN || status == -ENOBUFS ||
            status == -ENODATA || status == -ESTALE ||
@@ -477,6 +493,7 @@ private:
             unsigned healthy_pairs = 0;
             int transient_count = 0;
             int last_transient = 0;
+            ColorDeadline deadline;
             while (!stop_requested_.load(std::memory_order_acquire)) {
                 const int drained = channel_->DrainReturned();
                 if (drained < 0) {
@@ -485,6 +502,10 @@ private:
                 }
                 const int status = bridge_->ReadAndPublish(
                     *source_, *channel_, packet_id_);
+                const bool stalled = deadline.Expired(status,
+                    status == -EAGAIN && channel_->Outstanding() >= config_.buffer_count,
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count());
                 if (!status) {
                     transient_count = 0;
                     // Replenish only after a second of actual publications.
@@ -504,13 +525,14 @@ private:
                     ++frames;
                     continue;
                 }
-                if (source_->ReleaseFailed()) {
-                    // The SDK has already detached. Discard the failed frame,
+                if (source_->ReleaseFailed() || stalled) {
+                    // A failed release has detached already. For a stalled
+                    // reader Stop below detaches it. Discard the failed frame,
                     // retire cached EGL images and rebind calibration/clock.
                     // Keep the same output pool, outstanding leases and FMQ IDs.
                     if (stop_requested_.load()) return;
                     if (release_reopens >= 2 || channel_->Fault()) {
-                        Fail("release", status);
+                        Fail(stalled ? "no-progress" : "release", status);
                         return;
                     }
                     healthy_pairs = 0;
@@ -522,7 +544,8 @@ private:
                     if (!restart && !stop_requested_.load())
                         restart = source_->Start(config_.connection, config_.tolerance_ns);
                     __android_log_print(restart ? ANDROID_LOG_ERROR : ANDROID_LOG_WARN, tag,
-                        "color release fault=%d reopen=%u result=%d", status, release_reopens, restart);
+                        "color %s fault=%d reopen=%u result=%d", stalled ? "no-progress" : "release",
+                        status, release_reopens, restart);
                     if (restart) { Fail("reopen", restart); return; }
                     transient_count = 0;
                     continue;

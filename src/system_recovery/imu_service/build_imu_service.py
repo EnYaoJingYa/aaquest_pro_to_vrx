@@ -13,7 +13,6 @@ PROJECT = Path(__file__).resolve(strict=True).parents[3]
 CANONICAL = PROJECT / 'src/system_recovery/imu_library/build_imu_library.py'
 SOURCE_PATH = Path(__file__).resolve(strict=True).with_name('vrx_meta_imu_service.cpp')
 SOURCE_SHA = '1f5a66cf20ab38145e38d2b3995b5e272ce03467d111228b92a041ced6cfe621'
-TARGET_SHA = '1090b1a2a66a2dc4d01942fa7d077137898457e08b753e6da53f2102ea737314'
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -61,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
       m['stage_headers'](stage)
       generated_headers,generated=m['generate_aidl'](SDK,stage,package,temp_dir)
       m['run_tool'](m['shared_command'](SDK,stage,src,generated_headers,generated,binary),stage,temp_dir,'Fresh source IMU dependency')
-      lib_size,lib_sha,known_match=m['verify_elf'](binary)
+      lib_size,lib_sha=m['verify_elf'](binary)
       require(lib_size > 0 and len(lib_sha)==64,'Invalid IMU dependency')
       phase='isolated_service_link'
       prefix=[f'-ffile-prefix-map={form}={mapped}' for path,mapped in ((stage,'/vrx-build'),(src,'/vrx-rom')) for form in (str(path),path.as_posix())]
@@ -76,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
      entry=struct.unpack_from('<Q',b,24)[0]
      require(et in (2,3) and arch==183 and entry!=0,'Unexpected ELF type, machine or entry')
      digest=hashlib.sha256(b).hexdigest()
-     result={'status':'source_build_passed','artifact':service.relative_to(PROJECT).as_posix(),'size':len(b),'sha256':digest,'expected_historical_sha256':TARGET_SHA,'source_sha256':SOURCE_SHA,'fresh_dependency_sha256':lib_sha,'fresh_dependency_exact':known_match,'source_lock_sha256':hashlib.sha256((CANONICAL.parent/'source-lock.json').read_bytes()).hexdigest(),'direct_b_readback_tested':False,'device_access':False,'stock_only_dependencies':True,'historic_binary_used':False,'deployable':False}
+     result={'status':'source_build_passed','artifact':service.relative_to(PROJECT).as_posix(),'size':len(b),'sha256':digest,'source_sha256':SOURCE_SHA,'fresh_dependency_sha256':lib_sha,'source_lock_sha256':hashlib.sha256((CANONICAL.parent/'source-lock.json').read_bytes()).hexdigest(),'direct_b_readback_tested':False,'device_access':False,'stock_only_dependencies':True,'historic_binary_used':False,'deployable':False}
      with (dest/'service-result.json').open('x',encoding='utf-8',newline='\n') as fp:
       json.dump(result,fp,indent=2,sort_keys=True);fp.write('\n')
      print(json.dumps(result,sort_keys=True))

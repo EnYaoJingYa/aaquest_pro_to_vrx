@@ -3,8 +3,8 @@
   "base": "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b",
   "last_time": 1797529021,
   "inplace": {
-    "/bin/mrsystemservice": "993f157c4df97b2fcb8263d7c58e4f83d815396b2fbb9c5ad932899f33226f90",
-    "/lib64/libcmsservice-headset.so": "c8da7754e3514839e0cc81f26a50ef44e5fdcebc927bf5d09df21f96f541ab30"
+    "/bin/mrsystemservice": null,
+    "/lib64/libcmsservice-headset.so": null
   },
   "remove": [
     "/etc/selinux/system_ext_sepolicy.cil",
@@ -63,21 +63,21 @@
       "gid": 2000,
       "mode": "0o100755",
       "label": "trackingserver_exec",
-      "sha256": "e5c764834f6b29110c1280a3719515297c552ce851d481327236a56a8ad3da24"
+      "source_receipt": true
     },
     "/bin/vr_bootanimation": {
       "mtime": 1797158643,
       "gid": 2000,
       "mode": "0o100755",
       "label": "bootanim_exec",
-      "sha256": "ca24a8e74bc3f2258d365afb41cbdff0f7f057114116a584aa1363e418ec4e31"
+      "source_receipt": true
     },
     "/bin/vrx-charger": {
       "mtime": 1797447590,
       "gid": 2000,
       "mode": "0o100755",
       "label": "charger_exec",
-      "sha256": "8d8cd328748e4995ea3b93358c634180df6c17165d4bd7120cee5dd4828b409c"
+      "source_receipt": true
     },
     "/bin/vrx-controller-scaffold": {
       "mtime": 1797529021,
@@ -91,21 +91,21 @@
       "gid": 0,
       "mode": "0o100755",
       "label": "vrx_devicecert_unavailable_exec",
-      "sha256": "9e1877395f159802c32f0627101cbc46133dfe2726bdd557a564393ecff5cc59"
+      "source_receipt": true
     },
     "/bin/vrx-meta-camera-service": {
       "mtime": 1797520715,
       "gid": 0,
       "mode": "0o100755",
       "label": "vrx_meta_camera_hal_exec",
-      "sha256": "8abf0168258cff0da1facd7999aa4c595ac9b313a9f0d001d17c932545a55a9e"
+      "source_receipt": true
     },
     "/bin/vrx-meta-iad-service": {
       "mtime": 1797137592,
       "gid": 0,
       "mode": "0o100755",
       "label": "vrx_meta_iad_hal_exec",
-      "sha256": "2b1540fbb7586e11f36893387f480a5f8291351c270fa682f5c8365034fb3dd9"
+      "source_receipt": true
     },
     "/bin/vrx-meta-imu-service": {
       "mtime": 1797132650,
@@ -119,21 +119,21 @@
       "gid": 0,
       "mode": "0o100755",
       "label": "vrx_powerstate_hal_exec",
-      "sha256": "68bbddee4c203948cafdfd37804c925e1597a12c14d16bcb72700c0d78657aef"
+      "source_receipt": true
     },
     "/bin/vrx-qxr-bootstrap": {
       "mtime": 1794983513,
       "gid": 0,
       "mode": "0o100755",
       "label": "vrx_qxr_client_exec",
-      "sha256": "bcfa92126400391579e83f8ea40e6514db4d2f8c622b916b1a7c1873166490fe"
+      "source_receipt": true
     },
     "/bin/vrx-qxr-camera-check": {
       "mtime": 1795108847,
       "gid": 0,
       "mode": "0o100755",
       "label": "vrx_qxr_client_exec",
-      "sha256": "e6f3c0878a575e458d7bb23b61c931cadaf043a32eba03e5241cb0bfc0e71682"
+      "source_receipt": true
     },
     "/bin/wm": {
       "mtime": 1797147570,
@@ -147,7 +147,7 @@
       "gid": 0,
       "mode": "0o100644",
       "label": "system_file",
-      "sha256": "974fad065c1132935a6d452538e9464a6134386e6d934e416a6e0e3e49bbbbf7"
+      "sha256": "8a290ca867c826502e3758f0232ec03c21dbbe2435f290b96b1dc9ba808507ce"
     },
     "/etc/init/mrsystemservice.rc": {
       "mtime": 1794994195,
@@ -280,7 +280,7 @@
       "gid": 0,
       "mode": "0o100644",
       "label": "property_contexts_file",
-      "sha256": "a056dece71299301c365c699d6db425bde8549afc5d709f18228832c8b2ddc36"
+      "sha256": "1c4e52e7c85774310edb56f8d14e3f68116c2a2ff284f0f5af00e82c9c24b753"
     },
     "/etc/selinux/system_ext_seapp_contexts": {
       "mtime": 1797352517,
@@ -294,14 +294,14 @@
       "gid": 0,
       "mode": "0o100644",
       "label": "system_file",
-      "sha256": "dc9fd9cccbae99fff77051abae6e53adcc91c36e7b08064a8a667849f90e1d91"
+      "sha256": "406d2b67fe03746a778abb81988922ddb7380c2a0cf918985db351a8717c7ec9"
     },
     "/etc/selinux/system_ext_sepolicy_and_mapping.sha256": {
       "mtime": 1797524243,
       "gid": 0,
       "mode": "0o100644",
       "label": "system_file",
-      "sha256": "50c6557e53d86915a305c90f160f2054a3604c9403fb5112a899b986df6a8857"
+      "sha256": "9589d200d469e521f08bce0aacc727049dcc533fd5d96cd03940637561ad5120"
     },
     "/etc/selinux/system_ext_service_contexts": {
       "mtime": 1795099737,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import re
 import struct
 import subprocess
 import tempfile
@@ -68,7 +69,7 @@ def _check_vendor(row: dict) -> None:
 
 
 def _check_odm(row: dict, directory: Path) -> None:
-    _expect(row, status="exact_20261218_odm_b_rebuilt", target_bytes=odm.IMAGE_BYTES, target_sha256=odm.TARGET_SHA,
+    _expect(row, status="odm_b_built", target_bytes=odm.IMAGE_BYTES,
             inputs={"stock_odm_sha256": odm.STOCK_ODM_SHA, "quest_odm_sha256": odm.QUEST_ODM_SHA,
                     "quest_vendor_sha256": odm.QUEST_VENDOR_SHA, "quest_system_sha256": odm.QUEST_SYSTEM_SHA,
                     "vrx_persist_sha256": odm.VRX_PERSIST_SHA, "vndk_apex_sha256": odm.VNDK_SHA})
@@ -83,8 +84,12 @@ def _check_odm(row: dict, directory: Path) -> None:
         "qvr": f"{local}/qvr-pose/vrx-qvr-pose-probe",
         "ssc": f"{local}/ssc-imu-temperature/vrx-ssc-imu-temperature",
     }
-    _expect(row, component_builds={name: {"sha256": digest, "bytes": size, "path": paths[name]}
-                                   for name, (digest, size) in odm.COMPONENT_SHA.items()})
+    components = row["component_builds"]
+    require(components.keys() == paths.keys(), "Unexpected component_builds inventory")
+    for name, path in paths.items():
+        item = components[name]
+        require(item["path"] == path and type(item["bytes"]) is int and item["bytes"] > 0
+                and re.fullmatch("[0-9a-f]{64}", item["sha256"]), f"Invalid component_builds: {name}")
     _expect(row["stages"][0], name="v7-base")
     _expect(row["stages"][-1], name="v335-v336-preserve")
 
@@ -336,7 +341,7 @@ def _check_compositor(library: bytes, baseline: str) -> None:
     original = bytearray(library[:table + 2244])
     struct.pack_into("<QQ", original, segment + 32, 2244, 2244)
     for site, entry, instruction in ((0x4BC168, 0, 0x510412A8), (0x4BC340, 32, 0x51041113),
-                                     (0x4C73A0, 64, 0xF9403F20),
+                                     (0x4C73A0, 64, 0xF9403F20), (0x4AD064, 28, 0x1E604008),
                                      (0x47D308, 24, 0x2A1F03E1), (0x47D670, 56, 0x1A9FA7E1)):
         branch, = struct.unpack_from("<I", library, site)
         require(branch == (0x14000000 | ((address + 2256 + entry - site) // 4)),
@@ -408,6 +413,11 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
             tree = audit.snapshot(audit.Volume(stream))
         if partition == "odm_b":
             from recipes.images.odm_apex import build_xr_apex as xr
+            _check_odm(row, image.parent)
+            for name, path in odm.SERVICE_PATHS.items():
+                service = row["component_builds"][name]
+                _expect(tree["entries"][path], size=service["bytes"], sha256=service["sha256"],
+                        mode="0o100755", uid=0, gid=0)
             timing = row["compositor_timing"]
             _expect(timing, baseline_sha256=xr.OPTICS_SERVER_SHA, mesh_sha256=xr.MESH_FINAL_SHA,
                     runtime_validated=False)

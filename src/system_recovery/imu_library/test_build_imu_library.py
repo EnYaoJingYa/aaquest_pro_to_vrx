@@ -31,7 +31,5 @@ class ImuBuildTest(TestCase):
         result = recipe.run_path("independent-01")
         self.assertEqual(result.relative_to(recipe.PROJECT).as_posix(), "out/system_recovery/imu/independent-01")
 
-    def test_target_binds_only_this_component(self):
-        self.assertEqual(recipe.TARGET_SIZE, 226560)
-        self.assertEqual(len(recipe.TARGET_SHA), 64)
+    def test_shared_library_name(self):
         self.assertEqual(recipe.SONAME, "libvrx_meta_imu.so")

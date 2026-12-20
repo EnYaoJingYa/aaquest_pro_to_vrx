@@ -31,8 +31,9 @@
 (allow vrx_qxr_client vrx_meta_camera_hal (binder (transfer)))
 (allow vrx_meta_camera_hal vrx_qxr_client (fd (use)))
 ; ConnectOriginalQxrFd creates the pair in the bootstrap domain. Binder
-; checks both access modes of the transferred O_RDWR endpoint.
-(allow vrx_meta_camera_hal vrx_qxr_client (unix_stream_socket (read write)))
+; checks both access modes of the transferred O_RDWR endpoint. QXR also
+; shuts down this endpoint when the RGB session releases its camera.
+(allow vrx_meta_camera_hal vrx_qxr_client (unix_stream_socket (read write shutdown)))
 (allow vrx_meta_camera_hal vrx_meta_camera_hal (unix_stream_socket (create read write getopt setopt shutdown)))
 (allow vrx_meta_camera_hal system_lib_file (file (read getattr open map execute)))
 (allow vrx_meta_camera_hal ashmem_device (chr_file (read write ioctl map getattr)))

@@ -175,6 +175,7 @@ public:
         if (initial == kStarted) return 0;
         const int started = functions_->start_vr_mode(client_);
         if (started) return -EIO;
+        started_here_ = true;
         for (unsigned attempt = 0; attempt < 40; ++attempt) {
             if (functions_->get_vr_mode(client_) == kStarted) {
                 __android_log_print(ANDROID_LOG_INFO, kTag,
@@ -187,7 +188,22 @@ public:
         return -ETIMEDOUT;
     }
 
+    uint64_t ProducerStamp() {
+        vrx::QvrHeadSample sample{};
+        return vrx::ReadQvrHeadSnapshot(functions_->read_head,
+            static_cast<vrx::QvrClient*>(client_), sample) ? 0 : sample.timestamp;
+    }
+
+    void ReopenFrozenClient() {
+        if (started_here_ && functions_->stop_vr_mode) {
+            const int result = functions_->stop_vr_mode(client_);
+            __android_log_print(ANDROID_LOG_WARN, kTag, "QVR owned mode stop result=%d", result);
+        }
+        Stop();
+    }
+
     void Stop() {
+        started_here_ = false;
         if (client_ && functions_ && functions_->release)
             functions_->release(client_);
         client_ = nullptr;
@@ -363,6 +379,7 @@ public:
 
 private:
     void* library_ = nullptr;
+    bool started_here_ = false;
     const QvrFunctions* functions_ = nullptr;
     void* client_ = nullptr;
     int64_t tracker_offset_ns_ = 0;
@@ -502,7 +519,23 @@ public:
             }
             return;
         }
-        if (head_.VrMode() == 2) return;
+        if (head_.VrMode() == 2) {
+            if (now && now >= next_probe_ns_) {
+                next_probe_ns_ = now + 500'000'000ULL;
+                const bool active = last_request_ns_ && now >= last_request_ns_ &&
+                                     now - last_request_ns_ <= 1'500'000'000ULL;
+                const auto stamp = active ? head_.ProducerStamp() : 0;
+                if (progress_.Check(now, last_request_ns_, stamp)) {
+                    __android_log_print(ANDROID_LOG_WARN, kTag,
+                        "QVR producer stalled while requested, reopening local client once stamp=%llu",
+                        (unsigned long long)stamp);
+                    head_.ReopenFrozenClient();
+                    next_start_ns_ = now + kRetryDelayNs;
+                }
+            }
+            return;
+        }
+        progress_.Check(now, 0, 0);
         if (!now || now < vr_mode_retry_ns_) return;
         vr_mode_retry_ns_ = now + 500'000'000ULL;
         const int started = head_.EnsureVrMode();
@@ -553,6 +586,7 @@ private:
     int Sample(uint64_t target_ns, vrx::qvr::SampleResponse& response) {
         std::lock_guard lock(mutex_);
         const uint64_t now = NowNs();
+        last_request_ns_ = now;
         if (!head_.Ready() && now >= next_start_ns_) {
             const int started = head_.Start();
             if (started &&
@@ -567,6 +601,8 @@ private:
     }
 
     QvrHead& head_;
+    vrx::QvrProgress progress_;
+    uint64_t last_request_ns_ = 0, next_probe_ns_ = 0;
     std::mutex mutex_;
     uint64_t next_start_ns_ = 0;
     uint64_t last_log_ns_ = 0;

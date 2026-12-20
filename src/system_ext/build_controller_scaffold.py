@@ -19,7 +19,6 @@ REPO = HERE.parent.parent
 OUT = REPO / "out/system_ext/controller"
 EXPECTED_NDK = "27.3.13750724"
 EXPECTED_HEADERS = "0e8fd006ebc7ef474954a16554e04070dd8159c5ed50f4a8d3b2f78e8239e8ab"
-EXPECTED_BIN = "2c56bca36081c50201320ef03e5a85b159458e13af8bc5092326f64ef880fad5"
 PLATFORM_DIRS = (
     "external/libcxx/include",
     "out/soong/.intermediates/system/libhidl/transport/base/1.0/android.hidl.base@1.0_genc++_headers/gen",
@@ -205,8 +204,6 @@ def main() -> None:
         print(elf)
         print(json.dumps({
             "target": str(target), "bytes": len(data), "sha256": digest(data),
-            "historical_v365_sha256": EXPECTED_BIN,
-            "matches_historical_v365": digest(data) == EXPECTED_BIN,
         }, indent=2))
 
 if __name__ == "__main__":

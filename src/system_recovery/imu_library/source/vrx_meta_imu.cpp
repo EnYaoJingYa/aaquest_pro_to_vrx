@@ -14,7 +14,6 @@
 #include <condition_variable>
 #include <list>
 #include <mutex>
-#include <optional>
 #include <system_error>
 #include <thread>
 
@@ -195,7 +194,15 @@ public:
             const bool idle = !HasActiveStream();
             streams.unlock();
             const int stopped = idle ? StopWorker() : 0;
-            return result || stopped ? meta::Result::error : meta::Result::success;
+            // The subscription has been deactivated under stream_mutex_.
+            // The last subscriber also joined the worker and destroyed the
+            // channels. v74 aborts on a failed STOP, including a repeated one.
+            // Preserve acquisition diagnostics without reporting a live stream.
+            if (result || stopped)
+                __android_log_print(ANDROID_LOG_WARN, tag,
+                    "stop complete prior_error=%d worker_result=%d idle=%d",
+                    result, stopped, int(idle));
+            return meta::Result::success;
         }
         case meta::StreamCommand::release: {
             if (stream->active) return meta::Result::invalid_client;
@@ -330,7 +337,10 @@ private:
     int ResumeDirect(AndroidDirectImuSource& source, int32_t period_us, int reason) {
         // A confirmed stale epoch cannot accept shared starts during close.
         // Do not poll mount on healthy streams or change other recovery modes.
-        const bool stale = reason == -ESTALE;
+        // Ring laps also invalidate both interpolation histories. Reuse
+        // the mount-aware retry path instead of abandoning the subscription
+        // on the second lap within a second.
+        const bool stale = reason == -ESTALE || reason == -EOVERFLOW;
         if (stale) {
             const std::lock_guard streams(stream_mutex_);
             rate_paused_ = true;
@@ -467,7 +477,6 @@ private:
             ready_ = true;
         }
         ready_cv_.notify_one();
-        std::optional<std::chrono::steady_clock::time_point> last_reopen;
         const auto monotonic = [] {
             return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -550,26 +559,7 @@ private:
                 }
                 continue;
             }
-            if (result != -EOVERFLOW || stop_) break;
-
-            // Recover a lapped hardware ring as a new capture epoch. If it
-            // laps again immediately, surface the error rather than cycling
-            // the hardware continuously while the consumer is still active.
-            const auto now = std::chrono::steady_clock::now();
-            if (last_reopen && now - *last_reopen < std::chrono::seconds(1)) break;
-            last_reopen = now;
-            result = source.Stop();
-            if (result || stop_) break;
-            {
-                const std::lock_guard streams(stream_mutex_);
-                codec_->Reset();
-                continuity_ = {};
-            }
-            __android_log_write(ANDROID_LOG_WARN, tag,
-                "IMU direct ring overrun; reopening both hardware channels");
-            result = source.Start(period_us);
-            if (ImuContinuity::Recoverable(result))
-                result = ResumeDirect(source, period_us, result);
+            break;
         }
         const int stopped = source.Stop();
         if (result == -ECANCELED && stop_) result = 0;

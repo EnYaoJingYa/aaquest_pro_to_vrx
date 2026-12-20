@@ -30,7 +30,7 @@ public final class LenovoControllerPrediction {
             if (channels == null) {
                 throw new IOException("Lenovo controller pose and IMU rings unavailable");
             }
-            int status = nativeBind(directory, type, channels.imu.getFd(), channels.imuBytes,
+            int status = nativeBind(host.poseOwner(), directory, type, channels.imu.getFd(), channels.imuBytes,
                     channels.pose.getFd(), channels.poseBytes);
             if (status != 0) {
                 throw new IOException("Lenovo predictor initialization failed (" + status + ")");
@@ -54,7 +54,7 @@ public final class LenovoControllerPrediction {
         if (channels == null) {
             throw new IOException("Lenovo controller pose and IMU rings unavailable");
         }
-        int status = nativeBind(directory, type, channels.imu.getFd(), channels.imuBytes,
+        int status = nativeBind(host.poseOwner(), directory, type, channels.imu.getFd(), channels.imuBytes,
                 channels.pose.getFd(), channels.poseBytes);
         if (status != 0) {
             throw new IOException("Lenovo predictor initialization failed (" + status + ")");
@@ -171,7 +171,7 @@ public final class LenovoControllerPrediction {
         }
     }
 
-    private static native int nativeBind(String directory, int type, int imuFd, int imuBytes,
+    private static native int nativeBind(Object owner, String directory, int type, int imuFd, int imuBytes,
             int poseFd, int poseBytes);
     private static native int nativeRead(int type, long targetNs, float[] output);
 }

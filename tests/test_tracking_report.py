@@ -24,6 +24,17 @@ class TrackingReport(unittest.TestCase):
                   row(98, session=2), row(100, 1, 2), row(110, 1, 2)]
         self.assertEqual(audit([], moving)["head_progress"]["observations"], {"baseline": 5, "advancing": 1})
 
+    def test_imu_stop_and_tracking_pair_diagnostics(self):
+        row = "1.0 VrxMetaImu: stop complete prior_error=-75 worker_result=-75 idle=1"
+        report = audit([row, row, "1.1 Stop imu stream command failed with result: 1",
+                        "1.2 native read stopped stream=ctrl-tracking result=-5",
+                        "1.3 tracking center skew_ns=939875 rejected=1"], [])
+        self.assertEqual([r["stage"] for r in report["imu_events"]],
+                         ["stopped_after_error", "stop_rejected"])
+        self.assertEqual(report["imu_events"][0]["worker_result"], -75)
+        self.assertEqual(report["camera_events"][0]["status"], -5)
+        self.assertEqual(report["camera_events"][1]["skew_ns"], 939875)
+
     def test_camera_reopen_is_not_proof_of_tracking(self):
         row = "1.033 3523 8355 native read stopped stream=tracking result=-22"
         result = audit([
@@ -81,6 +92,29 @@ class TrackingReport(unittest.TestCase):
             self.assertEqual(run.call_args_list[-2].args[0][-3:], ["setprop", "log.tag.VrxCompat", "I"])
             popen.return_value.terminate.assert_called_once()
 
+    def test_reconnect_marks_gap_and_uses_live_service_pid(self):
+        root = Path(__file__).resolve().parents[1]
+        (root / "out").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=root / "out") as directory, \
+                patch("capture_vrx_compat.subprocess.check_output") as run, \
+                patch("capture_vrx_compat.subprocess.Popen") as popen, \
+                patch("capture_vrx_compat.time.sleep"), \
+                patch("capture_vrx_compat.time.monotonic", side_effect=[0, 0, .1, 1, 1.1, 4]):
+            folder = Path(directory) / "gap"
+            old, new = Mock(), Mock()
+            old.poll.return_value = 1
+            new.poll.return_value = None
+            popen.side_effect = [old, new]
+            run.side_effect = ["VRX", "running", "boot", "", "", "D", OSError("USB lost"),
+                               "boot", "7495", "1", "Dump Timestamp: 10", "mWakefulness=Awake",
+                               "7495", "boot", "boot", "D", "", ""]
+            record(["adb", "-s", "usb"], 3, folder)
+            rows = (folder / "tracking.jsonl").read_text("utf8").splitlines()
+            self.assertEqual(audit([], rows)["events"]["transport_gap"], 1)
+            self.assertEqual(json.loads(rows[1])["session"], "7495")
+            self.assertEqual(run.call_args_list[8].args[0][-3:], ["dumpsys", "--pid", "TrackingService"])
+            new.terminate.assert_called_once()
+
     def test_cached_pose_is_distinct_from_fresh_tracking(self):
         raw = ("Time: 259.47 Tracking Level: 6DOF (PT=1, PV=1, OT=1, OV=1) Valid: Yes\n"
                "Controller SharedMemory (ossdk):    Right Id: sensitive\n"
@@ -116,6 +150,22 @@ class TrackingReport(unittest.TestCase):
                                                 reset_floor=1, manual_floor=1))
         self.assertFalse(result["boundary_verified"])
 
+    def test_boundary_timeout_during_trigger_hold_is_not_a_completed_outline(self):
+        step = "eventName[oculus_boundary_set_up_events_{}] boundary_set_up_session_id[4]"
+        logs = ["1 " + step.format("enter_draw_step"),
+                "1.05 Updating user-preferred floor height from NONE to -0.868806",
+                "1.1 Flags changed: A to A,SYSTEM_SHOULD_USE_GUARDIAN_RAY",
+                "1.2 VrxCompat input hand=1 trigger=1.000",
+                "1.3 ControllerPosePrediction: Extrapolation time horizon (...",
+                "1.4 pose_timeout hand=1", "1.5 VrxCompat input hand=1 trigger=0.000",
+                "2 " + step.format("redraw") + " dialog_name[BOUNDARY_SETUP_FAILED]"]
+        session, = audit(logs, [])["boundary_sessions"]
+        ray, = session["ray_windows"]
+        self.assertTrue(ray["pose_timeouts"][0]["last_trigger_above_half"])
+        self.assertEqual(ray["prediction_warnings"], 1)
+        self.assertTrue(session["steps"][-1]["failed_dialog"])
+        self.assertTrue(session["floor_preference_updates"][0]["present"])
+
     def test_boundary_ray_window_and_trigger_evidence(self):
         def step(ts, name):
             return f"{ts} eventName[oculus_boundary_set_up_events_{name}] boundary_set_up_session_id[-1]"
@@ -137,6 +187,51 @@ class TrackingReport(unittest.TestCase):
         self.assertEqual(window["trigger_samples"], [0, 1])
         self.assertEqual(report["guardian"][0]["floor_m"], -1.67)
         self.assertFalse(report["boundary_verified"])
+
+    def test_ray_replay_requires_confirmed_floor_and_fresh_pressed_sample(self):
+        events = [
+            "1 eventName[oculus_boundary_set_up_events_set_floor_height] boundary_set_up_session_id[2]",
+            "1.1 [SetFloorHeight] Set manual floor height to -0.8.",
+            "1.2 Flags changed: A to A,SYSTEM_SHOULD_USE_GUARDIAN_RAY",
+            "1.3 VrxCompat input hand=1 trigger=1",
+        ]
+        ray = " VrxCompat floor_ray hand=1 target=200000000 capture=180000000 epoch=2 origin=1,0,2 dir=0,-0.8,-0.6"
+        report = audit(events + ["1.4"+ray, "1.5"+ray.replace("180000000", "100000000"),
+                                 "1.6 VrxCompat input hand=1 trigger=0", "1.7"+ray], [])
+        window = report["boundary_sessions"][0]["ray_windows"][0]
+        point, = window["estimated_floor_hits"]
+        self.assertEqual(point["xz_m"], [1, 1.4])
+        self.assertFalse(report["boundary_verified"])
+
+    def test_sctrl_gap_is_separate_from_loss_and_color_start(self):
+        gap = "17.528 W SCTRL : Image delta time is abnormal: 0.966607"
+        report = audit(["1.0 ControllerPoseGateway: HandShank client active=true", gap, gap,
+                        "17.566 OEM pose resumed hand=1 gapMs=962 captureDeltaNs=999931904",
+                        "17.893 VrxMetaColorStream: started color=rgb rate=30",
+                        "23.728 SCTRL : ctrlr det: no ctrlr",
+                        "24.814 OEM pose resumed hand=1 gapMs=1092"], [])
+        self.assertEqual(report["sctrl_image_gaps"], [
+            {"time": 17.528, "ms": 966.607, "next_rgb_start_ms": 365}])
+        self.assertEqual([r["gap_ms"] for r in report["oem_pose_resumptions"]], [962, 1092])
+        self.assertEqual(report["events"]["sctrl_no_detection_reports"], 1)
+        self.assertEqual(report["events"]["handshank_registered"], 1)
+
+    def test_ray_cannot_reuse_trigger_after_loss_or_rebind(self):
+        ray = (" VrxCompat floor_ray hand=0 target={} capture={} epoch={}"
+               " origin=1,0,2 dir=0,-1,0")
+        lines = [
+            "1.0 eventName[oculus_boundary_set_up_events_set_floor_height] boundary_set_up_session_id[2]",
+            "1.1 [SetFloorHeight] Set manual floor height to -0.8.",
+            "1.2 Flags changed: A to A,SYSTEM_SHOULD_USE_GUARDIAN_RAY",
+            "1.3 VrxCompat input hand=0 trigger=1",
+            "1.4"+ray.format(40, 30, 1), "1.5"+ray.format(38, 28, 1),
+            "1.6 pose_timeout hand=0", "1.7"+ray.format(60, 50, 1),
+            "1.8 VrxCompat input hand=0 trigger=1", "1.9"+ray.format(80, 70, 2),
+            "2.0 VrxCompat input hand=0 trigger=1", "2.1"+ray.format(90, 80, 2),
+            "2.2 Updating user-preferred floor height from -0.8 to NONE",
+            "2.3"+ray.format(99, 92, 2)]
+        window = audit(lines, [])["boundary_sessions"][0]["ray_windows"][0]
+        self.assertEqual([p["time"] for p in window["estimated_floor_hits"]], [1.4, 2.1])
 
     def test_button_guard_and_new_request_do_not_inherit_frames(self):
         report = audit([

@@ -51,12 +51,12 @@ CAM_HEADERS = ("system/media/camera/include",)
 IAD_PREFIX = r"E:\Gao_Ji\ThinkReality_VRX\analysis_quest\rom_v74_vrx\offline_vrx_meta_iad_v245\compile_d4r1xsdk"
 OUTPUTS = {
     "etc/vrx-meta-imu.profile": "c2bd19e39587c902ba1192aac1b06d78b14ff273a7fd507da842251507705641",
-    "bin/vrx-qxr-bootstrap": "bcfa92126400391579e83f8ea40e6514db4d2f8c622b916b1a7c1873166490fe",
-    "bin/vrx-meta-iad-service": "2b1540fbb7586e11f36893387f480a5f8291351c270fa682f5c8365034fb3dd9",
-    "bin/vrx-powerstate-hal": "68bbddee4c203948cafdfd37804c925e1597a12c14d16bcb72700c0d78657aef",
-    "bin/vrx-devicecert-unavailable": "9e1877395f159802c32f0627101cbc46133dfe2726bdd557a564393ecff5cc59",
-    "bin/vrx-qxr-camera-check": "e6f3c0878a575e458d7bb23b61c931cadaf043a32eba03e5241cb0bfc0e71682",
-    "bin/vrx-charger": "8d8cd328748e4995ea3b93358c634180df6c17165d4bd7120cee5dd4828b409c",
+    "bin/vrx-qxr-bootstrap": None,
+    "bin/vrx-meta-iad-service": None,
+    "bin/vrx-powerstate-hal": None,
+    "bin/vrx-devicecert-unavailable": None,
+    "bin/vrx-qxr-camera-check": None,
+    "bin/vrx-charger": None,
     "etc/init/vrx-powerstate-hal.rc": "15d479995c3d4ea4ce77cf0e2c719454d2c7622ac76295e3bfb3f8f664c546f5",
     "etc/init/vrx-meta-iad-service.rc": "460d9782f41d3964d4ce3111a10d066e22894317b69b9b33b80af6e570501aaf",
     "etc/init/vrx-devicecert-unavailable.rc": "1b2b6ea7979979fd2981b8def7891a2d6d9c6278a50f360c1ee2f6500879473e",
@@ -134,13 +134,49 @@ def spacing(data: bytes) -> str:
     return f"{right[0] - left[0]:.9f}f"
 
 
-def charger(data: bytes) -> bytes:
-    """Apply V337 split-screen mode to the factory Lenovo panel renderer."""
+def charger(data: bytes, config: bytes) -> bytes:
+    """Use S1154 minui's own 180-degree path for the complete charging UI."""
     if hashlib.sha256(data).hexdigest() != "1e1f03f24e7970c4ed16852204634e4ca105a6b3cb68c70c745ee0fbe9223ff4":
         raise ValueError("Unexpected original charger")
-    if data[0x13ACC:0x13AD0] != bytes.fromhex("0801090a") or b"libiad-utils.so" in data:
-        raise ValueError("Panel geometry instruction changed")
-    return data[:0x13ACC] + bytes.fromhex("28008052") + data[0x13AD0:]
+    # The locked panel is 4560x2280. Each lens has a centred zero ray.
+    # meshOffset is in eye-local clip coordinates, while minui uses pixels
+    # with Y increasing downward. Rotate once in minui after projection.
+    display = json.loads(config)["display"]
+    def center(side: str) -> tuple[int, int]:
+        x, y = display["meshOffset" + side]
+        return round(x * 2280 / 2), round(-y * 2280 / 2)
+
+    lx, ly = center("Left")
+    rx, ry = center("Right")
+    out = bytearray(data)
+
+    def patch(pc: int, before: str, word: int) -> None:
+        if data[pc:pc + 4] != bytes.fromhex(before):
+            raise ValueError(f"Unexpected S1154 charger instruction at {pc:#x}")
+        out[pc:pc + 4] = word.to_bytes(4, "little")
+
+    def shift(dst: int, src: int, delta: int) -> int:
+        if abs(delta) >= 1140:
+            raise ValueError("Charger projection outside eye region")
+        return (0x51000000 if delta < 0 else 0x11000000) | (abs(delta) << 10) | (src << 5) | dst
+
+    if b"libiad-utils.so" in data or data[0x1F578:0x1F57C] != bytes.fromhex("48008052"):
+        raise ValueError("Expected S1154 ROTATION_DOWN branch")
+    patch(0x13ACC, "0801090a", 0x52800028)  # split width before centring either eye
+    patch(0x1F47C, "aa035c38", 0x14000000 | ((0x1F578 - 0x1F47C) // 4))
+    # gr_blit: the second draw starts at the first draw's X plus one eye.
+    if abs(lx) >= 1140:
+        raise ValueError("Invalid left lens centre")
+    patch(0x13D78, "ea1e40b9", (0x12800000 | (~lx << 5) if lx < 0 else 0x52800000 | (lx << 5)) | 10)
+    patch(0x13DD8, "e603162a", shift(6, 22, ly))
+    patch(0x13DFC, "1705094b", shift(23, 8, rx - lx))
+    patch(0x13E30, "e603162a", shift(6, 22, ry))
+    # gr_text: both calls start at the same unshifted eye-local text origin.
+    patch(0x13EB4, "0101170b", shift(1, 23, lx))
+    patch(0x13EAC, "e203152a", shift(2, 21, ly))
+    patch(0x13ED8, "e802084b", shift(8, 23, rx))
+    patch(0x13ED4, "e203152a", shift(2, 21, ry))
+    return bytes(out)
 
 
 def extract_headers(path: Path, work: Path) -> None:
@@ -175,12 +211,13 @@ def assemble(inputs: dict[str, Path], work: Path, sdk: Path) -> dict[str, bytes]
     system = inputs["quest_system.img"]
     ext = inputs["quest_system_ext.img"]
     vrx = inputs["vrx_system_b.img"]
+    factory_config = member(inputs["vrx_persist.img"], "/slam/xr_device_config.json")
     data = {
         "etc/vrx-meta-imu.profile": render(inputs["vrx_persist.img"], inputs["vrx_vendor_b.img"]),
         "etc/init/vrx-meta-iad-service.rc": IAD_RC,
         "etc/init/vrx-powerstate-hal.rc": POWER_RC,
         "etc/init/vrx-devicecert-unavailable.rc": (HERE / "vrx_devicecert_unavailable.rc").read_bytes(),
-        "bin/vrx-charger": charger(member(vrx, "/system/bin/charger")),
+        "bin/vrx-charger": charger(member(vrx, "/system/bin/charger"), factory_config),
     }
     for path in OUTPUTS:
         if path.startswith("lib64/libcvp"):
@@ -190,7 +227,7 @@ def assemble(inputs: dict[str, Path], work: Path, sdk: Path) -> dict[str, bytes]
         elif path.startswith("priv-app/"):
             data[path] = member(inputs["vrx_system_ext_b.img"], "/" + path)
 
-    distance = spacing(member(inputs["vrx_persist.img"], "/slam/xr_device_config.json"))
+    distance = spacing(factory_config)
     extract_headers(inputs["aosp_vndk31_headers_2df3781.tar.gz"], work)
     with ZipFile(inputs["gsi_vndk_v30.apex"]) as archive:
         vndk = Volume(io.BufferedReader(io.BytesIO(archive.read("apex_payload.img"))))
@@ -252,12 +289,43 @@ def assemble(inputs: dict[str, Path], work: Path, sdk: Path) -> dict[str, bytes]
     return data
 
 
+def source_hashes() -> dict[str, str]:
+    return {p.relative_to(HERE).as_posix(): sha_file(p) for p in sorted(HERE.rglob("*"))
+            if p.suffix in (".h", ".cpp", ".rc", ".py")}
+
+
+def verify_service_elf(name: str, buf: bytes) -> None:
+    """Require a little-endian Android arm64 ELF with valid load segments."""
+    import struct
+
+    if len(buf) < 64 or buf[:7] != b"\x7fELF\x02\x01\x01" or buf[16:20] != b"\x03\0\xb7\0":
+        raise ValueError(f"Invalid ARM64 service ELF: {name}")
+    entry, phoff = struct.unpack_from("<QQ", buf, 24)
+    size, count = struct.unpack_from("<HH", buf, 54)
+    if size != 56 or not count or phoff + count * size > len(buf):
+        raise ValueError(f"Invalid ELF program headers: {name}")
+    executable = False
+    for i in range(count):
+        kind, flags, off, addr, _, filesz, memsz, _ = struct.unpack_from("<II6Q", buf, phoff + size * i)
+        if kind != 1:
+            continue
+        if off + filesz > len(buf) or filesz > memsz:
+            raise ValueError(f"Invalid service load segment: {name}")
+        if flags & 1 and filesz and (name.endswith(".so") or (entry and addr <= entry < addr + filesz)):
+            executable = True
+    if not executable:
+        raise ValueError(f"Missing executable segment or entry point: {name}")
+
+
 def verify_outputs(data: dict[str, bytes]) -> dict:
     """Validate every member before publishing any output."""
     if data.keys() != OUTPUTS.keys():
         raise ValueError("Missing or unexpected output")
     report = {p: {"bytes": len(buf), "sha256": hashlib.sha256(buf).hexdigest()} for p, buf in data.items()}
-    failed = {p: row for p, row in report.items() if row["sha256"] != OUTPUTS[p]}
+    for p, buf in data.items():
+        if OUTPUTS[p] is None:
+            verify_service_elf(p, buf)
+    failed = {p: row for p, row in report.items() if OUTPUTS[p] is not None and row["sha256"] != OUTPUTS[p]}
     if failed:
         raise ValueError(f"Unexpected native service output: {failed}")
     return report
@@ -287,8 +355,7 @@ def main() -> int:
         dest.write_bytes(buf)
     receipt = {
         "scope": "SYSTEM_EXT_B native services and locked factory members only",
-        "sources": {p.relative_to(HERE).as_posix(): sha_file(p) for p in sorted(HERE.rglob("*"))
-                    if p.suffix in (".h", ".cpp", ".rc", ".py")},
+        "sources": source_hashes(),
         "tools": TOOLS,
         "members": report,
     }

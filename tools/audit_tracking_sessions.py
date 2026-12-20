@@ -3,6 +3,7 @@
 import argparse
 import collections
 import json
+import math
 from pathlib import Path
 import re
 
@@ -49,8 +50,10 @@ class BoundaryTrace:
 
     def __init__(self):
         self.sessions = {}
+        self.pressed = [False, False]
         self.active = None
         self.ray = None
+        self.last_ray = [None, None]
 
     def feed(self, ts, line):
         match = re.search(r"eventName\[oculus_boundary_set_up_events_(\w+)\]"
@@ -59,10 +62,14 @@ class BoundaryTrace:
             action, key = match.groups()
             if key != self.active:
                 self.ray = None
+                self.pressed = [False, False]
             self.active = key
             row = self.sessions.setdefault(key, {"steps": [], "ray_windows": [], "timeouts": [0, 0],
                                                        "floor_events": [], "mode": "unknown"})
-            row["steps"].append({"time": ts, "action": action})
+            step = {"time": ts, "action": action}
+            if "dialog_name[BOUNDARY_SETUP_FAILED]" in line:
+                step["failed_dialog"] = True
+            row["steps"].append(step)
             if action in ("switch_to_stationary", "complete_stationary"):
                 row["mode"] = "stationary_preset"
             elif action in ("enter_draw_step", "complete_roomscale"):
@@ -75,12 +82,27 @@ class BoundaryTrace:
         row = self.sessions[self.active]
         lost = re.search(r"pose_timeout hand=([01])\b", line)
         if lost:
-            row["timeouts"][int(lost[1])] += 1
+            hand = int(lost[1])
+            row["timeouts"][hand] += 1
+            if self.ray is not None:
+                self.ray["pose_timeouts"].append({"hand": hand, "time": ts,
+                                                  "last_trigger_above_half": self.pressed[hand]})
+                self.pressed[hand] = None
+        if self.ray is not None and "ControllerPosePrediction:" in line and "Extrapolation time horizon" in line:
+            self.ray["prediction_warnings"] += 1
+        if "Updating user-preferred floor height from " in line:
+            row.setdefault("floor_preference_updates", []).append({
+                "time": ts, "present": not line.strip().endswith(" to NONE")})
+            if line.strip().endswith(" to NONE"):
+                row["floor_events"].append({"event": "floor_cleared", "time": ts})
         flag = "SYSTEM_SHOULD_USE_GUARDIAN_RAY"
         if "Flags changed:" in line and " to " in line and flag in line:
             enabled = flag in line.rsplit(" to ", 1)[1]
             if enabled and self.ray is None:
+                self.pressed = [None, None]
+                self.last_ray = [None, None]
                 self.ray = {"start": ts, "end": None, "trigger_samples": [0, 0],
+                            "pose_timeouts": [], "prediction_warnings": 0,
                             "peak_trigger": [None, None]}
                 row["ray_windows"].append(self.ray)
             elif not enabled and self.ray is not None:
@@ -89,12 +111,50 @@ class BoundaryTrace:
         # Samples come from the input bridge, not Guardian hit testing.
         # With diagnostics off, absence of samples says nothing about presses.
         if self.ray is not None:
+            # Diagnostic projection only. Never connect samples across loss,
+            # infer a hit in Guardian, or use a previous setup's floor height.
+            if "VrxCompat floor_ray " in line:
+                self.project_ray(row, ts, line)
             sample = re.search(r"VrxCompat input hand=([01])\b.*?trigger=(\d+(?:\.\d+)?)", line)
             if sample:
                 hand, value = int(sample[1]), float(sample[2])
+                self.pressed[hand] = value > 0.5
                 self.ray["trigger_samples"][hand] += 1
                 peaks = self.ray["peak_trigger"]
                 peaks[hand] = max(peaks[hand] or 0, value)
+
+    def project_ray(self, row, ts, line):
+        floors = row["floor_events"]
+        if not floors or floors[-1]["event"] != "manual_floor" or "floor_m" not in floors[-1]:
+            return
+        fields = dict(re.findall(r"(\w+)=(\S+)", line))
+        try:
+            hand = int(fields["hand"])
+            x, y, z = map(float, fields["origin"].split(","))
+            dx, dy, dz = map(float, fields["dir"].split(","))
+            target, capture, epoch = (int(fields[key]) for key in ("target", "capture", "epoch"))
+        except (KeyError, ValueError):
+            return
+        if (hand not in (0, 1) or epoch <= 0 or capture <= 0
+                or not 0 <= target - capture <= 80_000_000
+                or not all(map(math.isfinite, (x, y, z, dx, dy, dz)))
+                or abs(math.hypot(dx, dy, dz) - 1) > .001):
+            return
+        previous = self.last_ray[hand]
+        if previous:
+            if target <= previous[0] or capture < previous[1]:
+                return
+            if epoch != previous[2]:
+                self.pressed[hand] = None
+        self.last_ray[hand] = target, capture, epoch
+        if not self.pressed[hand] or dy >= -0.01:
+            return
+        distance = (floors[-1]["floor_m"] - y) / dy
+        if distance <= 0:
+            return
+        point = [round(x + distance*dx, 4), round(z + distance*dz, 4)]
+        self.ray.setdefault("estimated_floor_hits", []).append(
+            dict(time=ts, hand=hand, epoch=epoch, capture_ns=capture, xz_m=point))
 
 
 class HeadProgress:
@@ -184,9 +244,11 @@ def audit(log, snapshots):
     component_ids = {"4": "bounded_3d", "1000269000": "triangle_mesh"}
     component_events = collections.Counter()
     faults = []
+    imu_events = []
     camera = []
     image_losses = []
     frame_reports = []
+    sctrl_gaps, resumed, rgb_starts = [], [], []
     # ADB can replay the buffer after a reconnect. Deduplicate only the
     # diagnostic records we count, retaining PID, TID and frame IDs.
     seen = set()
@@ -200,8 +262,18 @@ def audit(log, snapshots):
                                             "component enabled cannot be changed;",
                                             "Kicked off bulk re-registration",
                                             "oculus_boundary_set_up_events_", "VrxCompat input hand=",
+                                            "VrxCompat floor_ray ", "Failed to send ", "OEM first pose hand=",
+                                            "OEM pose recovery hand=", "QVR producer stalled while requested",
+                                            "Image delta time is abnormal:", "OEM pose resumed hand=",
+                                            "started color=rgb", "ctrlr det: no ctrlr", "HandShank client active=",
+                                            "rebinding OEM clients once",
                                             "SYSTEM_SHOULD_USE_GUARDIAN_RAY",
+                                            "Updating user-preferred floor height from ",
+                                            "ControllerPosePrediction:",
                                             "native read stopped", "fault stage=release",
+                                            "Stop imu stream command failed", "VrxMetaImu",
+                                            "Camera running ahead of IMU!", "tracking center skew_ns=",
+                                            "tracking recovery requested",
                                             "native tracking stage=", "head session reset reason=",
                                             "Loss of 6DoF due to lack of image data",
                                             "FPS=", *markers)):
@@ -215,7 +287,47 @@ def audit(log, snapshots):
             timestamp = float(line.split(None, 1)[0])
         except ValueError:
             continue
+        for marker, kind in (("Stop imu stream command failed", "stop_rejected"),
+                             ("IMU stream stopped:", "worker_failed"),
+                             ("stop complete prior_error=", "stopped_after_error"),
+                             ("IMU acquisition paused", "source_paused"),
+                             ("IMU resumed with verified", "source_resumed"),
+                             ("IMU queue full", "queue_full"),
+                             ("IMU no progress", "source_quiet"),
+                             ("Camera running ahead of IMU!", "camera_ahead"),
+                             ("tracking recovery requested", "service_recovery_request")):
+            if marker in line:
+                event = {"time": timestamp, "stage": kind}
+                for k, v in re.findall(r"(prior_error|worker_result|mask|rc)=(-?\d+)", line):
+                    event[k] = int(v)
+                imu_events.append(event)
+                break
+        skew = re.search(r"tracking center skew_ns=(\d+) rejected=(\d+)", line)
+        if skew:
+            camera.append({"time": timestamp, "stage": "center_skew", "skew_ns": int(skew[1]),
+                           "rejected_so_far": int(skew[2])})
         boundary.feed(timestamp, line)
+        if "SCTRL" in line:
+            gap = re.search(r"Image delta time is abnormal: ([0-9]+(?:\.\d+)?)", line)
+            if gap:
+                sctrl_gaps.append({"time": timestamp, "ms": round(float(gap[1])*1000, 3)})
+            if "ctrlr det: no ctrlr" in line:
+                counts["sctrl_no_detection_reports"] += 1
+        if "started color=rgb" in line and "VrxMetaColorStream" in line:
+            rgb_starts.append(timestamp)
+        if "HandShank client active=" in line:
+            counts["handshank_registered" if "active=true" in line else "handshank_released"] += 1
+        pose = re.search(r"OEM pose resumed hand=([01]) gapMs=(\d+)", line)
+        if pose:
+            resumed.append({"time": timestamp, "hand": int(pose[1]), "gap_ms": int(pose[2])})
+        if "QVRServiceTrackerNative:" in line and " frame to 6dof" in line and "Failed to send " in line:
+            counts["qvr_6dof_send_failure"] += 1
+        for text, key in (("OEM first pose hand=", "controller_first_pose"),
+                          ("OEM pose recovery hand=", "controller_pose_refresh"),
+                          ("rebinding OEM clients once", "controller_rebind"),
+                          ("QVR producer stalled while requested", "qvr_client_reopen")):
+            if text in line:
+                counts[key] += 1
         passthrough.feed(timestamp, line)
         # A native restart result only acknowledges Start, not image delivery.
         # Keep raw error, translated error and consumer backpressure separate.
@@ -225,7 +337,7 @@ def audit(log, snapshots):
             if stage[2]:
                 row.update(raw=int(stage[2]), status=int(stage[3]))
             camera.append(row)
-        stopped = re.search(r"native read stopped stream=tracking result=(-?\d+)", line)
+        stopped = re.search(r"native read stopped stream=(?:ctrl-)?tracking result=(-?\d+)", line)
         if stopped:
             camera.append({"time": timestamp, "stage": "read_stop", "status": int(stopped[1])})
         restart = re.search(r"native capture fault=(-?\d+) reopen=(\d+) result=(-?\d+) retained=(\d+)", line)
@@ -283,7 +395,8 @@ def audit(log, snapshots):
             counts["rgb_release_failed"] += 1
         if "textures are invalid" in line:
             counts["invalid_textures"] += 1
-        if "reopen=" in line and ("native capture fault=" in line or "color release fault=" in line):
+        if "reopen=" in line and ("native capture fault=" in line or "color release fault=" in line or
+                                    "color no-progress fault=" in line):
             counts["reopen_ok" if " result=0" in line else "reopen_failed"] += 1
         if "WatchdogProbe" in line:
             m = re.search(r"Frame (Color|Grayscale) delayed for (\d+)ms", line)
@@ -307,6 +420,8 @@ def audit(log, snapshots):
         if not raw.strip():
             continue
         row = json.loads(raw)
+        if row.get("transport_gap"):
+            counts["transport_gap"] += 1
         head = row["h"]
         reported = bool(re.search(r"Tracking Level: 6DOF \(PT=1, PV=1, OT=1, OV=1\)\s+Valid: Yes", head))
         progress.feed(row, reported)
@@ -341,9 +456,16 @@ def audit(log, snapshots):
     for t, value in frame_reports:
         group = "no_stop" if split is None else ("before_stop" if t < split else "from_stop")
         stale[group][value] += 1
+    # SCTRL's image delta is a shared input interval. Never attribute a
+    # particular hand's Lost status to RGB startup based on timing alone.
+    for gap in sctrl_gaps:
+        next_rgb = next((t for t in rgb_starts if 0 <= t - gap["time"] <= 1), None)
+        if next_rgb is not None:
+            gap["next_rgb_start_ms"] = round((next_rgb - gap["time"])*1000)
     return {"awake_samples": samples, "reported_6dof_samples": valid,
+            "sctrl_image_gaps": sctrl_gaps, "oem_pose_resumptions": resumed,
             "head_progress": progress.report(), "to_3dof": transitions,
-            "camera_events": camera,
+            "camera_events": camera, "imu_events": imu_events,
             "image_losses": [{"time": t, "tracking_stops_prior_2s": sum(
                 e["stage"] == "read_stop" and 0 <= t - e["time"] <= 2 for e in camera)}
                 for t in image_losses],

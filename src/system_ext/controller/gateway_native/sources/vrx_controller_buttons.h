@@ -18,6 +18,12 @@ static_assert(sizeof(ControllerButtonPacket) == 80 &&
               offsetof(ControllerButtonPacket, controls) == 40 &&
               offsetof(ControllerButtons, x) == 20);
 
+// S1154 relaxed triggers can alternate between raw 10 and 9.
+// Filter only the lowest trigger quantization step, never grip or touch.
+constexpr float VrxTriggerPressure(float level) {
+    return level <= 0.10001f ? 0.f : level;
+}
+
 inline int EncodeButtons(const NordicImuSample& sample, unsigned hand,
                          const ControllerImuPacket& imu, ControllerButtonPacket& packet) {
     if (hand > 1 || sample.buttons > 15 || sample.touches > 15 ||
@@ -43,7 +49,7 @@ inline int EncodeButtons(const NordicImuSample& sample, unsigned hand,
     const auto pressure = [](float raw) { return raw >= 10.f ? 0.f : (10.f - raw) / 10.f; };
     packet = {imu.address, imu.tracking_ns, imu.processing_ns, imu.arrival_ns, 0,
               {clicks, touch, 0, touch, 0, axis(sample.stick_x), axis(sample.stick_y),
-               pressure(sample.squeeze), pressure(sample.trigger)}, 0};
+               pressure(sample.squeeze), VrxTriggerPressure(pressure(sample.trigger))}, 0};
     return 0;
 }
 } // namespace vrx

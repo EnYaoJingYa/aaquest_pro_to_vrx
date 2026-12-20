@@ -10,7 +10,6 @@ TARGET = "libvrx_meta_camera_backend.so"
 CAL_HEADER = "vrx_qvr_camera_factory_calibration.h"
 STOCK = ROOT / "toolchain/local/camera-build2-stock-link-only"
 VNDK = ROOT / "toolchain/local/controller-vndk30-link"
-EXPECTED = "a86b3c89b19dd921c1e8321cece0a8fcd5c3bffad54038f84d472d272029161e"
 ORDER = ("vrx_meta_camera_backend", "vrx_meta_image_buffer", "vrx_qvr_camera",
          "vrx_meta_camera_stream", "vrx_meta_camera_frame", "vrx_meta_camera_object",
          "vrx_meta_camera_metadata", "vrx_meta_camera_queue", "vrx_meta_fmq_signal",
@@ -189,7 +188,7 @@ def main(argv=None, *, fresh_links=None):
               "readback_used_as_input": False, "stock_link_libraries": len(links),
               "catalog_required_for_backend": False, "approved_factory_header_used": bool(approved),
               "source_lock_sha256": digest(HERE / "build2-ordinary-lock.json"),
-              "target_B_reference_sha256": EXPECTED, "objects": {}, "commands": {}}
+              "objects": {}, "commands": {}}
     try:
         archive = core.confined(ROOT / "toolchain/local/controller-aosp-headers-2df3781.tar.gz")
         report["ordinary_headers_staged"] = (stage_private_headers(archive,stage,core)
@@ -249,7 +248,6 @@ def main(argv=None, *, fresh_links=None):
                 "-Wl,-soname,"+TARGET,"-o",binary])
             report["backend"]=fmt(binary,3)
             report["full_backend_built"]=True
-            report["known_B_reference_exact"]=report["backend"]=={"bytes":601824,"sha256":EXPECTED}
     finally:
         with (out/"receipt.json").open("x",encoding="utf-8") as f:
             json.dump(report,f,indent=2)
