@@ -10,7 +10,7 @@ import build_firmware as fw
 
 
 class PlacementTests(unittest.TestCase):
-    def test_default_exports_six_without_stock(self):
+    def test_default_only_exports_changed_images(self):
         with tempfile.TemporaryDirectory(dir=fw.ROOT) as folder:
             root = Path(folder)
             image = root / "fixture.img"
@@ -19,11 +19,16 @@ class PlacementTests(unittest.TestCase):
 
             def assemble(path, *args):
                 path.write_bytes(b"super")
-                return {}
+                return {"sha256": fw.digest(path)}
+
+            baseline = {f"vrx_1154/vrx_{key}.img": {"sha256": source[1]} for key in fw.IMAGES}
+            baseline["vrx_1154/vrx_product_b.img"]["sha256"] = "0" * 64
+            stock = {"sha256": "0" * 64}
 
             with (patch.object(fw, "ROOT", root), patch.object(fw.factory, "BLOBS", root),
                   patch.object(fw.factory, "SUPER", image.name),
-                  patch.object(fw.factory, "factory_lock", return_value={"originals": {image.name: {}}}),
+                  patch.object(fw.factory, "factory_lock", return_value={"originals": {image.name: stock}}),
+                  patch.object(fw.factory, "partition_pins", return_value=baseline),
                   patch.object(fw.factory, "verify_file"), patch.object(fw.lp, "inspect_stock_metadata"),
                   patch.object(fw, "generated_image", return_value=source),
                   patch.object(fw, "build_super", side_effect=assemble),
@@ -31,8 +36,12 @@ class PlacementTests(unittest.TestCase):
                 dest = fw.build("test", "b", True)
                 archive.assert_not_called()
                 self.assertEqual({p.name for p in dest.glob("*.img")},
-                                 {"system.img", "system_ext.img", "product.img", "vendor.img",
-                                  "odm.img", "super.img"})
+                                 {"product.img", "super.img"})
+                stock["sha256"] = fw.digest(dest / "super.img")
+                baseline["vrx_1154/vrx_product_b.img"]["sha256"] = source[1]
+                same = fw.build("same", "b", True)
+                self.assertFalse(list(same.glob("*.img")))
+                self.assertTrue((fw.build("explicit", "b", False) / "super.img").is_file())
                 with patch.object(fw.archive, "archive", side_effect=RuntimeError("stock requested")):
                     with self.assertRaisesRegex(RuntimeError, "stock requested"):
                         fw.build("stock", "b", True, include_stock=True)

@@ -183,7 +183,9 @@ def build(tag, slot, firmware, *, include_stock=False):
     dest = out / "firmware" / tag
     require(not dest.exists() and dest.parent.resolve() == dest.parent, "Use a fresh output")
     stock = factory.BLOBS / factory.SUPER
-    factory.verify_file(stock, factory.factory_lock()["originals"][factory.SUPER])
+    stock_pin = factory.factory_lock()["originals"][factory.SUPER]
+    factory.verify_file(stock, stock_pin)
+    original = factory.partition_pins()
     with stock.open("rb") as source:
         info = lp.inspect_stock_metadata(source, lp.STOCK_SIZE)
     images = {}
@@ -191,11 +193,15 @@ def build(tag, slot, firmware, *, include_stock=False):
     for key in IMAGES:
         path, sha, size = generated_image(tag, key)
         images[key] = path
-        logical[key[:-1] + slot] = dict(bytes=size, sha256=sha)
+        baseline = original[f"vrx_1154/vrx_{key}.img"]
+        logical[key[:-1] + slot] = dict(bytes=size, sha256=sha, stock_sha256=baseline["sha256"],
+                                        changed=sha != baseline["sha256"])
     dest.parent.mkdir(parents=True, exist_ok=True)
     report = dict(run=tag, mode="virtual_ab", populated_slot=slot, empty_update_slot="a" if slot == "b" else "b",
                   flash_ready=False, boot_verified=False, avb_compatibility_verified=False,
                   logical_partitions=logical, stock_partitions={}, super_images={})
+    report.update(export_mode="super_only" if not firmware else "all" if include_stock else "changed",
+                  baseline="vrx_1154", skipped_unchanged=[])
     with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
         work = Path(temp) / "package"
         work.mkdir()
@@ -213,7 +219,16 @@ def build(tag, slot, firmware, *, include_stock=False):
                 factory.stock.copy_verified(factory.stock.stock.STOCK_DIR / name, stock_dir / name, item)
                 report["stock_partitions"][name] = dict(bytes=item.size, sha256=item.sha256)
             require(len(report["stock_partitions"]) == 56, "Incomplete stock inventory")
-        report["super_images"]["super.img"] = build_super(work / "super.img", slot, stock, info, images)
+        with tempfile.TemporaryDirectory(dir=temp) as scratch:
+            candidate = Path(scratch) / "super.img"
+            assembled = build_super(candidate, slot, stock, info, images)
+            changed = assembled["sha256"] != stock_pin["sha256"]
+            assembled.update(stock_sha256=stock_pin["sha256"], changed=changed)
+            if changed or include_stock or not firmware:
+                candidate.rename(work / "super.img")
+                report["super_images"]["super.img"] = assembled
+            else:
+                report["skipped_unchanged"].append("super.img")
         for key, path in images.items():
             require(digest(path) == logical[key[:-1] + slot]["sha256"], "Input changed during assembly")
         if include_stock:
@@ -221,10 +236,14 @@ def build(tag, slot, firmware, *, include_stock=False):
         if firmware:
             for key, path in images.items():
                 name = key[:-2] + ".img"
-                shutil.copyfile(path, work / name)
                 pin = logical[key[:-1] + slot]
+                if not include_stock and not pin["changed"]:
+                    report["skipped_unchanged"].append(name)
+                    continue
+                shutil.copyfile(path, work / name)
                 require(digest(work / name) == pin["sha256"], "Export differs " + name)
                 pin["file"] = name
+        report["exported_images"] = sorted(p.name for p in work.glob("*.img"))
         (work / "manifest.json").write_text(json.dumps(report, indent=2), encoding="utf8")
         work.rename(dest)
     return dest

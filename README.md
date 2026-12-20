@@ -17,7 +17,8 @@
 
 | 需要的输出 | 命令 |
 | --- | --- |
-| 一份 Virtual A/B 固件目录 | `.\vrx.ps1 build` |
+| 只导出相对 VRX 1154 原厂有变动的镜像 | `.\vrx.ps1 build` |
+| 导出全部系统镜像并附带原厂配套分区 | `.\vrx.ps1 build -IncludeStock` |
 | 仅构建 super.img，初始数据在 B | `.\vrx.ps1 build -Image super.img` |
 | 仅构建 super.img，初始数据在 A | `.\vrx.ps1 build -Target super-a` |
 | 单张开发镜像 | `.\vrx.ps1 build -Image system_ext.img` |
@@ -26,7 +27,9 @@
 
 固件目录为 `out/firmware/<运行名>/`。其中 `super.img` 保留 VRX 的 6 GiB 几何，十个逻辑分区表项共用一个物理分区。默认五张兼容系统镜像写在 B，A 的五项初始大小为 0，预留给 Virtual A/B 更新。没有两套同时可引导的系统。单张开发镜像输出在 `out/images/<运行名>/`，A 和 B 使用相同的系统内容。单张导出不修改现有 super。
 
-默认只输出六张镜像 `system.img`、`system_ext.img`、`product.img`、`vendor.img`、`odm.img`、`super.img`，另有 `manifest.json` 记录校验值和逻辑范围。需要额外 56 张原厂配套镜像时执行 `.\vrx.ps1 build -IncludeStock`，可与 `-ArtBackend quest` 同用。单独取一张原厂镜像仍可使用 `-Image boot_b.img`。保留设备原有 GPT、校准、密钥和用户数据。未验证原厂 AVB 链对修改后分区的兼容性及设备启动、OTA 更新，禁止将候选目录当作已验证刷机包。
+默认导出数量由内容决定。每张逻辑镜像与 VRX 1154 原厂 B 分区的锁定 SHA-256 比较，`super.img` 单独与原厂整图比较。与原厂相同的镜像不复制到本轮固件目录。即使没有变化，也生成 `manifest.json`，其中 `exported_images` 列出已导出的文件，`skipped_unchanged` 列出比较后跳过的文件。这个筛选只影响最终导出，不跳过构建依赖。12 月 18 日回读仍用于独立验收。
+
+`-IncludeStock` 同时导出未变化的系统镜像和 56 张原厂配套镜像，可与 `-ArtBackend quest` 同用。显式指定 `-Image` 时始终输出所选镜像。保留设备原有 GPT、校准、密钥和用户数据。未验证原厂 AVB 链对修改后分区的兼容性及设备启动、OTA 更新，禁止将候选目录当作已验证刷机包。
 
 **从这里开始**　[脚本与参数速查](docs/SCRIPTS.md) · [源码位置](src/README.md) · [输入清单](inputs/README.md) · [验收状态](docs/B_SLOT_VERIFICATION_STATUS.md)
 

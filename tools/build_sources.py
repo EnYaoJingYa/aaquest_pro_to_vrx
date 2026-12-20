@@ -105,8 +105,8 @@ def lanes() -> dict[str, Lane]:
               "imu-library", "imu-service", "system-art", "camera-from-persist", "pose-gateway")),
         *(Lane(name, "assembly", desc, "tools/build_firmware.py",
                ("product-b", "vendor-b", "odm-b", "system-b", "system-ext-b"))
-          for name, desc in (("firmware", "生成 super.img 和五张独立逻辑镜像"),
-                             ("firmware-stock", "生成六张系统镜像并附加 56 张原厂配套镜像"),
+          for name, desc in (("firmware", "仅导出相对 VRX 1154 原厂有变化的镜像"),
+                             ("firmware-stock", "导出全部系统镜像及原厂配套分区"),
                              ("super-a", "生成仅 A 有数据的 super.img"),
                              ("super-b", "生成仅 B 有数据的 super.img"))),
     )
