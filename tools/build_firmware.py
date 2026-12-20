@@ -176,7 +176,8 @@ def program_files(images):
     return files
 
 
-def build(tag, slot, firmware):
+def build(tag, slot, firmware, *, include_stock=False):
+    require(not include_stock or firmware, "Stock export requires a firmware build")
     validate_tag(tag)
     out = ROOT / "out"
     dest = out / "firmware" / tag
@@ -191,14 +192,14 @@ def build(tag, slot, firmware):
         path, sha, size = generated_image(tag, key)
         images[key] = path
         logical[key[:-1] + slot] = dict(bytes=size, sha256=sha)
-    dest.parent.mkdir(exist_ok=True)
+    dest.parent.mkdir(parents=True, exist_ok=True)
     report = dict(run=tag, mode="virtual_ab", populated_slot=slot, empty_update_slot="a" if slot == "b" else "b",
                   flash_ready=False, boot_verified=False, avb_compatibility_verified=False,
                   logical_partitions=logical, stock_partitions={}, super_images={})
     with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
         work = Path(temp) / "package"
         work.mkdir()
-        if firmware:
+        if include_stock:
             stock_dir = work
             archive.archive(False)
             pins = json.loads(archive.LOCK.read_text("utf8"))["files"]
@@ -215,8 +216,9 @@ def build(tag, slot, firmware):
         report["super_images"]["super.img"] = build_super(work / "super.img", slot, stock, info, images)
         for key, path in images.items():
             require(digest(path) == logical[key[:-1] + slot]["sha256"], "Input changed during assembly")
-        if firmware:
+        if include_stock:
             program_files(report["stock_partitions"] | report["super_images"])
+        if firmware:
             for key, path in images.items():
                 name = key[:-2] + ".img"
                 shutil.copyfile(path, work / name)
@@ -232,11 +234,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-name", required=True)
     selection = parser.add_mutually_exclusive_group(required=True)
-    selection.add_argument("--target", choices=["firmware", "super-a", "super-b"])
+    selection.add_argument("--target", choices=["firmware", "firmware-stock", "super-a", "super-b"])
     selection.add_argument("--image")
     args = parser.parse_args()
     if args.image:
         print(export_image(args.run_name, args.image))
         sys.exit(0)
-    full = args.target == "firmware"
-    print(build(args.run_name, "b" if full else args.target[-1], full))
+    full = args.target in ("firmware", "firmware-stock")
+    print(build(args.run_name, "b" if full else args.target[-1], full,
+                include_stock=args.target == "firmware-stock"))

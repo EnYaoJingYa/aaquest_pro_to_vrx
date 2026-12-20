@@ -8,6 +8,7 @@ param(
     [string[]]$Target,
     [ValidatePattern('^[a-z0-9_-]+\.img$')]
     [string]$Image,
+    [switch]$IncludeStock,
     [ValidateSet('windows','quest')]
     [string]$ArtBackend = 'windows',
     [string]$Search,
@@ -67,6 +68,12 @@ try {
     if ($SecondRunName -and $Action -ne 'verify') { throw '-SecondRunName 仅用于 verify' }
     if ($Target -and $Action -notin 'plan','build','verify') { throw '-Target 仅用于 plan、build 或 verify' }
     if ($Image -and ($Target -or $Action -ne 'build')) { throw '-Image 只能单独用于 build' }
+    if ($IncludeStock) {
+        if ($Action -notin 'build','plan' -or $Image -or ($Target -and ($Target.Count -ne 1 -or $Target[0] -ne 'firmware'))) {
+            throw '-IncludeStock 仅适用于完整固件的 build 或 plan'
+        }
+        $Target = @('firmware-stock')
+    }
     if ($Image -ceq 'super.img') {
         $Target = @('super-b')
         $Image = $null

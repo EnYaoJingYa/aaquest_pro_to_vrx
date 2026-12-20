@@ -26,7 +26,7 @@
 
 固件目录为 `out/firmware/<运行名>/`。其中 `super.img` 保留 VRX 的 6 GiB 几何，十个逻辑分区表项共用一个物理分区。默认五张兼容系统镜像写在 B，A 的五项初始大小为 0，预留给 Virtual A/B 更新。没有两套同时可引导的系统。单张开发镜像输出在 `out/images/<运行名>/`，A 和 B 使用相同的系统内容。单张导出不修改现有 super。
 
-目录中直接输出 `system.img`、`system_ext.img`、`product.img`、`vendor.img`、`odm.img`、`super.img` 和 56 个原厂配套分区，包括原版启动镜像和 vbmeta。`manifest.json` 记录各分区校验值和逻辑范围。保留设备原有 GPT、校准、密钥和用户数据。未验证原厂 AVB 链对修改后分区的兼容性及设备启动、OTA 更新，禁止将候选目录当作已验证刷机包。
+默认只输出六张镜像 `system.img`、`system_ext.img`、`product.img`、`vendor.img`、`odm.img`、`super.img`，另有 `manifest.json` 记录校验值和逻辑范围。需要额外 56 张原厂配套镜像时执行 `.\vrx.ps1 build -IncludeStock`，可与 `-ArtBackend quest` 同用。单独取一张原厂镜像仍可使用 `-Image boot_b.img`。保留设备原有 GPT、校准、密钥和用户数据。未验证原厂 AVB 链对修改后分区的兼容性及设备启动、OTA 更新，禁止将候选目录当作已验证刷机包。
 
 **从这里开始**　[脚本与参数速查](docs/SCRIPTS.md) · [源码位置](src/README.md) · [输入清单](inputs/README.md) · [验收状态](docs/B_SLOT_VERIFICATION_STATUS.md)
 

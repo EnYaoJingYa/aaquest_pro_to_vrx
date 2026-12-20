@@ -105,7 +105,8 @@ def lanes() -> dict[str, Lane]:
               "imu-library", "imu-service", "system-art", "camera-from-persist", "pose-gateway")),
         *(Lane(name, "assembly", desc, "tools/build_firmware.py",
                ("product-b", "vendor-b", "odm-b", "system-b", "system-ext-b"))
-          for name, desc in (("firmware", "生成一份 Virtual A/B super.img 和原厂配套分区"),
+          for name, desc in (("firmware", "生成 super.img 和五张独立逻辑镜像"),
+                             ("firmware-stock", "生成六张系统镜像并附加 56 张原厂配套镜像"),
                              ("super-a", "生成仅 A 有数据的 super.img"),
                              ("super-b", "生成仅 B 有数据的 super.img"))),
     )
@@ -124,7 +125,7 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
                 private_root: Path | None) -> tuple[list[str], int]:
     script = lanes()[lane_id].script
     base = [sys.executable, "-B", script]
-    if lane_id in ("firmware", "super-a", "super-b"):
+    if lane_id in ("firmware", "firmware-stock", "super-a", "super-b"):
         return [*base, "--run-name", tag, "--target", lane_id], 3600
     if lane_id == "camera-profile":
         return [*base, "--output-dir", str(run_root / "camera-profile")], 120
@@ -356,7 +357,7 @@ def selected_lanes(args, registry: dict[str, Lane]) -> list[str]:
         raise ValueError("Select --lanes, --group, or --all")
     # Add declared dependencies while preserving registry order.
     required = set(selected)
-    if len(required.intersection({"firmware", "super-a", "super-b"})) > 1:
+    if len(required.intersection({"firmware", "firmware-stock", "super-a", "super-b"})) > 1:
         raise ValueError("Select only one package target per run")
     changed = True
     while changed:

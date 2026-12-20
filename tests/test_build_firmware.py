@@ -10,6 +10,33 @@ import build_firmware as fw
 
 
 class PlacementTests(unittest.TestCase):
+    def test_default_exports_six_without_stock(self):
+        with tempfile.TemporaryDirectory(dir=fw.ROOT) as folder:
+            root = Path(folder)
+            image = root / "fixture.img"
+            image.write_bytes(b"fixture")
+            source = image, fw.digest(image), image.stat().st_size
+
+            def assemble(path, *args):
+                path.write_bytes(b"super")
+                return {}
+
+            with (patch.object(fw, "ROOT", root), patch.object(fw.factory, "BLOBS", root),
+                  patch.object(fw.factory, "SUPER", image.name),
+                  patch.object(fw.factory, "factory_lock", return_value={"originals": {image.name: {}}}),
+                  patch.object(fw.factory, "verify_file"), patch.object(fw.lp, "inspect_stock_metadata"),
+                  patch.object(fw, "generated_image", return_value=source),
+                  patch.object(fw, "build_super", side_effect=assemble),
+                  patch.object(fw.archive, "archive") as archive):
+                dest = fw.build("test", "b", True)
+                archive.assert_not_called()
+                self.assertEqual({p.name for p in dest.glob("*.img")},
+                                 {"system.img", "system_ext.img", "product.img", "vendor.img",
+                                  "odm.img", "super.img"})
+                with patch.object(fw.archive, "archive", side_effect=RuntimeError("stock requested")):
+                    with self.assertRaisesRegex(RuntimeError, "stock requested"):
+                        fw.build("stock", "b", True, include_stock=True)
+
     def test_program_filter(self):
         with tempfile.TemporaryDirectory(dir=fw.ROOT) as folder:
             path = Path(folder)
