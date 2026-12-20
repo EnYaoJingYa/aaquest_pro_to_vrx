@@ -17,7 +17,7 @@ from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-BLOBS = ROOT / "inputs/blobs"
+BLOBS = ROOT / "inputs"
 LOCAL = ROOT / "toolchain/local/python-ext4"
 CLANG = "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin"
 # The QXR bootstrap embeds binder_auto_utils.h's __FILE__ in assertions.
@@ -27,9 +27,9 @@ TOOLS = {
     "ld.lld.exe": "f6ac5b7aabb1798955fefe126b1604c949c0d8c135741e3a7cbf06e1b37cfb51",
 }
 EXTRA = {
-    "vrx_1154/vrx_persist.img": "163d60cc37470d5d2a8969fd17f8e7a06a0fb9c74b48863a9e3f42d87ee49c5b",
-    "android_12l_gsi/gsi_vndk_v30.apex": "cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a",
-    "toolchains/aosp_vndk31_headers_2df3781.tar.gz": "0e8fd006ebc7ef474954a16554e04070dd8159c5ed50f4a8d3b2f78e8239e8ab",
+    "device/vrx_1154/vrx_persist.img": "163d60cc37470d5d2a8969fd17f8e7a06a0fb9c74b48863a9e3f42d87ee49c5b",
+    "dependencies/android_12l_gsi/gsi_vndk_v30.apex": "cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a",
+    "dependencies/toolchains/aosp_vndk31_headers_2df3781.tar.gz": "0e8fd006ebc7ef474954a16554e04070dd8159c5ed50f4a8d3b2f78e8239e8ab",
 }
 IMAGES = ("quest_system.img", "quest_system_ext.img", "vrx_system_b.img", "vrx_system_ext_b.img", "vrx_vendor_b.img")
 HEADERS = (

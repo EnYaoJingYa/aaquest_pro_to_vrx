@@ -15,8 +15,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 TOOLS = ROOT / "toolchain/local/ext4"
 READER = ROOT / "toolchain/local/python-ext4"
-QUEST = ROOT / "inputs/blobs/quest_pro_v74/quest_system_ext.img"
-VRX = ROOT / "inputs/blobs/vrx_1154/vrx_system_ext_b.img"
+QUEST = ROOT / "inputs/quest_pro_v74/partitions/quest_system_ext.img"
+VRX = ROOT / "inputs/vrx_1154/partitions/vrx_system_ext_b.img"
 QUEST_SHA = "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"
 sys.path[:0] = [str(HERE.parent / "system_base"), str(READER)]
 import build_system_base as base

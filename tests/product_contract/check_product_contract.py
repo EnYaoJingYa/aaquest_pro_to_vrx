@@ -24,7 +24,7 @@ DEFAULT_CANDIDATE = (
     "out/independent_build/run-product-reset/product/project/"
     "out/product/driver/product.candidate.img"
 )
-STOCK = "inputs/blobs/quest_pro_v74/quest_product.img"
+STOCK = "inputs/quest_pro_v74/partitions/quest_product.img"
 PRODUCT_IMAGE_BYTES = 339931136
 CAP_XML_DIR = "/etc/permissions/"
 MAX_XML = 8192

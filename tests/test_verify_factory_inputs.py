@@ -47,7 +47,7 @@ class FactoryTests(unittest.TestCase):
         self.assertEqual(len(lock["originals"]), 4)
         self.assertEqual(len(factory.partition_pins()), 10)
         self.assertEqual(len(factory.stock.manifest_inventory()), 20)
-        self.assertEqual(factory.stock.stock.STOCK_DIR, factory.BLOBS / "vrx_1154/factory")
+        self.assertEqual(factory.stock.stock.STOCK_DIR, factory.BLOBS / "vrx_1154/partitions")
         self.assertEqual(lock["approved_apex"]["path"], factory.APEX)
 
     def test_duplicate_inputs_rejected(self):

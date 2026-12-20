@@ -14,8 +14,8 @@ from verify_package_images import PARTITIONS, _hash_file, _unique_object, verify
 
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL_ROOTS = {
-    "quest_pro_v74_stock": "inputs/blobs/quest_pro_v74/",
-    "vrx_1154_extracted": "inputs/blobs/vrx_1154/",
+    "quest_pro_v74_stock": "inputs/quest_pro_v74/partitions/",
+    "vrx_1154_extracted": "inputs/vrx_1154/partitions/",
 }
 SOURCE_ROOTS = ("src/", "recipes/", "tools/")
 SOURCE_EXTENSIONS = {

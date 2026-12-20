@@ -50,7 +50,7 @@ def _expect(row: dict, **fields: object) -> None:
 def _check_product(row: dict) -> None:
     # PRODUCT has no partition or readback flag. Bind its explicit stock-only input instead.
     _expect(row, status="bounded_recipe_passed_not_v365_release", input_sha256=product.SOURCE_SHA,
-            inputs={"source": str(ROOT / "inputs/blobs/quest_pro_v74/quest_product.img"), "reference": None},
+            inputs={"source": str(ROOT / "inputs/quest_pro_v74/partitions/quest_product.img"), "reference": None},
             exact_v365_match_claimed=False, security_configuration_changed=False, candidate_to_v365=None,
             source_to_candidate={"added": [], "removed": sorted(product.REMOVALS),
                                  "changed": {"/etc/build.prop": ["sha256", "size"]}})

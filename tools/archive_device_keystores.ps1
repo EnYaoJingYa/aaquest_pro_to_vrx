@@ -5,10 +5,10 @@ param([switch] $ImportStock)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
-$workspace = (Get-Item -LiteralPath $project).Parent.FullName
+$originals = Join-Path $project 'inputs\vrx_1154'
 $stockId = 'GeekFlashTool_Readback_20261116195558772'
-$source = Join-Path $workspace "vrx_device_firmware_backup\$stockId"
-$private = Join-Path $project 'inputs\private'
+$source = Join-Path $originals 'original'
+$private = Join-Path $project 'inputs\device'
 $target = Join-Path $private 'vrx_1154'
 $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
 $system = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
@@ -38,7 +38,7 @@ function Test-ArchiveObject {
 Test-ArchiveObject $project $true $false
 Test-ArchiveObject (Join-Path $project 'inputs') $true $false
 if ($ImportStock) {
-    Test-ArchiveObject (Join-Path $workspace 'vrx_device_firmware_backup') $true $false
+    Test-ArchiveObject $originals $true $false
     Test-ArchiveObject $source $true $false
     if (!(Test-Path -LiteralPath $private)) {
         $acl = [System.Security.AccessControl.DirectorySecurity]::new()
@@ -89,7 +89,7 @@ Write-Output 'Verified 2 private partitions, 655360 bytes. Local ACL checked. No
 
 # Stock application resources are a separate category. No PFX import, password
 # handling or key operations. The original APK is the only source during recovery.
-$apk = Join-Path $project 'reference\local\quest_pro_v74\filesystem\system_ext\priv-app\CompanionServer\CompanionServer.apk'
+$apk = Join-Path $project 'inputs\quest_pro_v74\filesystem\system_ext\priv-app\CompanionServer\CompanionServer.apk'
 $apkPin = '19225a4b61fa697f551011ef73af741e9fc3b331ef3b4a59b3d189b2a3925542'
 $resources = @{ 'keystore.p12' = 2544; 'keystore_hollywood.p12' = 2486 }
 $destination = $private

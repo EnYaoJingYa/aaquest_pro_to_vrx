@@ -37,7 +37,7 @@ class BuildMetadataTests(unittest.TestCase):
         self.lock: dict[str, Any] = {**SCHEMA, "items": []}
         self.policy: dict[str, Any] = {**SCHEMA, "images": {}, "source_files": []}
         self.build: dict[str, Any] = {**SCHEMA, "images": {}}
-        self.originals = {name: f"inputs/blobs/vrx_1154/vrx_{name}_b.img" for name in PARTITIONS}
+        self.originals = {name: f"inputs/vrx_1154/partitions/vrx_{name}_b.img" for name in PARTITIONS}
         source = self.write_bytes(SOURCE, b"# synthetic source only\n")
         tool = self.write_bytes(TOOL, b"synthetic tool; do not execute")
         self.policy["source_files"].append(source)

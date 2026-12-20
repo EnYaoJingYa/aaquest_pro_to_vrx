@@ -481,7 +481,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--stock-system-ext",
         type=Path,
-        default=ROOT / "inputs/blobs/quest_pro_v74/quest_system_ext.img",
+        default=ROOT / "inputs/quest_pro_v74/partitions/quest_system_ext.img",
     )
     parser.add_argument("--sdk-root", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)

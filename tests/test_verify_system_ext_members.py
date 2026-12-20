@@ -106,7 +106,7 @@ class RecipeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pair.run_root("../escape")
         root = pair.run_root("check")
-        self.assertEqual(root.parent, ROOT.parent)
+        self.assertEqual(root.parent, ROOT / "out/camera")
         files = pair.locations(root, "check")
         self.assertEqual(files.keys(), pair.TARGETS.keys())
         self.assertTrue(all(p.is_relative_to(root) for p in files.values()))

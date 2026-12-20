@@ -67,10 +67,10 @@ AOSP_HEADER_DIRS = (
     "system/core/libsystem/include",
     "hardware/libhardware/include",
 )
-BLOBS = PROJECT / "inputs" / "blobs"
-AOSP_ARCHIVE = BLOBS / "toolchains" / "aosp_vndk31_headers_2df3781.tar.gz"
+BLOBS = PROJECT / "inputs"
+AOSP_ARCHIVE = BLOBS / "dependencies/toolchains" / "aosp_vndk31_headers_2df3781.tar.gz"
 AOSP_SHA = "0e8fd006ebc7ef474954a16554e04070dd8159c5ed50f4a8d3b2f78e8239e8ab"
-VNDK_APEX = BLOBS / "android_12l_gsi" / "gsi_vndk_v30.apex"
+VNDK_APEX = BLOBS / "dependencies/android_12l_gsi" / "gsi_vndk_v30.apex"
 VNDK_SHA = "cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a"
 NDK_BIN = Path("ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin")
 AIDL_TOOL = Path("build-tools/35.0.0/aidl.exe")
@@ -79,7 +79,7 @@ TOOL_PINS = {
     NDK_BIN / "ld.lld.exe": "f6ac5b7aabb1798955fefe126b1604c949c0d8c135741e3a7cbf06e1b37cfb51",
     AIDL_TOOL: "17d33e148d9aec9d1d91c03167c1c2471c9a3991b2f2fc4555b4ff1afc16554a",
 }
-DONOR_ROOT = BLOBS / "quest_pro_v74"
+DONOR_ROOT = BLOBS / "quest_pro_v74" / "partitions"
 DONORS = {
     "quest_system.img": (
         1178271744,
@@ -107,7 +107,7 @@ VNDK_MEMBERS = {
     "libcutils.so": (70344, "0031d87c283735ac3ab2241f5d214d6c460ac9881a02660588b6b912d5537295"),
 }
 ELF_READER = HERE.parent / "build_stock_ui_subset.py"
-READER_SHA = "57cc2c595e4ab7e95c4a6f0608f27b35e04b27aa2f3648eed375540acb153343"
+READER_SHA = "7d8b4850190f9d7200832105e06dc911ecf746da8d503610ef0a92fb627854cf"
 
 
 class BuildError(Exception):
@@ -421,7 +421,7 @@ def build(sdk: Path, destination: Path) -> dict:
 def main(argv: list[str] | None = None) -> int:
     """Run only the explicit SO component and return nonzero for missing inputs or mismatches."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sdk-root", type=Path, default=BLOBS / "toolchains" / "android-sdk")
+    parser.add_argument("--sdk-root", type=Path, default=BLOBS / "dependencies/toolchains" / "android-sdk")
     parser.add_argument("--run-id", required=True)
     args = parser.parse_args(argv)
     try:

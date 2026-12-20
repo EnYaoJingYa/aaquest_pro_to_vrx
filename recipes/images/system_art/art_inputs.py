@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "toolchain/local/python-ext4"))
 from ext4 import Volume
 
-STOCK = ROOT / "inputs/blobs/quest_pro_v74"
+STOCK = ROOT / "inputs/quest_pro_v74/partitions"
 SYSTEM = "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf"
 EXT = "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"
 JAR = "ac182810ce727511e7cdeb4614ce72e3c9e60ea80121a883e019a6e4a22e31b5"

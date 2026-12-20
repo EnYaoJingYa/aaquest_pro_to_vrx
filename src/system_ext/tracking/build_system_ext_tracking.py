@@ -19,7 +19,7 @@ from build_mrengine import (
     verify_tool,
 )
 
-STOCK = ROOT / "inputs/blobs/quest_pro_v74/quest_system_ext.img"
+STOCK = ROOT / "inputs/quest_pro_v74/partitions/quest_system_ext.img"
 STOCK_SHA = "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"
 TARGETS = {
     "bin/mrsystemservice": "993f157c4df97b2fcb8263d7c58e4f83d815396b2fbb9c5ad932899f33226f90",
@@ -314,7 +314,7 @@ def build(asm: Assembler) -> dict[str, bytes]:
     from ext4 import Volume
 
     require(file_digest(STOCK) == STOCK_SHA, "Quest SYSTEM_EXT mismatch")
-    persist = ROOT / "inputs/blobs/vrx_1154/vrx_persist.img"
+    persist = ROOT / "inputs/device/vrx_1154/vrx_persist.img"
     require(file_digest(persist) == "163d60cc37470d5d2a8969fd17f8e7a06a0fb9c74b48863a9e3f42d87ee49c5b",
             "VRX persist mismatch")
     with persist.open("rb") as stream:

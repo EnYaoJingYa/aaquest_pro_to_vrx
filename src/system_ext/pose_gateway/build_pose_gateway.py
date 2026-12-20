@@ -16,7 +16,7 @@ from zipfile import ZipFile, ZipInfo
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUT = ROOT / "out"
-KEYS = ROOT / "inputs/blobs/rom_runtime_dev_keys"
+KEYS = ROOT / "inputs/device/rom_runtime_dev_keys"
 JDK = "jdk17tmp/jdk-17.0.20.1+1"
 NDK = "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64"
 TOOLS = "build-tools/35.0.0"

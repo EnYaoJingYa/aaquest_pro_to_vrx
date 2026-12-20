@@ -44,7 +44,7 @@ def checked_digest(path: Path, size: int | None = None) -> str:
 
 def historical_identity() -> str:
     """Treat the old APK only as comparison evidence, not a build input."""
-    historical_apk = _regular_path(ROOT / 'inputs/blobs/approved', f"{APK_SUBDIR}/pose-gateway.apk")
+    historical_apk = _regular_path(ROOT / 'inputs/dependencies/approved', f"{APK_SUBDIR}/pose-gateway.apk")
     record = _read_json(_regular_path(ROOT / 'reference/local/acceptance', f"{APK_SUBDIR}/build.json"))
     require(record.get("version_code") == 32 and record.get("sha256") == APK_SHA,
             "Missing exact historical v32 APK receipt")

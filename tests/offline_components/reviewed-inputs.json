@@ -4,23 +4,23 @@
     "clocks": [
       {
         "bytes": 73330688,
-        "path": "inputs/blobs/quest_pro_v74/quest_odm.img",
+        "path": "inputs/quest_pro_v74/partitions/quest_odm.img",
         "sha256": "cdd0593c60aa8a204a27ef3d9a7cdd1baf3e68942230cd8b95d924e638661a7e"
       },
       {
         "bytes": 1178271744,
-        "path": "inputs/blobs/quest_pro_v74/quest_system.img",
+        "path": "inputs/quest_pro_v74/partitions/quest_system.img",
         "sha256": "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf"
       },
       {
         "bytes": 274432000,
-        "path": "inputs/blobs/quest_pro_v74/quest_vendor.img",
+        "path": "inputs/quest_pro_v74/partitions/quest_vendor.img",
         "sha256": "9566f0befd444d8bfc591d5b40abdee7044fb005d3cd8c9e114ee14599b4fa84"
       },
       {
-        "bytes": 7923,
+        "bytes": 7928,
         "path": "src/odm/clocks/build_clocks.py",
-        "sha256": "cd52af11b3e4f8815a925324fbcd52c4b88ec3db8b3d32850604c05e1d968d7e"
+        "sha256": "2d476efb7353c91055e0142f761b59e01e1a133f32c9fa95ccc2683972cb8675"
       },
       {
         "bytes": 4482,
@@ -20478,7 +20478,7 @@
     "product": [
       {
         "bytes": 339931136,
-        "path": "inputs/blobs/quest_pro_v74/quest_product.img",
+        "path": "inputs/quest_pro_v74/partitions/quest_product.img",
         "sha256": "4752ae78d0cf103ad5a2849b26209879cefec362f22d663878832af079fc28da"
       },
       {

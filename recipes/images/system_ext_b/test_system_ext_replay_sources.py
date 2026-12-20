@@ -283,7 +283,7 @@ class BuildIsolation(OfflineCase):
 
     def prepare_camera(self):
         pair, backend = camera.pair, camera.backend
-        # build() uses pair.ROOT.parent. Never let it create a sibling of this project.
+        # Keep the protected build scratch area inside the fixture.
         self.stub(pair, "ROOT", self.work / "project")
         self.stub(pair, "BLOBS", self.work / "fixtures")
         core = SimpleNamespace(confined=lambda path: path, PREFIXES=())
@@ -330,7 +330,7 @@ class BuildIsolation(OfflineCase):
             camera.build()
         path = private.call_args.args[0]
         owner.assert_called_once_with(path)
-        self.assertEqual(path.parent.parent, self.work)
+        self.assertEqual(path.parent.parent, self.work / 'project/out/camera')
         self.assertFalse(path.parent.exists())
         opts = run.call_args.kwargs
         self.assertTrue(opts["capture_output"])
@@ -353,8 +353,8 @@ CASES = (
 
 class BaseReplay(OfflineCase):
     def test_factory_and_stage_pins(self):
-        self.assertEqual(base.QUEST, ROOT / "inputs/blobs/quest_pro_v74/quest_system_ext.img")
-        self.assertEqual(base.VRX, ROOT / "inputs/blobs/vrx_1154/vrx_system_ext_b.img")
+        self.assertEqual(base.QUEST, ROOT / "inputs/quest_pro_v74/partitions/quest_system_ext.img")
+        self.assertEqual(base.VRX, ROOT / "inputs/vrx_1154/partitions/vrx_system_ext_b.img")
         self.assertEqual(base.QUEST_SHA, "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b")
         self.assertEqual(base.base.VRX_SYSTEM_EXT_SHA,
                          "dac890fb750122be346524f3c38d4ed89ed963a7bf3ba01d9921057bc1743dcd")

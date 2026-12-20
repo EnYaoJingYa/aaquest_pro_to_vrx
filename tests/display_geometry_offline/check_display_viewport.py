@@ -123,7 +123,7 @@ def read_pinned_width(path: Path, expected_sha: str) -> int:
 def image_comparison() -> dict[str, Any]:
     """Tie the model to two existing clean build outputs, not to the old ROM."""
     sys.path.insert(0, str(PROJECT / "toolchain/local/python-ext4"))
-    donor = PROJECT / "inputs/blobs/quest_pro_v74/quest_product.img"
+    donor = PROJECT / "inputs/quest_pro_v74/partitions/quest_product.img"
     original_width = read_pinned_width(donor, STOCK_SHA)
     if original_width != EXPECTED_DONOR:
         raise ValueError("Unexpected original fixture width")

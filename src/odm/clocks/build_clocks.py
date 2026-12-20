@@ -24,7 +24,7 @@ if not re.fullmatch(r"clocks-local(?:-[a-z0-9-]{1,24})?", a.run_name):
     raise ValueError("Use clocks-local, or clocks-local-<lowercase suffix>")
 source_dir = Path(__file__).resolve().parent
 project = source_dir.parents[2]
-root = project / "inputs" / "blobs" / "quest_pro_v74"
+root = project / "inputs" / "quest_pro_v74" / "partitions"
 local = project / "toolchain" / "local"
 tools = local / "controller-r27d/toolchains/llvm/prebuilt/windows-x86_64/bin"
 out = project / "out" / "odm" / a.run_name

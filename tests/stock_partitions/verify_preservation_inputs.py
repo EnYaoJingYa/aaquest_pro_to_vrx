@@ -10,7 +10,7 @@ import stat
 from pathlib import Path
 from typing import NamedTuple
 
-STOCK_DIR = Path(__file__).resolve().parents[2] / "inputs/blobs/vrx_1154/factory"
+STOCK_DIR = Path(__file__).resolve().parents[2] / "inputs/vrx_1154/partitions"
 STOCK_ID = "GeekFlashTool_Readback_20261116195558772"
 RECEIPT = Path(__file__).resolve().with_name("direct_preservation_receipt.json")
 RECEIPT_SHA256 = "f45b11f159c88d959bc44d178739553cd45f040613fbe2b2296ed222d8fe12c2"

@@ -17,7 +17,7 @@ ROOT = HERE.parents[2]
 sys.path[:0] = [str(HERE.parent / "native_services"), str(ROOT / "toolchain/local/python-ext4")]
 from build_system_ext_native import member, sha_file, verify
 
-SOURCE = ROOT / "inputs/blobs/quest_pro_v74/quest_system.img"
+SOURCE = ROOT / "inputs/quest_pro_v74/partitions/quest_system.img"
 SOURCE_PIN = "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf"
 TOOLS = {
     "build-tools/35.0.0/aapt2.exe": "cbfe5deda5f7074ce47b6f33818b456ee8046a076a11af13e29c837d3c80c564",

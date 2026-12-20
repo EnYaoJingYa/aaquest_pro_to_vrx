@@ -193,7 +193,7 @@ def build(tag, slot, firmware, *, include_stock=False):
     for key in IMAGES:
         path, sha, size = generated_image(tag, key)
         images[key] = path
-        baseline = original[f"vrx_1154/vrx_{key}.img"]
+        baseline = original[f"vrx_1154/partitions/vrx_{key}.img"]
         logical[key[:-1] + slot] = dict(bytes=size, sha256=sha, stock_sha256=baseline["sha256"],
                                         changed=sha != baseline["sha256"])
     dest.parent.mkdir(parents=True, exist_ok=True)

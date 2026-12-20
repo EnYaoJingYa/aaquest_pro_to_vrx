@@ -85,7 +85,7 @@ def controller(sdk: Path, work: Path) -> bytes:
         vndk = Volume(io.BufferedReader(io.BytesIO(archive.read("apex_payload.img"))))
         for name in ("libhidlbase.so", "libbase.so", "libcutils.so", "libutils.so", "libc++.so"):
             (work / name).write_bytes(vndk.inode_at("/lib64/" + name).open().read())
-    system = native.BLOBS / "quest_pro_v74/quest_system.img"
+    system = native.BLOBS / "quest_pro_v74/partitions/quest_system.img"
     native.verify(system, "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf")
     for name in ("libhidltransport.so", "liblog.so", "libfmq.so"):
         (work / name).write_bytes(native.member(system, "/system/lib64/" + name))

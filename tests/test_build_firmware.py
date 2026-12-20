@@ -21,8 +21,8 @@ class PlacementTests(unittest.TestCase):
                 path.write_bytes(b"super")
                 return {"sha256": fw.digest(path)}
 
-            baseline = {f"vrx_1154/vrx_{key}.img": {"sha256": source[1]} for key in fw.IMAGES}
-            baseline["vrx_1154/vrx_product_b.img"]["sha256"] = "0" * 64
+            baseline = {f"vrx_1154/partitions/vrx_{key}.img": {"sha256": source[1]} for key in fw.IMAGES}
+            baseline["vrx_1154/partitions/vrx_product_b.img"]["sha256"] = "0" * 64
             stock = {"sha256": "0" * 64}
 
             with (patch.object(fw, "ROOT", root), patch.object(fw.factory, "BLOBS", root),
@@ -38,7 +38,7 @@ class PlacementTests(unittest.TestCase):
                 self.assertEqual({p.name for p in dest.glob("*.img")},
                                  {"product.img", "super.img"})
                 stock["sha256"] = fw.digest(dest / "super.img")
-                baseline["vrx_1154/vrx_product_b.img"]["sha256"] = source[1]
+                baseline["vrx_1154/partitions/vrx_product_b.img"]["sha256"] = source[1]
                 same = fw.build("same", "b", True)
                 self.assertFalse(list(same.glob("*.img")))
                 self.assertTrue((fw.build("explicit", "b", False) / "super.img").is_file())

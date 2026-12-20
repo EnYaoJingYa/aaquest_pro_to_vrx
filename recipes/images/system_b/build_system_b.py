@@ -131,7 +131,7 @@ def scripts(attrs: dict) -> tuple[list[str], list[str]]:
 
 def validate_stock() -> None:
     """Repeat the V161 Lenovo stock absence check using the locked 1154 partition."""
-    stock = ROOT / "inputs/blobs/vrx_1154/vrx_system_b.img"
+    stock = ROOT / "inputs/vrx_1154/partitions/vrx_system_b.img"
     require(base.sha256(stock) == VRX_SHA, "Unexpected Lenovo SYSTEM")
     with stock.open("rb") as stream:
         names = base.directory_names(Volume(stream), "/system/etc/init")

@@ -12,7 +12,7 @@ import struct
 import sys
 
 PROJECT = Path(__file__).resolve().parents[3]
-DONOR = "inputs/blobs/quest_pro_v74/quest_system.img"
+DONOR = "inputs/quest_pro_v74/partitions/quest_system.img"
 DONOR_BYTES = 1178271744
 DONOR_SHA = "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf"
 TOOLROOT = "toolchain/local/ext4"

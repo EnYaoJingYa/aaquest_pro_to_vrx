@@ -92,7 +92,7 @@ class CollectionTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(dir=ota.LOCAL, prefix="quest-test-")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.blobs = self.root / "inputs/blobs"
+        self.blobs = self.root / "inputs"
         for obj, key, path in ((ota, "LOCAL", self.root / "reference/local"),
                                (ota.factory, "BLOBS", self.blobs)):
             change = patch.object(obj, key, path)
@@ -129,7 +129,8 @@ class CollectionTests(unittest.TestCase):
     def fixture(self, group):
         device, version, archive = ota.factory.QUEST[group]
         payload, props, images = fake_payload([*ota.raw.DYNAMIC, *sorted(ota.FIRMWARE[group])])
-        folder = self.blobs / group
+        folder = self.blobs / group / "original"
+        ota.mkdir(self.blobs / group / "partitions")
         ota.mkdir(folder)
         source = folder / archive
         entries = dict.fromkeys(ota.MEMBERS, b"")
@@ -139,9 +140,9 @@ class CollectionTests(unittest.TestCase):
         with zipfile.ZipFile(source, "x") as z:
             for name, data in entries.items():
                 z.writestr(name, data)
-        lock = {"originals": {group + "/" + archive: pin(source.read_bytes())},
+        lock = {"originals": {group + "/original/" + archive: pin(source.read_bytes())},
                 "quest3_partitions": {n: pin(images[n]) for n in ota.raw.DYNAMIC}}
-        pins = {f"{group}/quest_{n}.img": pin(images[n]) for n in ota.raw.DYNAMIC}
+        pins = {f"{group}/partitions/quest_{n}.img": pin(images[n]) for n in ota.raw.DYNAMIC}
         return lock, pins, images
 
     def test_both_systems_and_rerun(self):
@@ -149,7 +150,7 @@ class CollectionTests(unittest.TestCase):
             lock, pins, images = self.fixture(group)
             if group == ota.PRO:
                 for name in ota.raw.DYNAMIC:
-                    (self.blobs / group / f"quest_{name}.img").write_bytes(images[name])
+                    (self.blobs / group / "partitions" / f"quest_{name}.img").write_bytes(images[name])
             states = {}
             doc = ota.collect(group, lock, pins, states)
             self.assertEqual(len(doc["members"]), 7)
@@ -159,9 +160,9 @@ class CollectionTests(unittest.TestCase):
                 self.assertEqual(row["binding_only"], group == ota.PRO and name in ota.raw.DYNAMIC)
                 if name in ota.raw.DYNAMIC:
                     prefix = "quest3_" if group == ota.Q3 else "quest_"
-                    path = self.blobs / group / (prefix + name + ".img")
+                    path = self.blobs / group / "partitions" / (prefix + name + ".img")
                 else:
-                    path = ota.LOCAL / group / "partitions" / (name + ".img")
+                    path = self.blobs / group / "partitions" / (name + ".img")
                 self.assertEqual(row["path"], ota.relative(path))
                 self.assertEqual(path.read_bytes(), images[name])
                 self.assertEqual(row["sha256"], pin(images[name])["sha256"])
@@ -173,14 +174,14 @@ class CollectionTests(unittest.TestCase):
         lock, pins, _ = self.fixture(ota.PRO)
         with self.assertRaises(FileNotFoundError):
             ota.collect(ota.PRO, lock, pins, {})
-        self.assertFalse((self.blobs / ota.PRO / "quest_system.img").exists())
+        self.assertFalse((self.blobs / ota.PRO / "partitions" / "quest_system.img").exists())
 
     def test_manifest_inventory_and_conflict(self):
         lock, _, _ = self.fixture(ota.Q3)
         pro, pins, images = self.fixture(ota.PRO)
         lock["originals"].update(pro["originals"])
         for name in ota.raw.DYNAMIC:
-            (self.blobs / ota.PRO / f"quest_{name}.img").write_bytes(images[name])
+            (self.blobs / ota.PRO / "partitions" / f"quest_{name}.img").write_bytes(images[name])
         with patch.object(ota.factory, "factory_lock", return_value=lock), \
                 patch.object(ota.factory, "partition_pins", return_value=pins):
             ota.main()
@@ -207,7 +208,7 @@ class CollectionTests(unittest.TestCase):
         lock["quest3_partitions"]["system"]["sha256"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "lock mismatch"):
             ota.collect(ota.Q3, lock, pins, {})
-        self.assertFalse((self.blobs / ota.Q3 / "quest3_system.img").exists())
+        self.assertFalse((self.blobs / ota.Q3 / "partitions" / "quest3_system.img").exists())
 
 
 if __name__ == "__main__":

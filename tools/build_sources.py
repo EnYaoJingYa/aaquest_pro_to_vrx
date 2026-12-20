@@ -27,13 +27,13 @@ import validate_system_ext_b_staging as staging
 def camera_destination(tag: str) -> Path:
     """Keep final private receipts with the portable project, never in Git."""
     validate_tag(tag)
-    return ROOT / "inputs/private" / ("aaquest_camera_" + tag)
+    return ROOT / "out/camera" / ("aaquest_camera_" + tag)
 
 
 def publish_camera(tag: str) -> None:
     """Move a verified same-volume camera result without rewriting its original receipts."""
     dest = camera_destination(tag)
-    source = ROOT.parent / dest.name
+    source = dest.with_name("stage-" + dest.name)
     staging._private_normal_path(dest.parent, True)
     staging._private_normal_path(source, True)
     receipt = staging._private_normal_path(source / "receipt.json", False)
@@ -143,9 +143,9 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         return [
             *base,
             "--llvm-bin", "toolchain/local/controller-r27d/toolchains/llvm/prebuilt/windows-x86_64/bin",
-            "--headers", "inputs/blobs/toolchains/aosp_vndk31_headers_2df3781.tar.gz",
-            "--vndk", "inputs/blobs/android_12l_gsi/gsi_vndk_v30.apex",
-            "--quest-system", "inputs/blobs/quest_pro_v74/quest_system.img",
+            "--headers", "inputs/dependencies/toolchains/aosp_vndk31_headers_2df3781.tar.gz",
+            "--vndk", "inputs/dependencies/android_12l_gsi/gsi_vndk_v30.apex",
+            "--quest-system", "inputs/quest_pro_v74/partitions/quest_system.img",
             "--debugfs", "toolchain/local/ext4/debugfs.exe",
             "--run-name", f"head-{tag}",
         ], 600
@@ -154,9 +154,9 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             raise ValueError("--sdk-root is required for the odm-xr-apex lane")
         return [
             *base,
-            "--quest-odm", "inputs/blobs/quest_pro_v74/quest_odm.img",
-            "--vrx-persist", "inputs/blobs/vrx_1154/vrx_persist.img",
-            "--runtime-keys", "inputs/blobs/rom_runtime_dev_keys",
+            "--quest-odm", "inputs/quest_pro_v74/partitions/quest_odm.img",
+            "--vrx-persist", "inputs/device/vrx_1154/vrx_persist.img",
+            "--runtime-keys", "inputs/device/rom_runtime_dev_keys",
             "--toolchain", "toolchain/local/ext4",
             "--ext4-module", "toolchain/local/python-ext4",
             "--sdk-root", str(sdk_root),
@@ -167,14 +167,14 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             raise ValueError("--sdk-root is required for the odm-b lane")
         return [
             *base,
-            "--source", "inputs/blobs/vrx_1154/vrx_odm_b.img",
-            "--quest-odm", "inputs/blobs/quest_pro_v74/quest_odm.img",
-            "--quest-vendor", "inputs/blobs/quest_pro_v74/quest_vendor.img",
-            "--quest-system", "inputs/blobs/quest_pro_v74/quest_system.img",
-            "--vrx-persist", "inputs/blobs/vrx_1154/vrx_persist.img",
-            "--vndk-apex", "inputs/blobs/android_12l_gsi/gsi_vndk_v30.apex",
-            "--headers", "inputs/blobs/toolchains/aosp_vndk31_headers_2df3781.tar.gz",
-            "--runtime-keys", "inputs/blobs/rom_runtime_dev_keys",
+            "--source", "inputs/vrx_1154/partitions/vrx_odm_b.img",
+            "--quest-odm", "inputs/quest_pro_v74/partitions/quest_odm.img",
+            "--quest-vendor", "inputs/quest_pro_v74/partitions/quest_vendor.img",
+            "--quest-system", "inputs/quest_pro_v74/partitions/quest_system.img",
+            "--vrx-persist", "inputs/device/vrx_1154/vrx_persist.img",
+            "--vndk-apex", "inputs/dependencies/android_12l_gsi/gsi_vndk_v30.apex",
+            "--headers", "inputs/dependencies/toolchains/aosp_vndk31_headers_2df3781.tar.gz",
+            "--runtime-keys", "inputs/device/rom_runtime_dev_keys",
             "--toolchain", "toolchain/local/ext4",
             "--ext4-module", "toolchain/local/python-ext4",
             "--sdk-root", str(sdk_root),
@@ -199,7 +199,7 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
     if lane_id == "product-b":
         return [
             *base,
-            "--source", "inputs/blobs/quest_pro_v74/quest_product.img",
+            "--source", "inputs/quest_pro_v74/partitions/quest_product.img",
             "--toolchain", "toolchain/local/ext4",
             "--ext4-module", "toolchain/local/python-ext4",
             "--output", str(ROOT / "out/product" / f"source-{tag}"),
@@ -207,8 +207,8 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
     if lane_id == "vendor-b":
         return [
             *base,
-            "--source", "inputs/blobs/vrx_1154/vrx_vendor_b.img",
-            "--donor", "inputs/blobs/quest_pro_v74/quest_vendor.img",
+            "--source", "inputs/vrx_1154/partitions/vrx_vendor_b.img",
+            "--donor", "inputs/quest_pro_v74/partitions/quest_vendor.img",
             "--toolchain", "toolchain/local/ext4",
             "--ext4-module", "toolchain/local/python-ext4",
             "--output", str(ROOT / "out/vendor_b" / f"source-{tag}"),
@@ -216,10 +216,10 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
     if lane_id == "system-base":
         return [
             *base,
-            "--quest-system", "inputs/blobs/quest_pro_v74/quest_system.img",
-            "--quest-vendor", "inputs/blobs/quest_pro_v74/quest_vendor.img",
-            "--vrx-system-ext", "inputs/blobs/vrx_1154/vrx_system_ext_b.img",
-            "--vndk-apex", "inputs/blobs/android_12l_gsi/gsi_vndk_v30.apex",
+            "--quest-system", "inputs/quest_pro_v74/partitions/quest_system.img",
+            "--quest-vendor", "inputs/quest_pro_v74/partitions/quest_vendor.img",
+            "--vrx-system-ext", "inputs/vrx_1154/partitions/vrx_system_ext_b.img",
+            "--vndk-apex", "inputs/dependencies/android_12l_gsi/gsi_vndk_v30.apex",
             "--toolchain", "toolchain/local/ext4",
             "--ext4-module", "toolchain/local/python-ext4",
             "--output", str(ROOT / "out/system_base" / f"source-{tag}"),
@@ -229,7 +229,7 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             raise ValueError("--sdk-root is required for the system-services-jar lane")
         return [
             *base,
-            "--quest-system", "inputs/blobs/quest_pro_v74/quest_system.img",
+            "--quest-system", "inputs/quest_pro_v74/partitions/quest_system.img",
             "--build-tools", str(sdk_root / "build-tools" / "35.0.0"),
             "--ext4-module", "toolchain/local/python-ext4",
             "--output", str(ROOT / "out/system_services_jar" / f"source-{tag}"),
@@ -464,10 +464,10 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("Selected build requires --sdk-root")
         if "camera-from-persist" in selected:
             dest = camera_destination(tag)
-            if os.path.lexists(dest) or os.path.lexists(ROOT.parent / dest.name):
+            if os.path.lexists(dest) or os.path.lexists(dest.with_name("stage-" + dest.name)):
                 raise ValueError("Camera run already exists")
-            if not dest.parent.is_dir():
-                raise ValueError("Missing private project directory for camera receipts")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            staging._private_normal_path(dest.parent, True)
         sdk_root = args.sdk_root.resolve() if args.sdk_root else None
         private_root = (
             args.private_camera_root.resolve() if args.private_camera_root else None

@@ -14,7 +14,7 @@ import collect_research as research
 
 class PortableProjectTests(unittest.TestCase):
     def test_camera_namespace(self):
-        self.assertEqual(driver.camera_destination("cam-1"), ROOT / "inputs/private/aaquest_camera_cam-1")
+        self.assertEqual(driver.camera_destination("cam-1"), ROOT / "out/camera/aaquest_camera_cam-1")
         for bad in ("", "X", "..", "c/aa", "d:\\tmp"):
             with self.assertRaises(ValueError):
                 driver.camera_destination(bad)
@@ -23,7 +23,7 @@ class PortableProjectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT) as tmp, patch.object(driver, "ROOT", Path(tmp) / "repo"):
             target = driver.camera_destination("cam-1")
             target.mkdir(parents=True)
-            external = Path(tmp) / target.name
+            external = target.with_name("stage-" + target.name)
             external.mkdir()
             (external / "receipt.json").write_text('{"run":"cam-1"}')
             with patch.object(driver.staging, "_owner_acl"):

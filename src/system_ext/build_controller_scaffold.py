@@ -104,11 +104,11 @@ def file_digest(path: Path) -> str:
 def main() -> None:
     global OUT
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ndk", type=Path, default=REPO / "toolchain/ndk" / EXPECTED_NDK)
-    parser.add_argument("--headers", type=Path, default=REPO / "toolchain/aosp_vndk31_headers_2df3781.tar.gz")
-    parser.add_argument("--quest-system", type=Path, default=REPO / "inputs/quest_system.img")
-    parser.add_argument("--vndk-apex", type=Path, default=REPO / "inputs/gsi_vndk_v30.apex")
-    parser.add_argument("--ext4-python", type=Path, default=REPO / "toolchain/python-ext4")
+    parser.add_argument("--ndk", type=Path, default=REPO / "toolchain/local/controller-r27d")
+    parser.add_argument("--headers", type=Path, default=REPO / "inputs/dependencies/toolchains/aosp_vndk31_headers_2df3781.tar.gz")
+    parser.add_argument("--quest-system", type=Path, default=REPO / "inputs/quest_pro_v74/partitions/quest_system.img")
+    parser.add_argument("--vndk-apex", type=Path, default=REPO / "inputs/dependencies/android_12l_gsi/gsi_vndk_v30.apex")
+    parser.add_argument("--ext4-python", type=Path, default=REPO / "toolchain/local/python-ext4")
     parser.add_argument("--match-target", action="store_true", help="require historical SHA-256 and keep its diagnostic path text")
     parser.add_argument("--local-deps", action="store_true", help="verify and use only project inputs and toolchain")
     parser.add_argument(
@@ -128,7 +128,7 @@ def main() -> None:
         args.ndk = REPO / support["ndk"]["root"]
         args.headers = REPO / support["headers"]["file"]
         args.ext4_python = REPO / support["reader"]["root"]
-        args.quest_system = REPO / "inputs/blobs/quest_pro_v74/quest_system.img"
+        args.quest_system = REPO / "inputs/quest_pro_v74/partitions/quest_system.img"
         vndk_dir = REPO / support["vndk"]["root"]
         for row in support["ndk"]["files"]:
             tool = args.ndk / row["path"]

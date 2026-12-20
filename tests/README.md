@@ -30,7 +30,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | [PRODUCT 测试容器](product_staging/stage_product_fixture.py) | `stage` 与 `verify` 对同一 `--run` 操作，`stock-fit` 检查空间。自定义 `.vrxstage` 文件仅供主机回归，不能刷写 |
 | [SYSTEM_EXT 树比较](system_ext_b_tree_evidence/) | 收集器只读取自行生成的临时样本。比较器用内存中的合成元数据检查差异，无权证明真实 Android 标签或整图完整性 |
 | [VENDOR](vendor/README.md) | 原厂 59 项硬件文件、改动范围及原厂 super 布局 |
-| [直用分区](stock_partitions/verify_preservation_inputs.py) | 传入 `--stock-dir` 指向项目 `inputs/blobs/vrx_1154/factory` 的绝对路径，核对 A/B 各十张原件 |
+| [直用分区](stock_partitions/verify_preservation_inputs.py) | 传入 `--stock-dir` 指向项目 `inputs/vrx_1154/partitions` 的绝对路径，核对 A/B 各十张原件 |
 | [布局重放](super_layout_recovery/replay_stock_super_metadata.py) | 对照锁定的原厂输入重放 1,168 字节的元数据。不能由此推断 A 槽内容，也不写 super.img |
 
 ```powershell

@@ -1,7 +1,7 @@
 """Keep non-personal paired firmware and layout files from the original VRX readback.
 
-Only --import-stock reads the previous workspace. The 20 direct build inputs
-already present in inputs/blobs are pinned in separate preservation receipts.
+Only --import-stock reads the project-local private originals. The 20 direct build inputs
+already present in inputs are pinned in separate preservation receipts.
 """
 from __future__ import annotations
 
@@ -23,17 +23,17 @@ NAMES = [f"{part}_{slot}.img" for part in PAIRED for slot in "ab"]
 NAMES += [f"gpt_{side}{i}.bin" for i in range(6) for side in ("main", "backup")]
 NAMES += [f"rawprogram{i}.xml" for i in range(6)]
 LOCK = ROOT / "manifests/vrx-firmware-reference.lock.json"
-BASE = LOCAL / "vrx_1154"
+BASE = ROOT / "inputs/vrx_1154"
 
 
 def location(name: str) -> Path:
     require(name in NAMES, "Unknown stock filename")
-    return BASE / ("partitions" if name.endswith(".img") else "layout") / name
+    return BASE / ("partitions" if name.endswith(".img") else "partitions/layout") / name
 
 
 def archive(restore: bool) -> dict:
     stock_id = factory.factory_lock()["vrx_readback"]
-    source = ROOT.parent / "vrx_device_firmware_backup" / stock_id
+    source = BASE / "original"
     if restore:
         factory.stock.stock._folder_chain(source)
         factory.verify_file(source / "super.img", factory.factory_lock()["originals"][factory.SUPER])

@@ -14,7 +14,7 @@ from typing import Any, BinaryIO
 from xml.etree import ElementTree
 
 PROJECT = Path(__file__).resolve().parents[3]
-FACTORY_VENDOR = "inputs/blobs/vrx_1154/vrx_vendor_b.img"
+FACTORY_VENDOR = "inputs/vrx_1154/partitions/vrx_vendor_b.img"
 MANUAL_SUPER = (
     "reference/local/acceptance/"
     "20261218/super.img"

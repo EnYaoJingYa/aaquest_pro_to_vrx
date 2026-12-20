@@ -20,27 +20,27 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = "tests/offline_components/reviewed-inputs.json"
-CATALOG_SHA256 = "873eb7294f5599039a6c20c4044c5ae44c37c3d537fd81ea936b7e38f3ede44d"
+CATALOG_SHA256 = "88093ba794362d223cae1fde02dee1bf78477acd1e79ccbb0a3b7a3d2dac5a80"
 TARGETS = ("product", "clocks", "controller-session")
 REPARSE_POINT = 0x400
 ORIGINAL_IMAGES = {
-    "inputs/blobs/quest_pro_v74/quest_product.img": "4752ae78d0cf103ad5a2849b26209879cefec362f22d663878832af079fc28da",
-    "inputs/blobs/quest_pro_v74/quest_vendor.img": "9566f0befd444d8bfc591d5b40abdee7044fb005d3cd8c9e114ee14599b4fa84",
-    "inputs/blobs/quest_pro_v74/quest_system.img": "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf",
-    "inputs/blobs/quest_pro_v74/quest_odm.img": "cdd0593c60aa8a204a27ef3d9a7cdd1baf3e68942230cd8b95d924e638661a7e",
+    "inputs/quest_pro_v74/partitions/quest_product.img": "4752ae78d0cf103ad5a2849b26209879cefec362f22d663878832af079fc28da",
+    "inputs/quest_pro_v74/partitions/quest_vendor.img": "9566f0befd444d8bfc591d5b40abdee7044fb005d3cd8c9e114ee14599b4fa84",
+    "inputs/quest_pro_v74/partitions/quest_system.img": "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf",
+    "inputs/quest_pro_v74/partitions/quest_odm.img": "cdd0593c60aa8a204a27ef3d9a7cdd1baf3e68942230cd8b95d924e638661a7e",
 }
 BUILDS = {
     "product": {
         "script": "recipes/images/product_b/build_product_b.py",
         "script_sha256": "8c050752cae5ca46b09e940738afbcc9280465487ddaa96c390b85ad90d69e43",
-        "args": ["--source", "inputs/blobs/quest_pro_v74/quest_product.img", "--toolchain", "toolchain/local/ext4",
+        "args": ["--source", "inputs/quest_pro_v74/partitions/quest_product.img", "--toolchain", "toolchain/local/ext4",
                  "--ext4-module", "toolchain/local/python-ext4", "--output", "out/product/driver"],
         "receipt": "out/product/driver/result.json", "artifact": "out/product/driver/product.candidate.img",
         "sha256": "6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38d", "bytes": 339931136,
     },
     "clocks": {
         "script": "src/odm/clocks/build_clocks.py",
-        "script_sha256": "cd52af11b3e4f8815a925324fbcd52c4b88ec3db8b3d32850604c05e1d968d7e",
+        "script_sha256": "2d476efb7353c91055e0142f761b59e01e1a133f32c9fa95ccc2683972cb8675",
         "args": ["--run-name", "clocks-local-driver"],
         "receipt": "out/odm/clocks-local-driver/verification.json", "artifact": "out/odm/clocks-local-driver/vrx-clocks-hal",
         "sha256": "49094ba24d4591cbb15a510437d00afa37baca4c7766b5bdcd19b6506857f710", "bytes": 73088,

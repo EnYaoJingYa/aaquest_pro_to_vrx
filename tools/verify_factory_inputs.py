@@ -20,7 +20,7 @@ import tempfile
 from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-BLOBS = ROOT / "inputs/blobs"
+BLOBS = ROOT / "inputs"
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "src/odm/xr_apex")]
 import stage_xr_inputs as raw
 import stage_vrx_stock_partitions as stock
@@ -30,9 +30,9 @@ QUEST = {
     "quest3_v74": ("eureka", "50709660195100510", "q3_50709660195100510.zip"),
     "quest_pro_v74": ("seacliff", "50658080129300330", "QPro_50658080129300330.zip"),
 }
-SUPER = "vrx_1154/factory/super.img"
-PERSIST = "vrx_1154/vrx_persist.img"
-APEX = "android_12l_gsi/gsi_vndk_v30.apex"
+SUPER = "vrx_1154/partitions/super.img"
+PERSIST = "device/vrx_1154/vrx_persist.img"
+APEX = "dependencies/android_12l_gsi/gsi_vndk_v30.apex"
 
 
 def require(ok, message):
@@ -65,7 +65,7 @@ def factory_lock():
     doc = json.loads(LOCK.read_text("utf-8"), object_pairs_hook=unique_fields)
     require(doc["schema"] == 1 and doc["vrx_readback"] == stock.stock.STOCK_ID,
             "Unknown original VRX source")
-    paths = {SUPER, PERSIST} | {group + "/" + v[2] for group, v in QUEST.items()}
+    paths = {SUPER, PERSIST} | {group + "/original/" + v[2] for group, v in QUEST.items()}
     require(set(doc["originals"]) == paths and set(doc["quest3_partitions"]) == set(raw.DYNAMIC),
             "Unexpected firmware inventory")
     require(doc["approved_apex"] == {
@@ -82,11 +82,11 @@ def partition_pins():
 
 
 def checked_partitions(rows):
-    entries = [r for r in rows if r["path"].startswith("inputs/blobs/")]
-    pins = {r["path"].removeprefix("inputs/blobs/"): r for r in entries}
+    entries = [r for r in rows if r["path"].startswith("inputs/")]
+    pins = {r["path"].removeprefix("inputs/"): r for r in entries}
     require(len(pins) == len(entries), "Duplicate partition pin")
-    expected = {f"quest_pro_v74/quest_{name}.img" for name in raw.DYNAMIC}
-    expected |= {f"vrx_1154/vrx_{name}_b.img" for name in raw.DYNAMIC}
+    expected = {f"quest_pro_v74/partitions/quest_{name}.img" for name in raw.DYNAMIC}
+    expected |= {f"vrx_1154/partitions/vrx_{name}_b.img" for name in raw.DYNAMIC}
     require(pins.keys() == expected, "Expected exactly ten original working partitions")
     return pins
 
@@ -192,7 +192,7 @@ def link_inputs(restore=False):
         folder.mkdir(exist_ok=True)
     stock.stock._folder_chain(folder)
     restored = []
-    with (BLOBS / "vrx_1154/vrx_system_ext_b.img").open("rb") as stream:
+    with (BLOBS / "vrx_1154/partitions/vrx_system_ext_b.img").open("rb") as stream:
         vol = Volume(stream)
         for name, pin in links["files"].items():
             member = vol.inode_at("/apex/com.android.vndk.v30/lib64/" + name)
@@ -227,7 +227,7 @@ def verify(restore=False):
             verify_file(path, pin)
     print("Checked existing original partitions", flush=True)
     for group, (device, version, archive) in QUEST.items():
-        name = group + "/" + archive
+        name = group + "/original/" + archive
         path = BLOBS / name
         before = original[name]
         require(stamp(path) == before, "OTA changed before extraction")
@@ -238,7 +238,7 @@ def verify(restore=False):
             with z.open("payload.bin") as payload:
                 start, parts = ota_plan(payload)
                 for key, part in parts.items():
-                    relative = f"{group}/quest_{key}.img"
+                    relative = f"{group}/partitions/quest_{key}.img"
                     pin = lock["quest3_partitions"][key] if group == "quest3_v74" else pins[relative]
                     dest = BLOBS / relative if relative in missing else None
                     check_blocks(ota_blocks(payload, start, part, pin), pin, dest)
@@ -251,7 +251,7 @@ def verify(restore=False):
         layout = raw.read_layout(source, 1, before[2])
         for key in raw.DYNAMIC:
             part = layout["partitions"][key + "_b"]
-            name = f"vrx_1154/vrx_{key}_b.img"
+            name = f"vrx_1154/partitions/vrx_{key}_b.img"
             require(part["bytes"] == pins[name]["bytes"], "VRX B slot length mismatch")
             check_blocks(vrx_blocks(source, part), pins[name], BLOBS / name if name in missing else None)
             print("Verified vrx_1154", key, flush=True)

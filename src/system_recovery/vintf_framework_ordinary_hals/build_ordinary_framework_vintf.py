@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 PROJECT = Path(__file__).resolve().parents[3]
-STOCK_REL = Path("inputs/blobs/quest_pro_v74/quest_system_ext.img")
+STOCK_REL = Path("inputs/quest_pro_v74/partitions/quest_system_ext.img")
 MEMBER = "/etc/vintf/manifest.xml"
 STOCK_IMAGE_BYTES = 1_357_778_944
 STOCK_XML_BYTES = 179

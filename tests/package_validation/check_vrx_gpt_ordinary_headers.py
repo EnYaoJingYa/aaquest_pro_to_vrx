@@ -16,8 +16,8 @@ GPT_SIGNATURE = int.from_bytes(b"EFI PART", "little")
 # Byte windows relative to the beginning of a known, split GPT header.
 SAFE_FIELDS = ((0, "<Q"), (8, "<II"), (20, "<I"), (24, "<QQQQ"), (72, "<QII"))
 GPT_LAYOUTS = {"main": (24576, SECTOR_BYTES), "backup": (20480, 4 * SECTOR_BYTES)}
-STOCK = Path("GeekFlashTool_Readback_20261116195558772")
-CAPTURE = Path("vrx_to_quest_Readback", "GeekFlashTool_Readback_20261218033102366")
+STOCK = Path("vrx_1154/original")
+CAPTURE = Path("reference/local/acceptance/20261218/layout")
 RECEIPT = Path("tests", "vendor", "v365_manual_readback_geometry_receipt.json")
 
 
@@ -123,8 +123,8 @@ def compare() -> list[dict[str, bool | int]]:
     }
     require(prior_lengths == expected_lengths, "prior GPT file sizes disagree")
 
-    folder = repo.parents[2] / "vrx_device_firmware_backup"
-    stock, capture = folder / STOCK, folder / CAPTURE
+    folder = repo / "inputs"
+    stock, capture = folder / STOCK, repo / CAPTURE
     compare_results = []
     for geometry in sorted(prior_luns, key=lambda row: row["lun_index"]):
         lun, capacity = geometry["lun_index"], geometry["capacity_lbas"]

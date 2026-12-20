@@ -64,7 +64,7 @@ class VolumeTablesFixture(unittest.TestCase):
             receipt = recipe.build(self.run_dir)
         fsck.assert_called_once_with(self.source)
         self.assertEqual((self.run_dir / recipe.NAME).read_bytes(), self.data)
-        self.assertEqual(receipt["original_partition"], "inputs/blobs/vrx_1154/vrx_vendor_b.img")
+        self.assertEqual(receipt["original_partition"], "inputs/vrx_1154/partitions/vrx_vendor_b.img")
         self.assertFalse(receipt["external_super_opened"])
         self.assertFalse(receipt["manual_readback_used"])
         self.assertFalse(receipt["device_touched"])

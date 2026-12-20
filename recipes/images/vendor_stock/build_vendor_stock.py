@@ -21,7 +21,7 @@ from build_product_b import CRC_EXTENSION_SHA, EXT4_PY_SHA, TOOLS, ext4_fingerpr
 
 # The former build extracted the B extent from a workspace-external whole super.
 # This same original partition is now fixed under the project and verified in full.
-STOCK_SOURCE = "inputs/blobs/vrx_1154/vrx_vendor_b.img"
+STOCK_SOURCE = "inputs/vrx_1154/partitions/vrx_vendor_b.img"
 STOCK_SUPER_BYTES = 6442450944
 STOCK_B_TABLE_SHA = "f5558562229acfba9f7a0e11763612cf63261af3684bffb3b65f7b5f1dcccb9d"
 STOCK_VENDOR_BYTES = 874868736

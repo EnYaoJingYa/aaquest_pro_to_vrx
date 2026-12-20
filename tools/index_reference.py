@@ -47,7 +47,7 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
 
     def add(group: str, kind: str, label: str, path: Path, size: int, sha: str, note: str) -> None:
         rel = research.relative(path.relative_to(ROOT).as_posix())
-        require(rel.parts[:2] in (("inputs", "blobs"), ("reference", "local")) and rel not in paths,
+        require((rel.parts[:2] == ("reference", "local") or (rel.parts[0] == "inputs" and rel.parts[1] in (*DEVICES, "vrx_1188") and rel.parts[2] in ("original", "partitions", "filesystem"))) and rel not in paths,
                 f"Bad or duplicate index path: {rel}")
         require(size >= 0 and len(sha) == 64 and len(bytes.fromhex(sha)) == 32, "Invalid file identity")
         paths.add(rel)
@@ -61,7 +61,8 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
         rows.append([group, kind, label, "/".join(rel.parts[2:]) if rel.parts[0] == "reference"
                      else "../../" + rel.as_posix(), size, sha, note])
 
-    for group in DEVICES:
+    debug_parts = read_doc(LOCAL / "vrx_1188/partitions.json", pins)
+    for group in (*DEVICES, "vrx_1188"):
         base = LOCAL / group
         extra = {ota.Q3: ("odm_dlkm", "vendor_dlkm", XR), ota.PRO: (XR,)}
         for part in (*factory.raw.DYNAMIC, *extra.get(group, ())):
@@ -69,10 +70,17 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
             require(doc["device"] == group and doc["partition"] == part, "Wrong partition index")
             image = ROOT / research.relative(doc["image"])
             if part == XR:
-                require(image == base / "apex/com.meta.xr/apex_payload.img", "Unexpected APEX path")
+                require(image == factory.BLOBS / group / "partitions/apex/com.meta.xr/apex_payload.img", "Unexpected APEX path")
                 origin = "原厂 odm/apex/com.meta.xr.apex"
+            elif group == "vrx_1188":
+                filename = f"vrx_{part}_a.img"
+                require(image == factory.BLOBS / group / "partitions" / filename, "Wrong S1188 partition path")
+                pin = debug_parts[filename]
+                require((doc["image_sha256"], doc["image_bytes"]) == (pin["sha256"], pin["bytes"]),
+                        "Unrecognized S1188 partition")
+                origin = "S1188 userdebug / A 调试参考"
             elif part in ("odm_dlkm", "vendor_dlkm"):
-                require(image == base / "partitions" / (part + ".img"), "Unexpected DLKM path")
+                require(image == factory.BLOBS / group / "partitions" / (part + ".img"), "Unexpected DLKM path")
                 pin = lock["quest3_dlkm"][part]
                 require((doc["image_sha256"], doc["image_bytes"]) == (pin["sha256"], pin["bytes"]),
                         "Unrecognized Quest 3 DLKM image")
@@ -81,8 +89,8 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
             else:
                 filename = ("vrx_" + part + "_b" if group == "vrx_1154" else
                             ("quest3_" if group == ota.Q3 else "quest_") + part) + ".img"
-                require(image == factory.BLOBS / group / filename, "Wrong raw image path")
-                pin = lock["quest3_partitions"][part] if group == ota.Q3 else parts[group + "/" + filename]
+                require(image == factory.BLOBS / group / "partitions" / filename, "Wrong raw image path")
+                pin = lock["quest3_partitions"][part] if group == ota.Q3 else parts[group + "/partitions/" + filename]
                 require((doc["image_sha256"], doc["image_bytes"]) == (pin["sha256"], pin["bytes"]),
                         "Unrecognized stock image")
                 dynamic[group, part] = image
@@ -93,7 +101,7 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
                     "Incorrect tree inventory counts")
             trees[group + "/" + part] = {k: doc[k] for k in ("files", "bytes", "symlinks", "renamed")}
             for entry in files:
-                path = base / "filesystem" / part / research.relative(entry["local"])
+                path = factory.BLOBS / group / "filesystem" / part / research.relative(entry["local"])
                 name = part + entry["path"]
                 add(group, "原厂文件", name, path, entry["size"], entry["sha256"], image.name)
                 if entry["size"] >= 128:
@@ -103,14 +111,14 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
     require(set(systems) == set(factory.QUEST), "Wrong OTA set")
     for group, data in systems.items():
         archive = factory.QUEST[group][2]
-        image = factory.BLOBS / group / archive
-        pin = lock["originals"][group + "/" + archive]
+        image = factory.BLOBS / group / "original" / archive
+        pin = lock["originals"][group + "/original/" + archive]
         add(group, "原包", archive, image, pin["bytes"], pin["sha256"], data["device"])
         require({x["member"] for x in data["members"]} == set(ota.MEMBERS), "Incomplete ZIP inventory")
         require({x["name"] for x in data["partitions"]} == ota.FIRMWARE[group] | set(factory.raw.DYNAMIC),
                 "Incomplete partition inventory")
         for item in data["members"]:
-            path = LOCAL / group / "ota" / research.relative(item["member"])
+            path = factory.BLOBS / group / "original/ota" / research.relative(item["member"])
             require(path == ROOT / research.relative(item["path"]), "Wrong OTA member")
             add(group, "拆包", item["member"], path, item["bytes"], item["sha256"], archive)
         for item in data["partitions"]:
@@ -119,7 +127,7 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
             if (group, name) in dynamic:
                 require(path == dynamic[group, name], "Mismatched dynamic partition")
                 continue
-            require(path == LOCAL / group / "partitions" / (name + ".img"), "Incorrect firmware location")
+            require(path == factory.BLOBS / group / "partitions" / (name + ".img"), "Incorrect firmware location")
             add(group, "固件", path.name, path, item["bytes"], item["sha256"], archive)
 
     group = "vrx_1154"

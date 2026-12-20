@@ -77,7 +77,7 @@ def private_camera(tag: str) -> dict[str, Path]:
     from build_sources import camera_destination
     root = camera_destination(tag)
     if not root.exists():
-        # Standalone camera recipe callers may still supply the original protected sibling.
+        # Standalone camera recipe callers may still supply the protected staging directory.
         root = pair.run_root(tag)
     manifest = json.loads((ROOT / staging.MANIFEST).read_text("utf-8"))
     request = (str(root), "backend-full-" + tag, "service-" + tag)

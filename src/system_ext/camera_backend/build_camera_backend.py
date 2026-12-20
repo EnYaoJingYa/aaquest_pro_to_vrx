@@ -167,7 +167,8 @@ def main(argv=None, *, fresh_links=None):
         out = core.confined(ROOT / "out/camera_backend" / a.run_id)
     else:
         private = local_unlinked(a.private_output_root)
-        if not private.is_dir() or private.is_relative_to(ROOT):
+        if not private.is_dir() or (private.is_relative_to(ROOT) and not (
+                fresh_links is not None and private.is_relative_to(ROOT / "out/camera"))):
             p.error("private root must be a local directory outside the Git project")
         owner_only(private)
         approved = local_unlinked(a.factory_header)

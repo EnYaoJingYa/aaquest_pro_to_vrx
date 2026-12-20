@@ -1,5 +1,5 @@
-/inputs/blobs/
-/inputs/private/
+/inputs/*
+!/inputs/README.md
 /reference/local/
 /out/
 __pycache__/

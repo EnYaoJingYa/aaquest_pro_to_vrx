@@ -227,7 +227,7 @@ def main() -> int:
     if args.partition == "system_b":
         path, pin = args.system_base, SYSTEM_BASE_SHA
     else:
-        path, pin = ROOT / "inputs/blobs/quest_pro_v74/quest_system_ext.img", STOCK_EXT
+        path, pin = ROOT / "inputs/quest_pro_v74/partitions/quest_system_ext.img", STOCK_EXT
     path = args.candidate or path
     if not path:
         parser.error("Provide the independently rebuilt --system-base or --candidate")

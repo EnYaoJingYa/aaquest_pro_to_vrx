@@ -19,7 +19,7 @@ from typing import BinaryIO, Iterator
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "manifests/system-ext-b-staging.json"
 STOCK_LOCK = "manifests/local-inputs.lock.json"
-BASELINE = "inputs/blobs/quest_pro_v74/quest_system_ext.img"
+BASELINE = "inputs/quest_pro_v74/partitions/quest_system_ext.img"
 IMU_RUNNER = "src/system_recovery/imu_library/build_imu_library.py"
 IMU_PRODUCT = "libvrx_meta_imu.so"
 REL_PART = re.compile(r"[A-Za-z0-9._+@-]+\Z")
@@ -459,7 +459,7 @@ def _local_camera_bindings(project_root,manifest,request):
         project = project_root.resolve(strict=True)
         if root.is_relative_to(project):
             tag = backend_run.removeprefix("backend-full-")
-            if service_run != "service-" + tag or root != project / "inputs/private" / ("aaquest_camera_" + tag):
+            if service_run != "service-" + tag or root not in (project / "out/camera" / (prefix + tag) for prefix in ("aaquest_camera_", "stage-aaquest_camera_")):
                 raise InvalidInput()
         acl_members=[]
         for run,component,target in ((backend_run,"backend","lib64/libvrx_meta_camera_backend.so"),

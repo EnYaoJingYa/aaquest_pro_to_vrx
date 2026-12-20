@@ -10,7 +10,7 @@
   "image_generated": false,
   "readback_role": "comparison_only",
   "stock_baseline": {
-    "input": "inputs/blobs/quest_pro_v74/quest_system_ext.img",
+    "input": "inputs/quest_pro_v74/partitions/quest_system_ext.img",
     "identity_lock": "manifests/local-inputs.lock.json",
     "bytes": 1357778944,
     "sha256": "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b",
@@ -238,7 +238,7 @@
   "verified_source_members_count": 7,
   "stock_tree_operation_evidence": {
     "state": "four_exact_stock_paths_verified_absent",
-    "stock_image": "inputs/blobs/quest_pro_v74/quest_system_ext.img",
+    "stock_image": "inputs/quest_pro_v74/partitions/quest_system_ext.img",
     "whole_stock_identity_reference": "stock_baseline",
     "method": "Direct bounded ext4 directory-metadata lookup on fixed allowlisted stock-relative paths only.",
     "directory_metadata_bytes_read": 2111724,
@@ -478,7 +478,7 @@
         "expected_B_gid": 0,
         "expected_B_sha256": "9a4b9329ad2825eac07c14b5bdcbb64f0ea7e6091d8f3681857c7537ac3b58ab",
         "stock_reference_identity": {
-          "source": "inputs/blobs/quest_pro_v74/quest_system_ext.img",
+          "source": "inputs/quest_pro_v74/partitions/quest_system_ext.img",
           "type": "regular",
           "bytes": 179,
           "mode_octal": "0644",

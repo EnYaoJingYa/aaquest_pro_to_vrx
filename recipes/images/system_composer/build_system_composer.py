@@ -13,9 +13,9 @@ import xml.etree.ElementTree as ET
 
 PROJECT = Path(__file__).resolve().parents[3]
 RUNS = PROJECT / "out/system_composer"
-QUEST = ("inputs/blobs/quest_pro_v74/quest_system.img", 1178271744,
+QUEST = ("inputs/quest_pro_v74/partitions/quest_system.img", 1178271744,
          "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf")
-VRX = ("inputs/blobs/vrx_1154/vrx_vendor_b.img", 874868736,
+VRX = ("inputs/vrx_1154/partitions/vrx_vendor_b.img", 874868736,
        "684cd97770f27bc12431c3b150b19b6ba1f42f5ef12502cdd8e875c7593b902b")
 PARTITION_PATH = "/system/etc/vintf/compatibility_matrix.device.xml"
 FRAGMENT = "/etc/vintf/manifest/vendor.qti.hardware.display.composer-service.xml"
@@ -24,7 +24,7 @@ STANDARD = "android.hardware.graphics.composer"
 PRIVATE = "vendor.qti.hardware.display.composer"
 OLD_RULE_SHA = "e0bc7d753a80adbd9f1d31c2b8c56aea495a9571bfc03b2c2704890629e3f762"
 EXT4_HELPER = "src/system_recovery/build_stock_ui_subset.py"
-EXT4_HELPER_SHA = "57cc2c595e4ab7e95c4a6f0608f27b35e04b27aa2f3648eed375540acb153343"
+EXT4_HELPER_SHA = "7d8b4850190f9d7200832105e06dc911ecf746da8d503610ef0a92fb627854cf"
 REFERENCE_HELPER = "tests/package_validation/measure_readback_b_base.py"
 REFERENCE_HELPER_SHA = "acff2ab9f3dedefef1a295270e85dcaa5529a4a9985761092758ac99cca72b6c"
 MAX_XML = 200000

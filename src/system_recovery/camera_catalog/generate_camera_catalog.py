@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_stock_ui_subset import load_ext4, regular, require, sha_stream
 
 PROJECT = Path(__file__).resolve().parents[3]
-DONOR = PROJECT / "inputs/blobs/quest_pro_v74/quest_odm.img"
+DONOR = PROJECT / "inputs/quest_pro_v74/partitions/quest_odm.img"
 DONOR_SHA = "cdd0593c60aa8a204a27ef3d9a7cdd1baf3e68942230cd8b95d924e638661a7e"
 DONOR_SIZE = 73_330_688
 CONFIG = "/etc/cameramuxmode/configv2.json"

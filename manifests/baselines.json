@@ -3,22 +3,22 @@
     "build": "1154",
     "reference": "GeekFlashTool_Readback_20261116195558772",
     "sha256_status": "individual_factory_partitions_locked",
-    "local_slot": "inputs/blobs/vrx_1154/"
+    "local_slot": "inputs/vrx_1154/"
   },
   "quest_donor": {
     "build": "Quest Pro v74",
     "reference": "50658080129300330",
     "sha256_status": "individual_factory_partitions_locked",
-    "local_slot": "inputs/blobs/quest_pro_v74/"
+    "local_slot": "inputs/quest_pro_v74/"
   },
   "quest3_role": "reference_only",
   "quest3_reference": {
     "build": "Quest 3 v74",
     "reference": "50709660195100510",
-    "local_slot": "inputs/blobs/quest3_v74/"
+    "local_slot": "inputs/quest3_v74/"
   },
   "factory_systems_lock": "manifests/factory-systems.lock.json",
-  "additional_firmware_input": "android_12l_gsi/gsi_vndk_v30.apex",
+  "additional_firmware_input": "dependencies/android_12l_gsi/gsi_vndk_v30.apex",
   "partition_lock": "manifests/local-inputs.lock.json",
   "b_reference": {
     "manual_readback": "GeekFlashTool_Readback_20261218033102366",

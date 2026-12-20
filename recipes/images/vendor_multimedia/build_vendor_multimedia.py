@@ -20,7 +20,7 @@ from ext4 import Volume
 from ext4.inode import File
 from audit_vendor_delta import LENGTH, STOCK_SHA, digest_stream, fingerprint, require
 
-STOCK = ROOT / "inputs/blobs/vrx_1154/vrx_vendor_b.img"
+STOCK = ROOT / "inputs/vrx_1154/partitions/vrx_vendor_b.img"
 ARCHIVE_NAME = "vendor_multimedia_original_only.tar"
 ARCHIVE_SHA = "0f572ad8d5e67e01cc1b990ab534f825636b6718a3e65ca6533334d9917ded94"
 PATHS = tuple(sorted((

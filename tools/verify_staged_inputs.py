@@ -12,9 +12,9 @@ DLLS = (
 )
 EXES = ("debugfs.exe", "e2fsck.exe", "mke2fs.exe", "resize2fs.exe")
 EXPECTED = {
-    **{f"inputs/blobs/quest_pro_v74/quest_{name}.img": "quest_pro_v74_stock"
+    **{f"inputs/quest_pro_v74/partitions/quest_{name}.img": "quest_pro_v74_stock"
        for name in PARTITIONS},
-    **{f"inputs/blobs/vrx_1154/vrx_{name}_b.img": "vrx_1154_extracted"
+    **{f"inputs/vrx_1154/partitions/vrx_{name}_b.img": "vrx_1154_extracted"
        for name in PARTITIONS},
     **{f"toolchain/local/ext4/{name}": "offline_tool" for name in DLLS + EXES},
 }

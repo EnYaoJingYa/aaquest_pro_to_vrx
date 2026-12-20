@@ -42,7 +42,7 @@ def verify_stock_dependencies() -> dict:
 
     rows = []
     for image, image_sha, name, size, file_sha in FILES:
-        path = regular_path(f"inputs/blobs/vrx_1154/vrx_{image}_b.img")
+        path = regular_path(f"inputs/vrx_1154/partitions/vrx_{image}_b.img")
         with path.open("rb") as source:
             digest = hashlib.sha256()
             while chunk := source.read(CHUNK):

@@ -158,7 +158,7 @@ def compare_streams(left: BinaryIO, right: BinaryIO, size: int, regions: list[tu
 
 def inspect(candidate_relative: str, approved_table: str) -> dict:
     require(candidate_relative.startswith('out/product/') or candidate_relative.startswith('out/independent_build/'), 'Candidate must be a project output')
-    source = _regular_path(PROJECT, 'inputs/blobs/quest_pro_v74/quest_product.img')
+    source = _regular_path(PROJECT, 'inputs/quest_pro_v74/partitions/quest_product.img')
     candidate = _regular_path(PROJECT, candidate_relative)
     target = _regular_path(PROJECT, READBACK)
     paths = (source, candidate, target)

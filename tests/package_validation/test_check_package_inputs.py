@@ -54,7 +54,7 @@ class TestV365Preflight(unittest.TestCase):
         tool = self.put("toolchain/local/fake-tool.exe", b"fixture metadata, not executable")
         for name in PARTITIONS:
             source = self.put(f"recipes/images/{name}/build_image.py", b"raise RuntimeError('must never execute')\n")
-            original = self.put(f"inputs/blobs/vrx_1154/vrx_{name}_b.img", name.encode())
+            original = self.put(f"inputs/vrx_1154/partitions/vrx_{name}_b.img", name.encode())
             recipes[name] = {**source, "output_kind": "raw_logical_partition_image"}
             source_files.append(source)
             original_rows.append({**original, "kind": "vrx_1154_extracted"})

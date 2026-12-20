@@ -64,6 +64,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | 脚本 | 用途 | 参数或使用方式 |
 | --- | --- | --- |
 | [build_sources.py](../tools/build_sources.py) | 按依赖编译源码和装配镜像 | `--list 或 --plan --lanes system-b` |
+| [compare_adb_builds.py](../tools/compare_adb_builds.py) | 只读比较 S1188 与候选 SYSTEM 的构建属性和 ADB 组件 | `--system out/firmware/quest01/system.img` |
 | [build_firmware.py](../tools/build_firmware.py) | 组装 super、筛选变更和导出单张镜像 | `由 vrx.ps1 build 调用` |
 | [verify_b_image_pair.py](../tools/verify_b_image_pair.py) | 核对双份整图、原始回读、整树与文件系统 | `分区名 第一份目录 第二份目录` |
 | [audit_system_trees.py](../tools/audit_system_trees.py) | 核对系统树和共享块归属 | `system_ext_b --check-baseline` |

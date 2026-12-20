@@ -109,10 +109,10 @@ def relative(path):
 
 def unpack(group, lock, states):
     device, version, archive = factory.QUEST[group]
-    source = factory.BLOBS / group / archive
-    pin = lock["originals"][group + "/" + archive]
+    source = factory.BLOBS / group / "original" / archive
+    pin = lock["originals"][group + "/original/" + archive]
     states[source] = factory.verify_file(source, pin)
-    directory = LOCAL / group / "ota"
+    directory = factory.BLOBS / group / "original/ota"
     rows = []
     with zipfile.ZipFile(source) as z:
         check_members(z.infolist())
@@ -165,7 +165,7 @@ def partition_pin(part):
 
 def collect(group, lock, pins, states):
     result, props = unpack(group, lock, states)
-    source = LOCAL / group / "ota" / PAYLOAD
+    source = factory.BLOBS / group / "original/ota" / PAYLOAD
     rows = []
     require(factory.stamp(source) == states[source], "Payload changed before extraction")
     with source.open("rb") as payload:
@@ -176,11 +176,11 @@ def collect(group, lock, pins, states):
             binding = group == PRO and name in raw.DYNAMIC
             if name in raw.DYNAMIC:
                 filename = ("quest_" if binding else "quest3_") + name + ".img"
-                path = factory.BLOBS / group / filename
-                locked = pins[group + "/" + filename] if binding else lock["quest3_partitions"][name]
+                path = factory.BLOBS / group / "partitions" / filename
+                locked = pins[group + "/partitions/" + filename] if binding else lock["quest3_partitions"][name]
                 require(all(locked[k] == v for k, v in pin.items()), "Dynamic partition lock mismatch")
             else:
-                path = LOCAL / group / "partitions" / (name + ".img")
+                path = factory.BLOBS / group / "partitions" / (name + ".img")
             if binding:
                 states[path] = factory.verify_file(path, pin)
             else:

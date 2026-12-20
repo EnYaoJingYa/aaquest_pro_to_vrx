@@ -203,7 +203,7 @@ def _read_dependencies(
                     elif role == "tools":
                         if kind != "offline_tool" or not path.startswith("toolchain/local/"):
                             raise ValueError(f"Not a project-local offline tool: {path}")
-                    elif kind != "offline_link_input" or not path.startswith(("inputs/blobs/", "toolchain/local/")):
+                    elif kind != "offline_link_input" or not path.startswith(("inputs/dependencies/", "toolchain/local/")):
                         raise ValueError(f"Not an allowed offline link input: {path}")
                     identity = _identity(record)
                     if identity[0] in denied_hashes:

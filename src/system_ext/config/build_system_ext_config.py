@@ -183,11 +183,11 @@ def inputs() -> dict[str, Path]:
     """Authenticate the four locked factory partitions."""
     rows = json.loads((ROOT / "manifests/local-inputs.lock.json").read_text("utf-8"))["items"]
     images = {}
-    for key in ("quest_pro_v74/quest_system", "quest_pro_v74/quest_system_ext",
-                "quest_pro_v74/quest_product", "vrx_1154/vrx_vendor_b"):
-        path = ROOT / "inputs/blobs" / (key + ".img")
+    for key in ("quest_pro_v74/partitions/quest_system", "quest_pro_v74/partitions/quest_system_ext",
+                "quest_pro_v74/partitions/quest_product", "vrx_1154/partitions/vrx_vendor_b"):
+        path = ROOT / "inputs" / (key + ".img")
         row, = [item for item in rows if ROOT / item["path"] == path]
-        if path.stat().st_size != row["bytes"] or not path.resolve().is_relative_to(ROOT / "inputs/blobs"):
+        if path.stat().st_size != row["bytes"] or not path.resolve().is_relative_to(ROOT / "inputs"):
             raise ValueError(f"Unexpected input: {key}")
         verify(path, row["sha256"])
         images[path.stem] = path
@@ -249,7 +249,7 @@ on property:init.svc.trackingservice=restarting && property:sys.hmt.mounted=0
 
 def gateway_signer(data: bytes) -> bytes:
     """V296 and V299 bind the v2 package to the local runtime public certificate."""
-    cert = ROOT / "inputs/blobs/rom_runtime_dev_keys/container.x509.pem"
+    cert = ROOT / "inputs/device/rom_runtime_dev_keys/container.x509.pem"
     payload = "".join(line.strip() for line in cert.read_text("ascii").splitlines()
                       if not line.startswith("-----"))
     der = base64.b64decode(payload, validate=True)

@@ -12,8 +12,8 @@ import sys
 import tarfile
 
 PROJECT = Path(__file__).resolve().parents[3]
-PORTABLE = PROJECT / "inputs/blobs/android_12l_gsi/gsi_vndk_v30.apex"
-STOCK = PROJECT / "inputs/blobs/quest_pro_v74/quest_system.img"
+PORTABLE = PROJECT / "inputs/dependencies/android_12l_gsi/gsi_vndk_v30.apex"
+STOCK = PROJECT / "inputs/quest_pro_v74/partitions/quest_system.img"
 RUN_ROOT = PROJECT / "out/system_vndk"
 SIZE = 114_774_647
 DIGEST = "cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a"

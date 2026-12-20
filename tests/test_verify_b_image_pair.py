@@ -38,7 +38,7 @@ class PairTests(unittest.TestCase):
         self.row = {
             "candidate_bytes": len(payload), "candidate_sha256": self.digest, "deployable": False,
             "e2fsck_exit": 0, "status": "bounded_recipe_passed_not_v365_release", "input_sha256": product.SOURCE_SHA,
-            "inputs": {"source": str(root / "inputs/blobs/quest_pro_v74/quest_product.img"), "reference": None},
+            "inputs": {"source": str(root / "inputs/quest_pro_v74/partitions/quest_product.img"), "reference": None},
             "reference_compared": False, "reference_sha256": None, "originals_unchanged": True,
             "candidate_to_v365": None, "exact_v365_match_claimed": False, "security_configuration_changed": False,
             "exact_20261218_B_base_expected": True, "tail_unchanged": True, "runtime_validated": False,

@@ -17,9 +17,9 @@ RUNS = PROJECT / "out/system_overlay"
 ARCHIVE = "system-b-ordinary-overlay.tar"
 MANIFEST = "manifest.json"
 APEX_RECIPE = ("recipes/images/system_vndk/build_system_vndk.py",
-               "b9f34e3fb803725066ab39349963baac5aa6243990af0d26e6cfd0141089222a")
+               "8ef9b29b18501edbe8918b9febccaafaeeb00aafdb8e13ab273fcf6b795048f5")
 XML_RECIPE = ("recipes/images/system_composer/build_system_composer.py",
-              "4e173fe612b6382a4d4348e85715307fc0e51a7777633c547748b6fdf2ad8a1d")
+              "ea27b5ca6d18675327cc7e00806452cc058ea760e7dedc4e29da13e956f78b9f")
 APEX = "system/apex/com.android.vndk.v30.apex"
 XML = "system/etc/vintf/compatibility_matrix.device.xml"
 PATHS = (APEX, XML)

@@ -93,7 +93,9 @@ def compile_pair(private: Path, inputs: dict[str, Path]) -> dict[str, bytes]:
 def build() -> dict[str, bytes]:
     core = backend.core_module()
     inputs = {k: backend.verified(core.confined(pair.BLOBS / n), pin) for k, (n, pin) in pair.SOURCES.items()}
-    with tempfile.TemporaryDirectory(prefix="aaquest_tmp_", dir=pair.ROOT.parent) as temp:
+    scratch = pair.ROOT / "out/camera"
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="aaquest_tmp_", dir=scratch) as temp:
         work = Path(temp) / "private"
         pair.create_private(work)
         return compile_pair(work, inputs)

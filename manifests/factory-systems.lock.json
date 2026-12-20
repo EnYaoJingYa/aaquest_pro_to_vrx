@@ -2,19 +2,19 @@
   "schema": 1,
   "vrx_readback": "GeekFlashTool_Readback_20261116195558772",
   "originals": {
-    "quest3_v74/q3_50709660195100510.zip": {
+    "quest3_v74/original/q3_50709660195100510.zip": {
       "bytes": 1292319048,
       "sha256": "737f7e8b985dc1918a93bbd91d673152785a52950bd61838586b2a6084e61640"
     },
-    "quest_pro_v74/QPro_50658080129300330.zip": {
+    "quest_pro_v74/original/QPro_50658080129300330.zip": {
       "bytes": 1398286222,
       "sha256": "e03ab441edc8906d3cb598e0c5e54db9429b57c869a66c70c26ef4510a460e8c"
     },
-    "vrx_1154/factory/super.img": {
+    "vrx_1154/partitions/super.img": {
       "bytes": 6442450944,
       "sha256": "712f13dceee2562e6f0001bd08fc5d7ed5698c9a169746eb586ee6c957a574e1"
     },
-    "vrx_1154/vrx_persist.img": {
+    "device/vrx_1154/vrx_persist.img": {
       "bytes": 33554432,
       "sha256": "163d60cc37470d5d2a8969fd17f8e7a06a0fb9c74b48863a9e3f42d87ee49c5b"
     }
@@ -52,7 +52,7 @@
     }
   },
   "approved_apex": {
-    "path": "android_12l_gsi/gsi_vndk_v30.apex",
+    "path": "dependencies/android_12l_gsi/gsi_vndk_v30.apex",
     "bytes": 114774647,
     "sha256": "cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a"
   }

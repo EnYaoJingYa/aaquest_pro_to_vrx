@@ -1,38 +1,44 @@
 {
-  "bytes": 43883175167,
-  "files": 69772,
+  "bytes": 55651085992,
+  "files": 78560,
   "inventory_sha256": {
-    "manifests/factory-systems.lock.json": "0c42d0bd997f6551fd6eadfce5a97cfe9fc2b69f700b021b83bd988830bc00cc",
-    "manifests/local-inputs.lock.json": "583fffafe35f401005f3c3bc47b681ca2bde080badde3d004e3999a7b220f012",
+    "manifests/factory-systems.lock.json": "887e64ba3e9c1d02ec44aac54691e97578053c1dd50bef56da5c592734dbaede",
+    "manifests/local-inputs.lock.json": "aa157032d4688af4ff8af6d2d2b16069545893edcaf5ef7fcad9c5a32c485d3c",
     "manifests/vrx-firmware-reference.lock.json": "fe4b275077734d3340015a0135a3300de090f546da3513dc2bd4239f436f03d4",
-    "reference/local/quest-ota-manifest.json": "b9be45b87fd50996d94e88ffad502326a9da42f036d4d8a0398d889a9927e563",
-    "reference/local/quest3_v74/inventory/com.meta.xr.json": "b0a48f4318ee7f4e2b89fbba785c8e755be9aa2232ceb7e33a80ab710cb87538",
-    "reference/local/quest3_v74/inventory/odm.json": "5bfb7e87739f692a18d82579162d083a2db698dfa3fc175a662f78deb65c4656",
-    "reference/local/quest3_v74/inventory/odm_dlkm.json": "f441010f88634d6a51d7694b530d7811624dcb4afe6a9d9aee1233083cba8f8d",
-    "reference/local/quest3_v74/inventory/product.json": "5e0fdd2a07d6a9c1d54033351241fafdb1d19c3701f979c53ec85d9804e2381a",
-    "reference/local/quest3_v74/inventory/system.json": "37e3571f866813d742aaf713d5d253887d517e3a766661beaae58a50c2810bae",
-    "reference/local/quest3_v74/inventory/system_ext.json": "aa282ebad5f64c4a69c167897a52c3c93cefbe97a19ffbd19a0496820059b637",
-    "reference/local/quest3_v74/inventory/vendor.json": "60dd306ebaa03b5bb6b02fb59ddc4aca42e0f73b613b19efefbcbee4164e180b",
-    "reference/local/quest3_v74/inventory/vendor_dlkm.json": "3940e4897c4e841f0d5a81d5ba6e55cac04b18aa63c7204e949f3490a0ca7b6c",
-    "reference/local/quest_pro_v74/inventory/com.meta.xr.json": "489815cb169ca5024c5e5dc075cece4771aac8bbda024ce85d71c86735c3c979",
-    "reference/local/quest_pro_v74/inventory/odm.json": "a2e2408ddbb5dccddf5f056a6b6b8254b6a6047196e76e2cdeaf656ae1116058",
-    "reference/local/quest_pro_v74/inventory/product.json": "da7039a09faad365ae9ab6e1257a65236dccea88471498e3fdf4f1921b80dabf",
-    "reference/local/quest_pro_v74/inventory/system.json": "e57ee081e67e5aa8a104cfdc35ac20515762158b137ea16ddf055f106427eaae",
-    "reference/local/quest_pro_v74/inventory/system_ext.json": "79594d055f80febc1f7c4f46ff7bf998e1dd158f200318ef5faa15efba2fcedc",
-    "reference/local/quest_pro_v74/inventory/vendor.json": "2aeaa54877da3edd685b47ee9539f035e127ded39d252e064b27764f1a35aabb",
+    "reference/local/quest-ota-manifest.json": "eaa6840c1aad2655212637b874a277b05fac06298902c2249f4084ecf1b47328",
+    "reference/local/quest3_v74/inventory/com.meta.xr.json": "24a57285e854f95fa94a6e1dd12dfaa257149d3ff7fb1909e5f459a2336cefe9",
+    "reference/local/quest3_v74/inventory/odm.json": "fdb799bfcd135ae39622aa43c111bf89db0191087844566e77998cccc6d0783b",
+    "reference/local/quest3_v74/inventory/odm_dlkm.json": "df3ac48c29bf935fbd54b793e3013953d0ef2535193b1a0bb3cb93f78fb9e06f",
+    "reference/local/quest3_v74/inventory/product.json": "9e1b8e207375d090ddd08e1cdb9704a018cbfdae07f41e7992530d2cceba7b59",
+    "reference/local/quest3_v74/inventory/system.json": "6a0de0b0d0303a2d4329ae1668a8afb82f13d041a11d5ef546fde0258763c432",
+    "reference/local/quest3_v74/inventory/system_ext.json": "3a936115717046026da38261a2ef336a3b0ec0055b12884b8f77e10e07aa2972",
+    "reference/local/quest3_v74/inventory/vendor.json": "ec05a0d7aca2fba51014418ced3e955480fd9e1ad441c8724818a6809fb271fb",
+    "reference/local/quest3_v74/inventory/vendor_dlkm.json": "e5905b3920a01fb0b82517add2a3beffecad1f96fc803620e83883f9eda7c60e",
+    "reference/local/quest_pro_v74/inventory/com.meta.xr.json": "6c60e2d2457b276bf06499a2d04f3dcf11a5c691eb885d13a06ff752e4c5d178",
+    "reference/local/quest_pro_v74/inventory/odm.json": "b160bb526828afe7e7df60a8d2053670814ee44cced5dbd310b705b539f94288",
+    "reference/local/quest_pro_v74/inventory/product.json": "5455e1944a79898bfc454a90beca321b3abf2f167b5f7edbac3df9176f9a3c24",
+    "reference/local/quest_pro_v74/inventory/system.json": "3d7fc04ff9494eda8a28ab5a930d1b34790895dd596f37960e24854734073b35",
+    "reference/local/quest_pro_v74/inventory/system_ext.json": "b582a5fb7e540e14bdbb297a2277d387526c31633e7fe7ab5c4ceb5b99508e42",
+    "reference/local/quest_pro_v74/inventory/vendor.json": "6fe5359795922102a0089ac7184cff91a2435ca92e83c0a9a7975188ee7d2481",
     "reference/local/research-rom.json": "fdadc20c4571f2ca1ca07004174cf073f1d3ce0f53e0e1d816f11c70ab2fbc63",
     "reference/local/research-workspace.json": "3896ebdc2a77b57012a0c0777a63042859dcb47f4948a3cbcf5be860d495c568",
-    "reference/local/vrx_1154/inventory/odm.json": "b723490d30d86f8823e48e349f493bd727b718bc57e9577edcab27674f5c6a43",
-    "reference/local/vrx_1154/inventory/product.json": "142b995ade11f0e60931f0db1042568485ae7d9dce9f6ddb44eb5ad5cb5e8e1b",
-    "reference/local/vrx_1154/inventory/system.json": "5cd6a561919fac243cd7cc7438777cf29e620b07e1cdbe9be53b622d7d0bcf6a",
-    "reference/local/vrx_1154/inventory/system_ext.json": "18e7858161fb281e7621ff318ddead529bce12a534eea47f54e902856bf5863c",
-    "reference/local/vrx_1154/inventory/vendor.json": "95747d23613c372c601a0862f588503701ba9bea8d252a4764878dc85dd0c790"
+    "reference/local/vrx_1154/inventory/odm.json": "7a198b6ca6efd3b2dc970c216f164d022ebda81bdbfcec64d69966a070bd9f41",
+    "reference/local/vrx_1154/inventory/product.json": "1c2f637c0bd97d9a27f109a9037b3ad0da5203347ba82f1fb87af0ccdd284a30",
+    "reference/local/vrx_1154/inventory/system.json": "413016e79f8a216e5062817e03b51b6a79dbcb008a42aeee51da84d956a17b4a",
+    "reference/local/vrx_1154/inventory/system_ext.json": "e217cc724ef2d22b1f7613612152f349731d98207e254417d1696ad89628a78b",
+    "reference/local/vrx_1154/inventory/vendor.json": "6db88939ee522e204593c14fec3141396a6836d5c4fe9e6eedfb4966e26ee5b2",
+    "reference/local/vrx_1188/inventory/odm.json": "f9b26a5ed548201458dc5737b93b989c1e8267312edfb3c2337494f46317aee2",
+    "reference/local/vrx_1188/inventory/product.json": "4e4434a56bd52fc80c6c17fdc8513a1ed930fe47c3b74bc1470edcf39ddf715c",
+    "reference/local/vrx_1188/inventory/system.json": "cf8f0ead14b32c49c60e198b7e1a5ff47cf319b4e42f6a114d8b02e8c167da69",
+    "reference/local/vrx_1188/inventory/system_ext.json": "fb16a0e994af9f213745b89c426b6bc3bd3a05a2eab2dd55016e67bb9662026c",
+    "reference/local/vrx_1188/inventory/vendor.json": "295ed6e4acaf65ed2d66f3f4198347594ab2d34b207c0deb47a82129743c2f15",
+    "reference/local/vrx_1188/partitions.json": "31da7f0bccd02c9f74bb8e89302f09023777ea7e0b93c7f741c6caad2bd84541"
   },
   "kinds": {
-    "分区": 19,
+    "分区": 24,
     "历史研究": 51438,
     "原包": 3,
-    "原厂文件": 18181,
+    "原厂文件": 26964,
     "固件": 99,
     "布局": 18,
     "拆包": 14
@@ -165,6 +171,36 @@
     "vrx_1154/vendor": {
       "bytes": 923747108,
       "files": 2694,
+      "renamed": 0,
+      "symlinks": 264
+    },
+    "vrx_1188/odm": {
+      "bytes": 1212454,
+      "files": 11,
+      "renamed": 0,
+      "symlinks": 0
+    },
+    "vrx_1188/product": {
+      "bytes": 256127026,
+      "files": 427,
+      "renamed": 7,
+      "symlinks": 4
+    },
+    "vrx_1188/system": {
+      "bytes": 1989394477,
+      "files": 3312,
+      "renamed": 0,
+      "symlinks": 427
+    },
+    "vrx_1188/system_ext": {
+      "bytes": 3100594039,
+      "files": 2209,
+      "renamed": 0,
+      "symlinks": 3
+    },
+    "vrx_1188/vendor": {
+      "bytes": 961679789,
+      "files": 2824,
       "renamed": 0,
       "symlinks": 264
     }

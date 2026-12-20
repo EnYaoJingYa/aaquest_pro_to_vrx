@@ -177,7 +177,7 @@ def main() -> int:
         link_dir.mkdir()
         stock=[]
         for filename,(prefix,names) in DONOR.items():
-            rel = "inputs/blobs/quest_pro_v74/"+filename
+            rel = "inputs/quest_pro_v74/"+filename
             locked = stock_lock[rel]
             if locked["kind"]!="quest_pro_v74_stock":
                 raise ValueError("Unexpected stock input kind")

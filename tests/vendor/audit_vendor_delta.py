@@ -138,7 +138,7 @@ def main() -> int:
     sys.path[:0] = [str(ROOT / "toolchain/local/python-ext4"), str(ROOT / "tests/vendor")]
     from ext4 import Volume
     from check_vendor_partition_scope import inspect_stock_metadata
-    stock_path = ROOT / "inputs/blobs/vrx_1154/vrx_vendor_b.img"
+    stock_path = ROOT / "inputs/vrx_1154/partitions/vrx_vendor_b.img"
     readback = ROOT / "reference/local/acceptance/20261218/super.img"
     before = [fingerprint(p) for p in (stock_path, readback)]
     require(before[0][2] == LENGTH and before[1][2] == 6442450944, "Unexpected source lengths")

@@ -16,7 +16,7 @@ from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[2]
-BLOBS = PROJECT / "inputs" / "blobs"
+BLOBS = PROJECT / "inputs"
 EXT4 = PROJECT / "toolchain" / "local" / "python-ext4"
 AIDL_ROOT = PROJECT / "src" / "system_recovery" / "imu_library" / "aidl"
 PLATFORM_HEADERS = "frameworks/native/libs/binder/ndk/include_platform"
@@ -47,22 +47,22 @@ TARGET_SHA = "0c8fc80dd78afa019e9622c569273136082d726d33a2c31757f38c16aa414592"
 API_SHA = "b50401b971b1a8b6dd4cb5eec87937b96dffc3ec"
 INPUTS = {
     "vrx_vendor_b.img": (
-        BLOBS / "vrx_1154" / "vrx_vendor_b.img",
+        BLOBS / "vrx_1154" / "partitions" / "vrx_vendor_b.img",
         874_868_736,
         "684cd97770f27bc12431c3b150b19b6ba1f42f5ef12502cdd8e875c7593b902b",
     ),
     "quest_system.img": (
-        BLOBS / "quest_pro_v74" / "quest_system.img",
+        BLOBS / "quest_pro_v74" / "partitions" / "quest_system.img",
         1_178_271_744,
         "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf",
     ),
     "gsi_vndk_v30.apex": (
-        BLOBS / "android_12l_gsi" / "gsi_vndk_v30.apex",
+        BLOBS / "dependencies/android_12l_gsi" / "gsi_vndk_v30.apex",
         114_774_647,
         "cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a",
     ),
     "aosp_vndk31_headers_2df3781.tar.gz": (
-        BLOBS / "toolchains" / "aosp_vndk31_headers_2df3781.tar.gz",
+        BLOBS / "dependencies/toolchains" / "aosp_vndk31_headers_2df3781.tar.gz",
         6_261_357,
         "0e8fd006ebc7ef474954a16554e04070dd8159c5ed50f4a8d3b2f78e8239e8ab",
     ),

@@ -21,7 +21,7 @@ from typing import Any, BinaryIO
 PROJECT = Path(__file__).resolve().parents[2]
 RUN_ROOT = PROJECT / "out/system_recovery"
 READER = PROJECT / "toolchain/local/python-ext4"
-DONOR = PROJECT / "inputs/blobs/quest_pro_v74/quest_system_ext.img"
+DONOR = PROJECT / "inputs/quest_pro_v74/partitions/quest_system_ext.img"
 DONOR_SHA = "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"
 DONOR_SIZE = 1_357_778_944
 READER_SHA = "a416e4d414aaef75214b3c977692275ec0b9351b0a59edcdd90237cfbc52275a"
@@ -154,7 +154,7 @@ def build(run: Path) -> None:
                 archive.addfile(entry, content)
     report = {
         "status": "stock_system_ext_ui_subset_built",
-        "build_image_inputs": ["inputs/blobs/quest_pro_v74/quest_system_ext.img"],
+        "build_image_inputs": ["inputs/quest_pro_v74/partitions/quest_system_ext.img"],
         "donor_sha256": DONOR_SHA, "artifact_sha256": sha_file(archive_path),
         "artifact_bytes": archive_path.stat().st_size, "files": inspect_tar(archive_path),
         "readback_used_as_build_input": False, "image_built": False,

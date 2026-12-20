@@ -25,12 +25,12 @@ import generate_camera_head_pose_header as pose
 from build_sources import validate_tag
 from ext4 import Volume
 
-BLOBS = ROOT / "inputs/blobs"
+BLOBS = ROOT / "inputs"
 SOURCES = {
-    "system": ("quest_pro_v74/quest_system.img", "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf"),
-    "ext": ("quest_pro_v74/quest_system_ext.img", "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"),
-    "persist": ("vrx_1154/vrx_persist.img", "163d60cc37470d5d2a8969fd17f8e7a06a0fb9c74b48863a9e3f42d87ee49c5b"),
-    "vndk": ("android_12l_gsi/gsi_vndk_v30.apex", "cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a"),
+    "system": ("quest_pro_v74/partitions/quest_system.img", "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf"),
+    "ext": ("quest_pro_v74/partitions/quest_system_ext.img", "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"),
+    "persist": ("device/vrx_1154/vrx_persist.img", "163d60cc37470d5d2a8969fd17f8e7a06a0fb9c74b48863a9e3f42d87ee49c5b"),
+    "vndk": ("dependencies/android_12l_gsi/gsi_vndk_v30.apex", "cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a"),
 }
 # Input identities in service_host in the original Build2 command receipt.
 BUILD2_RECEIPT = "ccddb23e125579558ffc9abda474d1f2b5fa7de7f706d86286e5e6680b7e8adf"
@@ -43,9 +43,9 @@ TARGETS = {
 
 
 def run_root(tag: str) -> Path:
-    """Keep only final private components and receipts outside the Git checkout."""
+    """Keep only final private components and receipts in the ignored camera output directory."""
     validate_tag(tag)
-    return ROOT.parent / ("aaquest_camera_" + tag)
+    return ROOT / "out/camera" / ("stage-aaquest_camera_" + tag)
 
 
 def create_private(directory: Path) -> None:
@@ -136,11 +136,12 @@ def locations(root: Path, tag: str) -> dict[str, Path]:
 def build(tag: str) -> None:
     """Reuse both source recipes and publish only the matched pair."""
     dest = run_root(tag)
+    dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
         raise FileExistsError("Camera run already exists")
     core = backend.core_module()
     images = {key: backend.verified(core.confined(BLOBS / name), pin) for key, (name, pin) in SOURCES.items()}
-    with tempfile.TemporaryDirectory(prefix="aaquest_tmp_", dir=ROOT.parent) as temp:
+    with tempfile.TemporaryDirectory(prefix="aaquest_tmp_", dir=ROOT / "out/camera") as temp:
         work = Path(temp) / "private"
         create_private(work)
         links = work / "link"

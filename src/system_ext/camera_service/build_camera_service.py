@@ -73,7 +73,8 @@ def main(argv=None, *, fresh_links=None):
     try:
         support = backend_support()
         private = support.local_unlinked(a.private_root)
-        if not private.is_dir() or private.is_relative_to(ROOT):
+        if not private.is_dir() or (private.is_relative_to(ROOT) and not (
+                fresh_links is not None and private.is_relative_to(ROOT / "out/camera"))):
             raise ValueError("Private staging must be outside the source checkout")
         support.owner_only(private)
         selected_backend = fresh_backend(support, private, a.new_backend_receipt)

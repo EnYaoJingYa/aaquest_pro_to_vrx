@@ -80,8 +80,8 @@ $parts = 'system-b','system-ext-b','product-b','vendor-b','odm-b'
 
 ## 迁移开发环境
 
-复制工程时保留 `inputs/blobs/`、`inputs/private/`、`toolchain/local/` 和 `reference/local/` 及访问权限。使用 Windows x64 和 ASCII 路径。迁移后运行 `.\vrx.ps1 check -Full`。Git 只管理源码、配方、锁、测试和文档。
+复制工程时保留 `inputs/`、`toolchain/local/` 和 `reference/local/` 及访问权限。使用 Windows x64 和 ASCII 路径。迁移后运行 `.\vrx.ps1 check -Full`。Git 只管理源码、配方、锁、测试和文档。
 
-- [原厂分区与逆向资料](reference/README.md)和[本机索引](reference/local/INDEX.html)覆盖 Quest Pro v74、Quest 3 v74 和 VRX 1154。另用已批准的原版 Google VNDK 30 APEX。校准来自锁定的本机 persist。
+- [原厂分区与逆向资料](reference/README.md)和[本机索引](reference/local/INDEX.html)覆盖 Quest Pro v74、Quest 3 v74、VRX S1154 和 S1188 调试参考。另用已批准的原版 Google VNDK 30 APEX。校准来自锁定的本机 persist。
 - [Python 与 Unicorn](docs/LOCAL_PYTHON.md)、[Android 工具链](docs/LOCAL_ANDROID_SDK.md)与本机签名凭据在工程本地使用。
 - [镜像配方](recipes/images/README.md)和[专项测试](tests/README.md)用于定位失败。构建入口只生成和核对文件，不刷机。

@@ -26,13 +26,18 @@ DLKM = ("odm_dlkm", "vendor_dlkm")
 def original(group: str, part: str) -> tuple[Path, dict]:
     """Bind a device name to one fixed set of partition pins."""
     if group == "quest3_v74" and part in DLKM:
-        return LOCAL / group / "partitions" / (part + ".img"), factory.factory_lock()["quest3_dlkm"][part]
+        return ROOT / "inputs" / group / "partitions" / (part + ".img"), factory.factory_lock()["quest3_dlkm"][part]
+    if group == "vrx_1188":
+        require(part in PARTITIONS, "Unknown S1188 partition")
+        name = f"vrx_{part}_a.img"
+        pin = json.loads((LOCAL / group / "partitions.json").read_bytes())[name]
+        return ROOT / "inputs" / group / "partitions" / name, pin
     require(group in DEVICES and part in PARTITIONS, "Unknown stock selection")
     if group == "quest3_v74":
-        return (factory.BLOBS / group / f"quest3_{part}.img",
+        return (factory.BLOBS / group / "partitions" / f"quest3_{part}.img",
                 factory.factory_lock()["quest3_partitions"][part])
     name = f"vrx_{part}_b.img" if group == "vrx_1154" else f"quest_{part}.img"
-    rel = f"{group}/{name}"
+    rel = f"{group}/partitions/{name}"
     return factory.BLOBS / rel, factory.partition_pins()[rel]
 
 
@@ -88,9 +93,9 @@ def xr_payload(group: str, verify: bool) -> tuple[Path, dict]:
     require(inventory["image_sha256"] == pin["sha256"] and inventory["device"] == group,
             "Wrong ODM inventory")
     (item,) = [r for r in inventory["entries"] if r["path"] == "/apex/com.meta.xr.apex"]
-    archive = base / "filesystem/odm/apex/com.meta.xr.apex"
+    archive = ROOT / "inputs" / group / "filesystem/odm/apex/com.meta.xr.apex"
     before = factory.verify_file(archive, {"sha256": item["sha256"], "bytes": item["size"]})
-    dest = base / "apex/com.meta.xr/apex_payload.img"
+    dest = ROOT / "inputs" / group / "partitions/apex/com.meta.xr/apex_payload.img"
     directory(dest.parent, create=not verify)
     with ZipFile(archive) as package:
         (payload,) = [entry for entry in package.infolist() if entry.filename == dest.name]
@@ -105,7 +110,7 @@ def extract(group: str, part: str, verify: bool = False) -> dict:
     path, pin = xr_payload(group, verify) if part == "com.meta.xr" else original(group, part)
     before = factory.verify_file(path, pin)
     base = LOCAL / group
-    dest = base / "filesystem" / part
+    dest = ROOT / "inputs" / group / "filesystem" / part
     index = base / "inventory" / (part + ".json")
     directory(dest, create=not verify)
     directory(index.parent, create=not verify)
@@ -161,7 +166,7 @@ def extract(group: str, part: str, verify: bool = False) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", nargs="+", choices=DEVICES, default=DEVICES)
+    parser.add_argument("--device", nargs="+", choices=(*DEVICES, "vrx_1188"), default=DEVICES)
     parser.add_argument("--partition", nargs="+", choices=(*PARTITIONS, *DLKM, "com.meta.xr"), default=PARTITIONS)
     parser.add_argument("--verify", action="store_true", help="Only compare existing files and inventories")
     args = parser.parse_args()
