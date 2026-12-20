@@ -10,6 +10,10 @@
 | 只看构建顺序 | `.\vrx.ps1 plan -Target system-b,system-ext-b` |
 | 检查工具和资料 | `.\vrx.ps1 check`，迁移后加 `-Full` |
 | 做默认回归 | `.\vrx.ps1 test` |
+| 查看默认导出及依赖 | `.\vrx.ps1 plan` |
+| 只导出有变化的镜像，使用电脑编译 ART | `.\vrx.ps1 build -ArtBackend windows` |
+| 用 USB Quest Pro 编译 ART，同时导出原厂配套分区 | `.\vrx.ps1 build -ArtBackend quest -IncludeStock` |
+| 单独生成镜像 | `.\vrx.ps1 build -Image system_ext.img` |
 | 只编译手柄网关 | `.\vrx.ps1 build -Target pose-gateway -RunName gateway-a` |
 | 核验两次独立的 PRODUCT 构建 | `.\vrx.ps1 verify -Target product-b -RunName prod-a -SecondRunName prod-b` |
 
@@ -60,6 +64,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | 脚本 | 用途 | 参数或使用方式 |
 | --- | --- | --- |
 | [build_sources.py](../tools/build_sources.py) | 按依赖编译源码和装配镜像 | `--list 或 --plan --lanes system-b` |
+| [build_firmware.py](../tools/build_firmware.py) | 组装 super、筛选变更和导出单张镜像 | `由 vrx.ps1 build 调用` |
 | [verify_b_image_pair.py](../tools/verify_b_image_pair.py) | 核对双份整图、原始回读、整树与文件系统 | `分区名 第一份目录 第二份目录` |
 | [audit_system_trees.py](../tools/audit_system_trees.py) | 核对系统树和共享块归属 | `system_ext_b --check-baseline` |
 | [verify_system_ext_members.py](../tools/verify_system_ext_members.py) | 核对两份装配成员及来源 | `两个运行名，按需加 --camera-runs 和 --pose-runs` |

@@ -10,6 +10,10 @@
 | VENDOR | [构建与核验](../../docs/VENDOR_B_USAGE.md) | [分阶段规则](vendor_b/build_vendor_b.py)、[59 个硬件文件与差分](../../tests/vendor/README.md) |
 | ODM | [整图及 XR APEX](../../docs/ODM_B_USAGE.md) | [时钟接口](odm_clocks_manifest/generate_odm_clocks_manifest.py)、[传感器和控制器](../../src/README.md) |
 
+## 固件导出
+
+[固件装配器](../../tools/build_firmware.py)读取同一运行名下的五张分区镜像和构建记录，校验大小和摘要，组装 `super.img` 后重新解析各份主备元数据，逐字节核对已分配的数据范围。默认按原厂摘要筛选独立输出，未变化的逻辑分区仍参与 super 装配。使用 `-IncludeStock` 可额外导出未改变的分区和原厂配套镜像。运行命令及输出位置见[工程首页](../../README.md)。
+
 ## SYSTEM 两文件核对
 
 [原厂 VNDK 30 APEX](system_vndk/build_system_vndk.py) 的锁定 SHA-256 为 `cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a`。[Composer 矩阵](system_composer/build_system_composer.py) 从 Quest 原厂矩阵生成设备兼容声明。[两文件配方](system_overlay/build_system_overlay.py) 生成确定性的 USTAR，条目均为 0644、0:0。

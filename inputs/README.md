@@ -31,6 +31,10 @@ PowerShell 7 下 `./tools/archive_device_keystores.ps1` 仅核验本地四份副
 
 开发签名、Android SDK / NDK、编译头文件、Python 模块和 ext4 工具已存放于项目忽略目录，迁移时须一并保留。固件归档不会生成这些开发依赖。新构建从 [PoseGateway 源码](../docs/POSE_GATEWAY.md)编译 APK。旧成品、历史资料和 12 月 18 日 B 槽回读均不参与新装配。
 
+## 原厂配套分区的来源
+
+`.\vrx.ps1 build -IncludeStock` 导出全部系统镜像及 56 张配套镜像。其中 20 张来自 `inputs/blobs/vrx_1154/factory/`，其余 36 张来自 `reference/local/vrx_1154/partitions/`。原厂分区范围按 `reference/local/vrx_1154/layout/` 的清单核对。后两处资料由[补充固件锁](../manifests/vrx-firmware-reference.lock.json)约束。单张导出示例见[工程首页](../README.md)。
+
 ## 单独导出 20 份原厂直用分区
 
 仅在需要核对原厂直用分区时运行。五张 B 槽逻辑镜像的日常构建不需要另行导出这些副本。

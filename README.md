@@ -52,7 +52,9 @@
 .\vrx.ps1 build -Target imu-library,imu-service -RunName imu-check
 ```
 
-运行名用 1 至 21 个小写字母、数字或连字符，以字母或数字开头。每次构建换一个名称，多个目标用英文逗号分隔。`verify` 只接受整图目标。
+省略 `-RunName` 会自动生成新名称。手动指定时用 1 至 21 个小写字母、数字或连字符，以字母或数字开头。每次构建换一个名称，多个目标用英文逗号分隔。
+
+`-Image` 按文件名导出单张镜像，不能与 `-Target` 或 `-IncludeStock` 同用。下表是 `-Target` 的分区构建目录，也是 `verify` 读取的目录。默认导出筛选不会删除这些构建结果。
 
 | 构建目标 | 主要内容 | `out/` 下的正式输出 |
 | --- | --- | --- |
@@ -62,18 +64,19 @@
 | [vendor-b](docs/VENDOR_B_USAGE.md) | 设备接口、标签和资源 | `vendor_b/source-<运行名>/vendor.candidate.img` |
 | [odm-b](docs/ODM_B_USAGE.md) | XR、时钟、传感器和设备策略 | `odm_b/source-<运行名>/odm.img` |
 
-## 构建并核验全部五张镜像
+## 单独复验五张 B 槽镜像
 
 ```powershell
-.\vrx.ps1 plan
-.\vrx.ps1 build -RunName rebuild-a
-.\vrx.ps1 build -RunName rebuild-b
+$parts = 'system-b','system-ext-b','product-b','vendor-b','odm-b'
+.\vrx.ps1 plan -Target $parts
+.\vrx.ps1 build -Target $parts -RunName rebuild-a
+.\vrx.ps1 build -Target $parts -RunName rebuild-b
 .\vrx.ps1 verify -RunName rebuild-a -SecondRunName rebuild-b
 ```
 
 `rebuild-a` 和 `rebuild-b` 是两次运行名，目标都是 B 槽。单分区复验时，给上面三条构建和验收命令都加上同一个 `-Target`。每轮共享依赖只执行一次。查看 `out/source_build/<运行名>/result.json` 了解本次实际执行的脚本。验证器对比两次独立输出，并分别核对 [12 月 18 日手动回读](docs/LOCAL_MANUAL_REFERENCE.md) 的 B 基础层。回读只用于验收，不合并 COW。
 
-**当前进度**　五张 B 槽镜像均已从头独立构建两次。两轮互比、各自对 12 月 18 日 B 基础层逐字节比较均为零差异。SYSTEM_EXT 使用当轮源码编译的 [PoseGateway](docs/POSE_GATEWAY.md)。详见[离线验收结果](docs/B_SLOT_VERIFICATION_STATUS.md)。[实机功能](docs/FUNCTIONAL_ACCEPTANCE.md)仍待验证。
+以上命令跳过固件导出。已有两轮完整构建时，可直接用各自的运行名执行最后一行。`verify` 只检查五个 B 槽逻辑分区，不检查整个 `super.img`、原厂配套分区或设备启动。此前五张镜像的双份核验结果见[验收记录](docs/B_SLOT_VERIFICATION_STATUS.md)。[实机功能](docs/FUNCTIONAL_ACCEPTANCE.md)仍待验证。
 
 ## 迁移开发环境
 
@@ -81,4 +84,4 @@
 
 - [原厂分区与逆向资料](reference/README.md)和[本机索引](reference/local/INDEX.html)覆盖 Quest Pro v74、Quest 3 v74 和 VRX 1154。另用已批准的原版 Google VNDK 30 APEX。校准来自锁定的本机 persist。
 - [Python 与 Unicorn](docs/LOCAL_PYTHON.md)、[Android 工具链](docs/LOCAL_ANDROID_SDK.md)与本机签名凭据在工程本地使用。
-- [镜像配方](recipes/images/README.md)和[专项测试](tests/README.md)用于定位失败。当前入口不刷机，不生成整套 A/B 包。
+- [镜像配方](recipes/images/README.md)和[专项测试](tests/README.md)用于定位失败。构建入口只生成和核对文件，不刷机。
