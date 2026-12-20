@@ -17,6 +17,7 @@ struct ControllerGatewayCallbacks {
     std::function<void(const ControllerGatewayPose&)> pose;
     std::function<void(unsigned hand)> invalid;
     std::function<void(const ControllerGatewayEvent&)> event;
+    std::function<void(unsigned hand)> reset_input;
     std::function<void(bool connected)> connection;
 };
 

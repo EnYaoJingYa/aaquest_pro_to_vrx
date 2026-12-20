@@ -81,6 +81,25 @@ class PairTests(unittest.TestCase):
     def verify(self) -> dict:
         return verifier.verify_pair("product_b", self.left.parent, self.right)
 
+    def test_development_verifies_each_build_without_readback(self) -> None:
+        self.right.write_bytes(b"new+payload")
+        row = dict(self.row, candidate_sha256=sha256(self.right.read_bytes()).hexdigest())
+        self.right.with_name("result.json").write_text(json.dumps(row), encoding="utf8")
+        result = verifier.verify_development("product_b", [self.left, self.right])
+        self.assertFalse(result["identical_images"])
+        self.assertFalse(result["runtime_validated"])
+        self.assertEqual(self.fsck.call_count, 2)
+        self.reference.assert_not_called()
+
+    def test_development_rejects_changed_file_or_dirty_filesystem(self) -> None:
+        self.fsck.return_value = subprocess.CompletedProcess([], 4)
+        with self.assertRaisesRegex(ValueError, "Filesystem check failed"):
+            verifier.verify_development("product_b", [self.left])
+        self.left.write_bytes(b"new+payload")
+        with self.assertRaisesRegex(ValueError, "candidate_sha256"):
+            verifier.verify_development("product_b", [self.left])
+        self.reference.assert_not_called()
+
     def test_both_outputs_checked_against_only_the_linear_base(self) -> None:
         result = self.verify()
         self.assertEqual(result["status"], "verified")

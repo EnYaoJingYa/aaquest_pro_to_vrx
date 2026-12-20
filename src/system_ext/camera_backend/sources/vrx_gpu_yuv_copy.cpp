@@ -279,54 +279,50 @@ void VrxGpuYuvCopier::End() {
     state_.reset();
 }
 
-int VrxGpuYuvCopier::Copy(const AHardwareBuffer* source,
-                          const void* destination_window, uint64_t& time_us) {
-    if (!state_ || !source || !destination_window) return -EINVAL;
+int VrxGpuYuvCopier::CopyStereo(const std::array<AHardwareBuffer*, 2>& sources,
+                                const std::array<const void*, 2>& destinations,
+                                uint64_t& time_us) {
+    if (!state_ || !sources[0] || !sources[1] || !destinations[0] || !destinations[1] ||
+            sources[0] == sources[1] || destinations[0] == destinations[1]) return -EINVAL;
     auto& state = *state_;
     const auto start = std::chrono::steady_clock::now();
-    // Clear only before either lookup. Clearing between the two lookups would
-    // invalidate a reference to the first eye's cached EGLImage.
-    if (state.entries.size() >= kMaxCachedImages - 2) state.ClearImages();
-    const void* source_window = state.to_native_window_buffer(source);
-    if (!source_window) return -EPROTO;
-    uint64_t source_id = 0;
-    if (AHardwareBuffer_getId(source, &source_id) != 0 || !source_id)
-        source_id = reinterpret_cast<uintptr_t>(source);
-    uint64_t destination_id = reinterpret_cast<uintptr_t>(destination_window);
-    auto& source_entry = state.GetEntry(false, source_id, source_window);
-    auto& destination_entry =
-        state.GetEntry(true, destination_id, destination_window);
-    if (!source_entry.texture || !destination_entry.texture ||
-            source_entry.image == EGL_NO_IMAGE_KHR ||
-            destination_entry.image == EGL_NO_IMAGE_KHR) return -EIO;
-
-    glBindFramebuffer(GL_FRAMEBUFFER, state.framebuffer);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                           GL_TEXTURE_EXTERNAL_OES, destination_entry.texture, 0);
-    const GLenum framebuffer_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    if (framebuffer_status != GL_FRAMEBUFFER_COMPLETE) {
-        __android_log_print(ANDROID_LOG_ERROR, tag,
-                            "framebuffer incomplete status=0x%x",
-                            framebuffer_status);
-        return -EIO;
+    // Resolve all four textures before submitting any work. A failed import
+    // or map allocation for the second eye must not strand a GPU read.
+    if (state.entries.size() > kMaxCachedImages - 4) state.ClearImages();
+    std::array<GLuint, 2> in{}, out{};
+    for (size_t eye = 0; eye < 2; ++eye) {
+        const auto* source = sources[eye];
+        const void* window = state.to_native_window_buffer(source);
+        if (!window) return -EPROTO;
+        uint64_t id = 0;
+        if (AHardwareBuffer_getId(source, &id) != 0 || !id)
+            id = reinterpret_cast<uintptr_t>(source);
+        in[eye] = state.GetEntry(false, id, window).texture;
+        out[eye] = state.GetEntry(true, reinterpret_cast<uintptr_t>(destinations[eye]),
+                                  destinations[eye]).texture;
+        if (!in[eye] || !out[eye]) return -EIO;
     }
-    while (glGetError() != GL_NO_ERROR) {}
+    if (in[0] == in[1] || out[0] == out[1]) return -EPROTO;
+    glBindFramebuffer(GL_FRAMEBUFFER, state.framebuffer);
     glUseProgram(state.program);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_EXTERNAL_OES, source_entry.texture);
     glBindVertexArray(state.vertex_array);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    glFinish();
-    time_us = static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            std::chrono::steady_clock::now() - start).count());
-    const GLenum error = glGetError();
-    if (error != GL_NO_ERROR) {
-        __android_log_print(ANDROID_LOG_ERROR, tag,
-                            "YUV copy failed gl_error=0x%x", error);
-        return -EIO;
+    int status = 0;
+    for (size_t eye = 0; eye < 2; ++eye) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                               GL_TEXTURE_EXTERNAL_OES, out[eye], 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            status = -EIO;
+            break;
+        }
+        glBindTexture(GL_TEXTURE_EXTERNAL_OES, in[eye]);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
-    return 0;
+    // Also fence a partial submission if the second framebuffer failed.
+    glFinish();
+    time_us = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - start).count());
+    return glGetError() == GL_NO_ERROR ? status : -EIO;
 }
 
 }  // namespace vrx

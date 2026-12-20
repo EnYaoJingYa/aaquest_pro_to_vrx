@@ -74,6 +74,10 @@ inline int64_t CorrelatePoseClockWindow(const int64_t (&a)[7], const int64_t (&b
     if (a[0] <= 0 || b[0] <= 0 || max_age_ns <= 0 || max_advance_ns < 0 ||
         a[6] <= 0 || b[6] < a[6]) return -ESTALE;
     if (b[0] < a[0] || b[0] - a[0] > max_advance_ns) return -ESTALE;
+    // A new timestamp must belong to the next physical slot, including
+    // 99 -> 0. Never associate a torn or skipped ring write with prediction.
+    if (a[3] < 0 || a[3] >= 100 || b[3] < 0 || b[3] >= 100) return -EPROTO;
+    if (b[0] != a[0] && b[3] != (a[3] + 1) % 100) return -EAGAIN;
     if (b[0] == a[0] &&
         (a[1] != b[1] || a[2] != b[2] || a[3] != b[3])) return -EAGAIN;
     for (const auto* snapshot : {a, b}) {

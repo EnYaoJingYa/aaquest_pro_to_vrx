@@ -1,0 +1,5 @@
+# Lenovo S1154 gpio-keys emits scan 249 for SEE_THROUGH.
+# Quest 3 v74 /odm/usr/keylayout/gpio-keys.kl uses TV_INPUT for its MR button.
+key 115 VOLUME_UP
+key 114 VOLUME_DOWN
+key 249 TV_INPUT

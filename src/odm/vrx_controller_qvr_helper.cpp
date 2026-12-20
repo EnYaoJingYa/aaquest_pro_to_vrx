@@ -57,11 +57,7 @@ using android::hidl::base::V1_0::BnHwBase;
 using android::hidl::base::V1_0::DebugInfo;
 using android::hidl::base::V1_0::IBase;
 
-constexpr vrx::HeadCalibration3D kFactoryHeadCalibration{
-    {0.16471373014901053f, 0.661211071826432f, -0.604634287670079f},
-    {0.0661922773399565f, 0.013267666905486f, 0.035291296866103494f},
-    0.7f,
-};
+#include <vrx_factory_head.inc>
 
 uint64_t NowNs() {
     timespec value{};
@@ -210,9 +206,7 @@ public:
         capture_rejections_ = 0;
         quality_rejections_ = 0;
         calibration_rejections_ = 0;
-        target_behind_ = 0;
         predict_rejections_ = 0;
-        target_ahead_ = 0;
     }
 
     int Sample(uint64_t target_ns, vrx::qvr::SampleResponse& output) {
@@ -244,7 +238,9 @@ public:
             if (offset_result == 0) {
                 tracker_offset_ns_ = offset;
                 offset_checked_ns_ = now;
-            } else if (!offset_checked_ns_) {
+            } else {
+                previous_valid_ = current_valid_ = false;
+                current_qvr_ns_ = 0;
                 const uint64_t count = ++offset_failures_;
                 if (ShouldLog(count))
                     __android_log_print(ANDROID_LOG_WARN, kTag,
@@ -308,24 +304,17 @@ public:
                                         static_cast<unsigned>(sample.tracking_state));
                 return -EPROTO;
             }
-            vrx::HeadPose3D calibrated{};
-            const int result =
-                vrx::CalibrateQvrHeadPose(sample, kFactoryHeadCalibration, calibrated);
-            if (result) {
-                const uint64_t count = ++calibration_rejections_;
-                if (ShouldLog(count))
-                    __android_log_print(ANDROID_LOG_WARN, kTag,
-                                        "head calibration reject count=%llu result=%d quality=%.3f state=0x%x",
-                                        (unsigned long long)count, result,
-                                        double(sample.quality),
-                                        static_cast<unsigned>(sample.tracking_state));
-                return result;
+            if (!vrx::ValidQvrHead6Dof(sample) ||
+                    sample.quality < kFactoryHeadCalibration.minimum_quality) {
+                ++calibration_rejections_;
+                return -ENODATA;
             }
+            if (current_valid_ && *captured <= current_ns_) return -ESTALE;
             previous_ = current_;
             previous_ns_ = current_ns_;
             previous_qvr_ns_ = current_qvr_ns_;
             previous_valid_ = current_valid_;
-            current_ = calibrated;
+            current_ = {sample.rotation, sample.position};
             current_ns_ = *captured;
             current_qvr_ns_ = sample.timestamp;
             current_quality_ = sample.quality;
@@ -335,78 +324,22 @@ public:
         if (!current_valid_) return -ENODATA;
 
         vrx::HeadPose3D predicted{};
-        const char* mode = "current";
-        if (target_ns < current_ns_) {
-            if (previous_valid_ && target_ns >= previous_ns_) {
-                const int result = vrx::InterpolateHeadPose(
-                    previous_, previous_ns_, current_, current_ns_,
-                    target_ns, predicted);
-                if (result) {
-                    const uint64_t count = ++predict_rejections_;
-                    if (ShouldLog(count))
-                        __android_log_print(ANDROID_LOG_WARN, kTag,
-                                            "head interpolate reject count=%llu result=%d "
-                                            "target=%llu previous=%llu current=%llu",
-                                            (unsigned long long)count, result,
-                                            (unsigned long long)target_ns,
-                                            (unsigned long long)previous_ns_,
-                                            (unsigned long long)current_ns_);
-                    return result;
-                }
-                output.captured_ns = static_cast<int64_t>(previous_ns_);
-                mode = "interp";
-            } else {
-                const uint64_t count = ++target_behind_;
-                if (ShouldLog(count))
-                    __android_log_print(ANDROID_LOG_WARN, kTag,
-                                        "head target behind count=%llu target=%llu "
-                                        "current=%llu behind_ms=%.2f prev_valid=%d",
-                                        (unsigned long long)count,
-                                        (unsigned long long)target_ns,
-                                        (unsigned long long)current_ns_,
-                                        double(current_ns_ - target_ns) / 1e6,
-                                        previous_valid_ ? 1 : 0);
-                return -ESTALE;
-            }
-        } else {
-            const uint64_t ahead = target_ns - current_ns_;
-            if (previous_valid_ && ahead <= vrx::qvr::kMaxPredictionNs) {
-                const int result = vrx::PredictHeadPose(
-                    previous_, previous_ns_, current_, current_ns_, target_ns, predicted);
-                if (result) {
-                    const uint64_t count = ++predict_rejections_;
-                    if (ShouldLog(count))
-                        __android_log_print(ANDROID_LOG_WARN, kTag,
-                                            "head predict reject count=%llu result=%d "
-                                            "target=%llu current=%llu ahead_ms=%.2f",
-                                            (unsigned long long)count, result,
-                                            (unsigned long long)target_ns,
-                                            (unsigned long long)current_ns_,
-                                            double(ahead) / 1e6);
-                    return result;
-                }
-                output.captured_ns = static_cast<int64_t>(current_ns_);
-                mode = "predict";
-            } else if (ahead <= vrx::qvr::kCurrentToleranceNs) {
-                predicted = current_;
-                output.captured_ns = static_cast<int64_t>(current_ns_);
-                mode = "current";
-            } else {
-                const uint64_t count = ++target_ahead_;
-                if (ShouldLog(count))
-                    __android_log_print(
-                        ANDROID_LOG_WARN, kTag,
-                        "head target ahead count=%llu target=%llu current=%llu "
-                        "ahead_ms=%.2f max_ms=%.0f prev_valid=%d",
-                        (unsigned long long)count,
-                        (unsigned long long)target_ns,
-                        (unsigned long long)current_ns_,
-                        double(ahead) / 1e6,
-                        double(vrx::qvr::kMaxPredictionNs) / 1e6,
-                        previous_valid_ ? 1 : 0);
-                return -ESTALE;
-            }
+        uint64_t anchor = 0;
+        const int result = vrx::ResolveFactoryHead(
+            previous_, previous_valid_ ? previous_ns_ : 0, current_, current_ns_,
+            target_ns, kFactoryHeadCalibration, anchor, predicted);
+        if (result) {
+            const auto count = ++predict_rejections_;
+            if (ShouldLog(count))
+                __android_log_print(ANDROID_LOG_WARN, kTag,
+                    "head sample rejected result=%d count=%llu target=%llu current=%llu",
+                    result, (unsigned long long)count, (unsigned long long)target_ns,
+                    (unsigned long long)current_ns_);
+            return result;
         }
+        output.captured_ns = static_cast<int64_t>(anchor);
+        const char* mode = target_ns < current_ns_ ? "interp" :
+            (target_ns > current_ns_ && previous_valid_ ? "predict" : "current");
         output.rotation = predicted.rotation;
         output.position = predicted.position;
         output.quality = current_quality_;
@@ -452,9 +385,7 @@ private:
     uint64_t capture_rejections_ = 0;
     uint64_t quality_rejections_ = 0;
     uint64_t calibration_rejections_ = 0;
-    uint64_t target_behind_ = 0;
     uint64_t predict_rejections_ = 0;
-    uint64_t target_ahead_ = 0;
 };
 
 class Description final : public IBase {

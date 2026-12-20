@@ -206,6 +206,7 @@ public:
     // Measure and verify the nominal rate from acquired hardware samples.
     int GetStreamFrameRate(uint32_t& frames_per_second);
     int ReadLatest(ConsumeQvrCameraFrame consume, void* context);
+    bool ColorReleaseFailed() const { return color_release_failed_; }
     int ReadColorPair(ConsumeQvrColorPair consume, void* context);
     // Original SDK v9 GetFrameEx + calibration output chain. Acquires/releases
     // its own native frame; never call while a ReadLatest callback holds one.
@@ -238,6 +239,7 @@ private:
         uint32_t entries_offset = 0;
         uint32_t count = 0;
     };
+    bool color_release_failed_ = false;
     std::array<uint32_t, 2> tracking_ring_ids_{};
     std::array<TrackingRing, 2> tracking_rings_{};
 

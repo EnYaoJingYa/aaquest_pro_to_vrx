@@ -222,12 +222,8 @@ public:
             case meta::StreamCommand::stop:
                 result = source_->Stop();
                 started_ = false;
-                if (!result) {
-                    // A prior worker/return hiccup must not permanently poison
-                    // an otherwise fully torn-down stream. A subsequent start
-                    // creates a fresh native client and queue session.
-                    return_error_ = 0;
-                }
+                // Stop keeps the same FMQ and does not restart a failed
+                // return worker. Only Prepare may clear its terminal error.
                 break;
             case meta::StreamCommand::release:
                 // Original removeStoppedClient rejects a still-started client.

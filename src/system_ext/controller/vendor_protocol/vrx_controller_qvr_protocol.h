@@ -15,7 +15,10 @@ inline constexpr uint16_t kVersion = 1;
 inline constexpr uint16_t kKindSample = 1;
 inline constexpr size_t kRequestBytes = 48;
 inline constexpr size_t kResponseBytes = 96;
-inline constexpr uint64_t kMaxPredictionNs = 50'000'000ULL;
+// QVR head samples arrive at 30 Hz and the controller pose target is commonly
+// 45-65 ms after the latest QVR capture. Allow one extra head-frame of
+// interpolation/prediction while still rejecting genuinely stale samples.
+inline constexpr uint64_t kMaxPredictionNs = 100'000'000ULL;
 inline constexpr uint64_t kCurrentToleranceNs = 5'000'000ULL;
 inline constexpr char kInterfaceDescriptor[] =
     "vendor.vrx.controller@1.0::IHeadProvider";
@@ -162,6 +165,7 @@ inline bool Finite3(const std::array<float, 3>& value) {
 inline bool ValidSample(const SampleResponse& response, uint32_t sequence,
                         uint64_t target_ns) {
     if (response.status != 0 || response.sequence != sequence ||
+            !(response.tracking_state & (1u << 2)) ||
             response.target_ns != static_cast<int64_t>(target_ns) ||
             response.captured_ns <= 0 ||
             static_cast<uint64_t>(response.captured_ns) > target_ns ||

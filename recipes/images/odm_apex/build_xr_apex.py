@@ -30,9 +30,9 @@ QUEST_APEX_SHA = "ea82574d4cfc4cf1c50c941f6ea5ec06a59c115e32f23c24e7fc5595fa6670
 QUEST_APEX_BYTES = 52358837
 VRX_PERSIST_SHA = "163d60cc37470d5d2a8969fd17f8e7a06a0fb9c74b48863a9e3f42d87ee49c5b"
 VRX_PERSIST_BYTES = 33554432
-FINAL_APEX_SHA = "afb5d246c900e68ac9ff12e24f78b0b0e982d31921c251d24f9b408e9e053fb9"
+OPTICS_SERVER_SHA = "e692edca0200808e56d1a3616fe0b2fc08809385ab0074a87422dee38560739f"
 FINAL_APEX_BYTES = 72380744
-FINAL_PAYLOAD_BODY_SHA = "b55e38b5ca42cbac2a7df99f88b63fea72a108ab35b8c879ca1b2dfd314f4774"
+OPTICS_BODY_SHA = "b55e38b5ca42cbac2a7df99f88b63fea72a108ab35b8c879ca1b2dfd314f4774"
 V10_RUNTIME_SHA = "b42b275c5a4ec559e93bcaf86aeeca6c20d99f4a881b1ff9f80cb042bc006b56"
 V10_HASH_SEED = "29cc1bb1-9daa-4403-87be-cd180fcecbbd"
 ORIGINAL_RUNTIME_SHA = "a1f723999c880b1a97f568e4a3687c1b1cfc7cd997506bb8a6f81fd2a8fec882"
@@ -57,7 +57,7 @@ STAGE_BODY_SHA = {
     "native": "e4b383736c6a226725d5cbd7e9a108129973ca8e57c4c98ab0772f92a543e4f9",
     "projection": "966d97692c4164200c91ad6ca149505d2b331efaaa29404b3a7729ad4d10af78",
     "factory": "3be4931be2b667542da46d4a388aeef91921747235ae3886729949676f893015",
-    "optics": FINAL_PAYLOAD_BODY_SHA,
+    "optics": OPTICS_BODY_SHA,
 }
 STAGE_ORDER = tuple(STAGE_BODY_SHA)
 STAGE_EPOCH = {
@@ -228,6 +228,7 @@ def load_modules(sdk_root: Path):
     import build_xr_odm_probe
     import build_xr_runtime_rom
     import ext4
+    import vrx_compositor_timing
     import vrx_subsampled_shader
 
     build_xr_runtime_rom.SDK = sdk_root
@@ -251,6 +252,7 @@ def load_modules(sdk_root: Path):
         "runtime": build_xr_runtime_rom,
         "ext4": ext4,
         "shader": vrx_subsampled_shader,
+        "timing": vrx_compositor_timing,
     }
 
 
@@ -518,6 +520,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in (
         "quest-odm",
+        "vrx-dtbo-a",
+        "vrx-dtbo-b",
         "vrx-persist",
         "runtime-keys",
         "toolchain",
@@ -536,6 +540,9 @@ def main() -> int:
         ),
     )
     args = parser.parse_args()
+    sys.path.insert(0, str(PROJECT))
+    from src.odm.display.extract_panel_config import load_panel, PINS
+    panel = load_panel(args.vrx_dtbo_a, args.vrx_dtbo_b)
     quest_odm = args.quest_odm.resolve()
     persist = args.vrx_persist.resolve()
     runtime_keys = args.runtime_keys.resolve()
@@ -864,7 +871,25 @@ def main() -> int:
                 None,
             ),
         })
-        require(sha256(payload) == FINAL_PAYLOAD_BODY_SHA, "Final payload body SHA differs")
+        # The optical baseline is reproducible. Develop new display adaptations on top.
+        library = modules["runtime"].ROM_LIBRARY
+        server = read_payload_file(library)
+        require(sha256_bytes(server) == OPTICS_SERVER_SHA, "Unexpected VRX compositor before timing")
+        metadata = existing_attrs(library)
+        timed = modules["timing"].adapt(server, modules["performance"].NDK, work, panel)
+        install_replacements(payload, work, modules, {library: (timed, metadata, None)},
+                             "compositor_timing", STAGE_EPOCH["optics"], toolchain)
+        require(read_payload_file(library) == timed and existing_attrs(library) == metadata,
+                "Compositor timing installation failed")
+        require(read_payload_file(mesh_mod.APEX_MESH_PATH) == final_mesh, "Installed VRX mesh changed")
+        run_tool([str(toolchain / "e2fsck.exe"), "-fn", str(payload)], work / "timing.fsck.log", cwd=work)
+        report["compositor_timing"] = {
+            "baseline_sha256": OPTICS_SERVER_SHA, "runtime_sha256": sha256_bytes(timed),
+            "mesh_sha256": MESH_FINAL_SHA, "runtime_validated": False,
+            **panel.report(),
+        }
+        timed_body = body_sha(payload)
+        report["stages"].append({"stage": "compositor_timing", "body_sha256": timed_body})
 
         signed = deterministic_sign_apex(
             original_apex,
@@ -876,13 +901,15 @@ def main() -> int:
         final_path = output / "com.meta.xr.apex"
         shutil.copyfile(signed, final_path)
         require(final_path.stat().st_size == FINAL_APEX_BYTES, "Final APEX length differs")
-        require(sha256(final_path) == FINAL_APEX_SHA, "Final APEX identity differs")
+        with ZipFile(final_path) as archive, archive.open("apex_payload.img") as body:
+            require(sha256_bytes(body.read(payload.stat().st_size)) == timed_body,
+                    "Signed APEX payload differs from verified compositor build")
         report.update({
-            "status": "exact_final_odm_xr_apex_rebuilt",
+            "status": "vrx_timed_apex_built",
             "artifact": final_path.name,
             "bytes": final_path.stat().st_size,
             "sha256": sha256(final_path),
-            "payload_body_sha256": FINAL_PAYLOAD_BODY_SHA,
+            "payload_body_sha256": timed_body,
             "remaining_gap": "XR APEX component only; full ODM_B filesystem assembly and matching are separate.",
         })
         exit_code = 0
@@ -891,7 +918,8 @@ def main() -> int:
         report["error"] = f"{type(exc).__name__}: {exc}"
     finally:
         report["originals_unchanged"] = (
-            sha256(quest_odm) == QUEST_ODM_SHA
+            sha256(args.vrx_dtbo_a) == PINS["a"] and sha256(args.vrx_dtbo_b) == PINS["b"]
+            and sha256(quest_odm) == QUEST_ODM_SHA
             and sha256(persist) == VRX_PERSIST_SHA
             and all(sha256(runtime_keys / name) == digest for name, digest in RUNTIME_KEYS.items())
         )

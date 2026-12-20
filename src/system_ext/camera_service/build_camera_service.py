@@ -49,16 +49,18 @@ def fresh_backend(support, root, receipt):
     if not r.is_relative_to(root) or r.name != "receipt.json" or not r.parent.name.startswith("backend-"):
         raise ValueError("A fresh backend build receipt under the approved private root is required")
     j = support.load(r)
-    identity = {"bytes": 601824, "sha256": support.EXPECTED}
+    identity = j.get("backend")
     if (j.get("mode") != "full_backend" or not j.get("full_backend_built")
-        or j.get("backend") != identity or j.get("known_B_reference_exact") is not True
+        or j.get("source_lock_sha256") != support.digest(BACKEND / "build2-ordinary-lock.json")
+        or j.get("commands", {}).get("backend", {}).get("undefined_count") != 0
+        or j.get("commands", {}).get("ordinary_assembly", {}).get("exit") != 0
         or j.get("approved_factory_header_used") is not True
         or j.get("readback_used_as_input") is not False or j.get("device_operations") != []
         or j.get("commands", {}).get("backend", {}).get("exit") != 0):
-        raise ValueError("Fresh backend receipt is incomplete or did not match B")
+        raise ValueError("Fresh backend receipt is incomplete or used a different source lock")
     binary = support.local_unlinked(r.parent / support.TARGET)
     if support.fmt(binary, 3) != identity:
-        raise ValueError("Fresh backend binary differs from its verified B receipt")
+        raise ValueError("Fresh backend binary differs from its source receipt")
     return binary
 
 
@@ -140,7 +142,8 @@ def main(argv=None, *, fresh_links=None):
         exact = actual == {"bytes": 102448, "sha256": TARGET_SHA256}
         record = {"mode": "standalone_service", "service": actual,
                   "known_B_reference_exact": exact,
-                  "linked_fresh_verified_B_backend": True, "readback_used_as_input": False,
+                  "linked_fresh_verified_B_backend": support.digest(selected_backend) == support.EXPECTED,
+                  "linked_backend_sha256": support.digest(selected_backend), "readback_used_as_input": False,
                   "device_operations": [], "deployment_eligible": False}
         with (result / "receipt.json").open("x", encoding="utf-8") as stream:
             json.dump(record, stream, indent=2)

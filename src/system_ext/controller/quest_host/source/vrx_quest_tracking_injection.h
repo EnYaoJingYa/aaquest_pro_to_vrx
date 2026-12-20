@@ -22,7 +22,7 @@ public:
 
     // The inputs use the same coordinate convention as the VRX gateway pose.
     // This method only queues the newest sample for the Binder worker.
-    bool Submit(unsigned hand, uint64_t address, const ControllerPose& pose,
+    bool Submit(unsigned hand, uint64_t address, uint64_t target_ns, const ControllerPose& pose,
                 const std::array<float, 3>& linear_velocity,
                 const std::array<float, 3>& angular_velocity,
                 const std::array<float, 3>& linear_acceleration);

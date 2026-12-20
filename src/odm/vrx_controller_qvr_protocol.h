@@ -165,6 +165,7 @@ inline bool Finite3(const std::array<float, 3>& value) {
 inline bool ValidSample(const SampleResponse& response, uint32_t sequence,
                         uint64_t target_ns) {
     if (response.status != 0 || response.sequence != sequence ||
+            !(response.tracking_state & (1u << 2)) ||
             response.target_ns != static_cast<int64_t>(target_ns) ||
             response.captured_ns <= 0 ||
             static_cast<uint64_t>(response.captured_ns) > target_ns ||

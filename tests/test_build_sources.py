@@ -22,6 +22,14 @@ SPEC.loader.exec_module(build_sources)
 
 
 class SourceBuildTests(unittest.TestCase):
+    def test_controller_entry_points_require_registration(self) -> None:
+        dev, _ = build_sources.command_for("controller-registered", "test", ROOT, None, None)
+        replay, _ = build_sources.command_for("controller-scaffold", "test", ROOT, None, None)
+        self.assertIn("--local-deps", dev)
+        self.assertNotIn("--match-target", dev)
+        self.assertNotIn("--match-target", replay)
+        self.assertNotEqual(dev[-1], replay[-1])
+
     def test_plan_expands_dependencies_without_writing(self) -> None:
         with tempfile.TemporaryDirectory(dir=ROOT) as folder, patch.object(build_sources, "ROOT", Path(folder)):
             stdout = io.StringIO()
@@ -35,8 +43,22 @@ class SourceBuildTests(unittest.TestCase):
                 self.assertTrue(set(row["depends_on"]).issubset(ordered))
                 self.assertNotIn(row["lane"], ordered)
                 ordered.append(row["lane"])
+            self.assertIn("controller-registered", ordered)
+            self.assertNotIn("controller-scaffold", ordered)
             for name in ("system-base", "pose-gateway", "camera-from-persist", "system-b", "system-ext-b"):
                 self.assertIn(name, ordered)
+
+    def test_display_inputs_are_shared_by_odm_and_firmware(self):
+        registry = build_sources.lanes()
+        for target in ("firmware", "firmware-stock", "super-a", "super-b"):
+            self.assertEqual(registry[target].depends_on.count("odm-b"), 1)
+        for lane in ("odm-xr-apex", "odm-b"):
+            command, _ = build_sources.command_for(lane, "test", ROOT, ROOT, None)
+            for slot in "ab":
+                flag = "--vrx-dtbo-" + slot
+                self.assertEqual(command.count(flag), 1)
+                self.assertEqual(command[command.index(flag) + 1],
+                                 f"inputs/vrx_1154/partitions/dtbo_{slot}.img")
 
     def test_plan_rejects_bad_selections(self) -> None:
         for names in (["unknown"], ["system-b", "system-b"], ["system-ext-b", "camera-service"]):

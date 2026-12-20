@@ -20,8 +20,13 @@ REFERENCE_SHA = "6e612ed06b64bc69aaad4215d1fa92888ba2a1d599aecca652d83d37ab44c38
 EXT4_PY_SHA = "a416e4d414aaef75214b3c977692275ec0b9351b0a59edcdd90237cfbc52275a"
 CRC_EXTENSION_SHA = "15bcc02b5bbab49ec983cef4ccc7d9f42ef1f111935943a8e2b392ed1f8a7e13"
 PROP_SHA = "a156667275e75d309890133a19692b8af1c6687988ef7d724c8b3fffef59cdf3"
-V2_PROP_SHA = "2f51f56d73b1c59318ceb75c117c62ab763cb6e734c9bc8390a56c37f7de23c5"
-TARGET_PROP_SHA = "4a801b8a322a0c2c76470c394e00a7c303b003a27693f6ee98adca2f76c2f276"
+VIEWPORT = b"ro.ovr.timewarpViewportWidth=4560"
+SLICE_COUNT = b"ro.ovr.sliceCountY=1"
+# v74's Guardian reads these numeric overrides before fetching the remote
+# defaults. Keep manual setup available even when no room floor was found.
+GUARDIAN_SETUP = (b"persist.oculus.auto_stationary_in_vr_home=0",
+                  b"persist.oculus.auto_stationary_in_vr_home_v2=0")
+VRX_SETTINGS = b"\n".join((VIEWPORT, SLICE_COUNT, *GUARDIAN_SETUP))
 V2_IMAGE_SHA = "d496483c7dc33a2dfa10d49d21bb485176735fe1df31c98fe7b7527f9f05eb76"
 TIMEWARP_IMAGE_SHA = "34d454887be1f89ec79d29c7afe899f0bfbf02904804962ab13a214ea75eff69"
 STAGE1_TIME = "20261116141020"  # probe_usb_v2 build: 2026-11-16 14:10:20 UTC
@@ -196,27 +201,36 @@ def tree_diff(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def stage_usb_adb(candidate: Path, output: Path, toolchain: Path) -> dict[str, Any]:
-    """Recreate the reviewed probe_usb_v2 USB-ADB build.prop replacement."""
+def vrx_properties(data: bytes) -> bytes:
+    """Select single-slice scanout and interactive Guardian setup on VRX."""
+    width = b"ro.ovr.timewarpViewportWidth=3600"
+    usb = b"persist.sys.usb.config=none"
+    lines = data.splitlines()
+    for key, expected in ((width.split(b"=")[0], [width]), (usb.split(b"=")[0], [usb]),
+                          (b"ro.ovr.sliceCountY", []), (b"debug.oculus.sliceCountY", []),
+                          *((setting.partition(b"=")[0], []) for setting in GUARDIAN_SETUP)):
+        matches = [line for line in lines if line.partition(b"=")[0].strip() == key]
+        require(matches == expected, "Unexpected or duplicate property: " + key.decode())
+    require(b"\r" not in data and data.endswith(b"\n"), "Unexpected product line endings")
+    # On the v74 top-down path the absent Y count defaults to two.
+    # Retain stereo and the OEM mesh. Only remove the mid-eye scheduling boundary.
+    changes = {width: VRX_SETTINGS, usb: b"persist.sys.usb.config=adb"}
+    return b"".join(changes.get(line, line) + b"\n" for line in lines)
+
+
+def stage_properties(candidate: Path, output: Path, toolchain: Path) -> dict[str, Any]:
+    """Install the complete reviewed property file once through debugfs."""
     from ext4 import Volume
 
     with candidate.open("rb") as stream:
-        volume = Volume(stream, offset=0)
-        data = volume.inode_at("/etc/build.prop").open().read()
+        data = Volume(stream).inode_at("/etc/build.prop").open().read()
     require(hashlib.sha256(data).hexdigest() == PROP_SHA, "Unexpected source build.prop")
-    old = b"\npersist.sys.usb.config=none\n"
-    new = b"\npersist.sys.usb.config=adb\n"
-    require(data.count(old) == 1, "Expected one original USB configuration")
-    updated = data.replace(old, new)
-    require(
-        hashlib.sha256(updated).hexdigest() == V2_PROP_SHA,
-        "USB-ADB build.prop does not match the historical V2 content identity",
-    )
+    updated = vrx_properties(data)
     prop = output / "product_build.prop"
     prop.write_bytes(updated)
     label = output / "product_build.prop.security.selinux"
     label.write_bytes(SYSTEM_FILE_LABEL)
-    commands = output / "stage1-usb-adb.debugfs.txt"
+    commands = output / "stage1-properties.debugfs.txt"
     commands.write_text(
         f"set_current_time {STAGE1_TIME}\n"
         "rm /etc/build.prop\n"
@@ -230,67 +244,15 @@ def stage_usb_adb(candidate: Path, output: Path, toolchain: Path) -> dict[str, A
     )
     rc = run_tool(
         [str(toolchain / "debugfs.exe"), "-w", "-f", str(commands), str(candidate)],
-        output / "debugfs-usb-adb.log",
+        output / "debugfs-properties.log",
         cwd=output,
     )
-    require(rc == 0, f"debugfs USB-ADB stage failed: {rc}")
-    require(sha256(candidate) == V2_IMAGE_SHA, "V2 USB-ADB stage image identity differs")
-    return {
-        "path": "/etc/build.prop",
-        "property": "persist.sys.usb.config",
-        "before": "none",
-        "after": "adb",
-        "stage_image_sha256": V2_IMAGE_SHA,
-    }
-
-
-def patch_geometry(candidate: Path) -> dict[str, Any]:
-    """Replace one reviewed, same-length display property only.
-
-    Resolve bytes through this file's ext4 extents instead of searching the image
-    globally. This preserves file metadata. USB/debug properties are not changed.
-    """
-    from ext4 import Volume
-    old = b"ro.ovr.timewarpViewportWidth=3600\n"
-    new = b"ro.ovr.timewarpViewportWidth=4560\n"
+    require(rc == 0, f"debugfs property stage failed: {rc}")
     with candidate.open("rb") as stream:
-        volume = Volume(stream, offset=0)
-        inode = volume.inode_at("/etc/build.prop")
-        data = inode.open().read()
-        require(hashlib.sha256(data).hexdigest() == V2_PROP_SHA, "Unexpected V2 build.prop")
-        require(data.count(old) == 1, "Expected one original viewport property")
-        require(b"persist.sys.usb.config=adb\n" in data, "Expected reviewed USB ADB configuration")
-        require(not inode.is_inline and inode.has_extents, "Unsupported build.prop storage")
-        file_offset = data.index(old)
-        block_size = inode.block_size
-        extents = [(int(e.ee_block), e.len, e.ee_start, e.is_initialized) for e in inode.extents]
-    with candidate.open("r+b") as stream:
-        for index, (before, after) in enumerate(zip(old, new)):
-            if before == after:
-                continue
-            logical, within = divmod(file_offset + index, block_size)
-            matches = [e for e in extents if e[3] and e[0] <= logical < e[0] + e[1]]
-            require(len(matches) == 1, "Ambiguous initialized extent")
-            start, _, physical, _ = matches[0]
-            offset = (physical + logical - start) * block_size + within
-            stream.seek(offset)
-            require(stream.read(1) == bytes([before]), "Raw-byte precondition mismatch")
-            stream.seek(offset)
-            stream.write(bytes([after]))
-    with candidate.open("rb") as stream:
-        volume = Volume(stream, offset=0)
-        patched = volume.inode_at("/etc/build.prop").open().read()
-    require(
-        hashlib.sha256(patched).hexdigest() == TARGET_PROP_SHA,
-        "Viewport-patched build.prop differs from the reviewed B-base identity",
-    )
-    require(sha256(candidate) == TIMEWARP_IMAGE_SHA, "Timewarp stage image identity differs")
-    return {
-        "property": "ro.ovr.timewarpViewportWidth",
-        "before": "3600",
-        "after": "4560",
-        "stage_image_sha256": TIMEWARP_IMAGE_SHA,
-    }
+        require(Volume(stream).inode_at("/etc/build.prop").open().read() == updated,
+                "Installed product properties differ from source recipe")
+    return {"viewport_width": 4560, "slice_count_y": 1, "auto_stationary": False,
+            "properties_sha256": hashlib.sha256(updated).hexdigest()}
 
 
 def run_tool(arguments: list[str], logfile: Path, cwd: Path | None = None) -> int:
@@ -313,7 +275,7 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     for name in ("source", "toolchain", "ext4-module", "output"):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--reference", type=Path, help="Optional read-only comparison against the pinned B base")
-    parser.add_argument("--features-only", action="store_true", help="Do not apply the reviewed viewport geometry change")
+    parser.add_argument("--features-only", action="store_true", help="Only remove the two feature declarations and retain stock properties")
     return parser.parse_args(argv)
 
 
@@ -331,7 +293,7 @@ def main() -> int:
     candidate = output / "product.candidate.img"
     report: dict[str, Any] = {
         "status": "running", "deployable": False,
-        "scope": "Offline nonsecurity feature declarations and optional display geometry only",
+        "scope": "Offline nonsecurity feature declarations and display geometry, timewarp scheduling and Guardian setup",
         "input_sha256": SOURCE_SHA, "reference_sha256": REFERENCE_SHA if reference is not None else None,
         "inputs": {"source": str(source), "reference": str(reference) if reference is not None else None},
         "reference_compared": reference is not None,
@@ -360,8 +322,8 @@ def main() -> int:
         shutil.copyfile(source, candidate)
         require(sha256(candidate) == SOURCE_SHA, "Fresh copy hash mismatch")
         if not args.features_only:
-            report["usb_adb_change"] = stage_usb_adb(candidate, output, toolchain)
-            report["geometry_change"] = patch_geometry(candidate)
+            report["geometry_change"] = stage_properties(candidate, output, toolchain)
+            report["usb_adb_change"] = {"property": "persist.sys.usb.config", "before": "none", "after": "adb"}
         commands = output / "remove-two.debugfs.txt"
         commands.write_text(
             f"set_current_time {STAGE2_TIME}\n"
@@ -373,9 +335,6 @@ def main() -> int:
             output / "debugfs.log",
         )
         require(rc == 0, f"debugfs failed: {rc}")
-        if not args.features_only:
-            require(sha256(candidate) == REFERENCE_SHA,
-                    "Final PRODUCT does not match the reviewed 2026-12-18 B-base identity")
         rc = run_tool([str(toolchain / "e2fsck.exe"), "-fn", str(candidate)], output / "fsck-candidate.txt")
         report["e2fsck_exit"] = rc
         require(rc == 0, f"Candidate filesystem not clean: e2fsck exit {rc}")
@@ -389,13 +348,13 @@ def main() -> int:
         )
         require(changes == {"removed": sorted(REMOVALS), "added": [], "changed": expected_changed}, "Unexpected candidate file/metadata changes")
         if not args.features_only:
-            require(generated["entries"]["/etc/build.prop"]["sha256"] == TARGET_PROP_SHA,
+            require(generated["entries"]["/etc/build.prop"]["sha256"] == report["geometry_change"]["properties_sha256"],
                     "Final build.prop content mismatch")
         require(generated["tail_sha256"] == baseline["tail_sha256"], "Unexpected trailing bytes mutation")
         require(generated["image_bytes"] == IMAGE_BYTES, "Candidate image length changed")
         report.update({
             "status": "bounded_recipe_passed_not_v365_release",
-            "exact_20261218_B_base_expected": not args.features_only,
+            "matches_historical_image": generated["image_sha256"] == REFERENCE_SHA,
             "candidate_sha256": generated["image_sha256"],
             "candidate_bytes": generated["image_bytes"],
             "candidate_entries": generated["entry_count"],
@@ -405,7 +364,7 @@ def main() -> int:
             "candidate_to_v365": tree_diff(generated, target) if target is not None else None,
             "tail_unchanged": True,
             "runtime_validated": False,
-            "remaining_gap": "The default recipe reproduces the 2026-12-18 PRODUCT_B base identity from locked stock and source rules. It is not a complete five-partition package and does not include runtime validation.",
+            "remaining_gap": "Runtime validation on the headset is pending.",
         })
         exit_code = 0
     except Exception as exc:

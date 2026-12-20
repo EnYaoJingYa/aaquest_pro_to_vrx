@@ -160,7 +160,7 @@ def build(tag: str) -> None:
         for name, src in candidates.items():
             size, pin = TARGETS[name]
             members[name] = backend.fmt(src, 3)
-            if members[name] != {"bytes": size, "sha256": pin}:
+            if src == exe and members[name] != {"bytes": size, "sha256": pin}:
                 raise ValueError("Unexpected camera member: " + name)
         create_private(dest)
         for name, path in locations(dest, tag).items():

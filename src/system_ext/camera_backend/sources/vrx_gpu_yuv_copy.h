@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <memory>
 
@@ -22,10 +23,9 @@ public:
     // and transport unchanged.
     int Begin(bool swap_chroma = false);
     void End();
-    // destination_window is GraphicBuffer::getNativeBuffer() from the
-    // original Meta ImageBuffer. time_us excludes one-time EGLImage setup.
-    int Copy(const AHardwareBuffer* source,
-             const void* destination_window, uint64_t& time_us);
+    // Complete both draws before returning the borrowed QVR stereo pair.
+    int CopyStereo(const std::array<AHardwareBuffer*, 2>& sources,
+                   const std::array<const void*, 2>& destinations, uint64_t& time_us);
 
 private:
     struct State;

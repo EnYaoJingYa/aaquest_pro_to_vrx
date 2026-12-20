@@ -93,8 +93,8 @@ inline bool HasPairedController(const MetaPairedControllers& snapshot, size_t ha
 int ReadControllerObservations(MetaPairedControllers& output);
 int ReadMetaPairedControllers(MetaPairedControllers& output);
 
-// CMS enumerates known addresses once. Its onStateChange ignores unknown
-// addresses. Retry the whole list, never combine records across attempts.
+// The installed CMS discovery hook registers late VRX controllers on state change.
+// Retry only while no live record exists. Never merge snapshots across attempts.
 // A cached identity needs no wait. With no cache yet, allow one bounded
 // first-boot discovery window so a powering controller can seed CMS's list.
 template<class Read, class Pause>
@@ -107,6 +107,13 @@ int AwaitPairedControllers(MetaPairedControllers& output, Read read, Pause pause
         MetaPairedControllers fresh;
         const int status = read(fresh);
         if (!status) {
+            for (size_t i = 0; i < fresh.size; ++i) {
+                const auto& record = fresh.controllers[i];
+                if (record.connected && record.address && PairedControllerHand(record) >= 0) {
+                    output = fresh;
+                    return 0;
+                }
+            }
             bool missing_bound_identity = false;
             for (size_t hand = 0; hand < fresh.bound.size(); ++hand) {
                 if (fresh.bound[hand] && !fresh.cached[hand] &&

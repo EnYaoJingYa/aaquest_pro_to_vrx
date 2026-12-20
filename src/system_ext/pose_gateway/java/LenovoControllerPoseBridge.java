@@ -19,7 +19,10 @@ import java.util.Arrays;
 public final class LenovoControllerPoseBridge {
     static { System.loadLibrary("vrx_controller_pose_bridge"); }
 
-    private static final long MAX_OBSERVATION_ADVANCE_NS = 32_000_000L;
+    // S1154 SCTRL publishes at 30 Hz (33.33 ms). Permit one frame crossing
+    // the predictor call. Native correlation also checks the ring cursor,
+    // both clock brackets and the original 80 ms freshness limit.
+    private static final long MAX_OBSERVATION_ADVANCE_NS = 35_000_000L;
     private static final long ADVANCE_LOG_INTERVAL_MS = 1_000L;
     private static final long[] advanceCounts = new long[2];
     private static final long[] lastAdvanceLogMs = new long[2];
@@ -203,6 +206,9 @@ public final class LenovoControllerPoseBridge {
             float rawQuality, rawStatus, predictedQuality;
             boolean calibrated;
             IOException predictionError;
+            LenovoControllerPrediction.PoseSample sample;
+            long endBootNs;
+            int endCursor;
         }
 
         private static boolean valid(LenovoControllerPrediction.CalibratedPose pose) {
@@ -233,11 +239,14 @@ public final class LenovoControllerPoseBridge {
                 LenovoControllerPrediction.PoseSample p = prediction.read(out.targetNs);
                 out.predictedQuality = p.quality;
                 out.calibrated = valid(p.grip) && valid(p.aim);
+                out.sample = p;
             } catch (IOException error) {
                 out.predictionError = error;
             }
             if (out.rawCode == 0 && out.predictionError == null) {
                 out.endCode = evidence(channels.pose.getFd(), channels.poseBytes, hand, last);
+                out.endBootNs = last[0];
+                out.endCursor = (int) last[3];
                 if (out.endCode == 0) {
                     out.measurementNs = correlateWindow(
                             first, last, maxAgeNs, MAX_OBSERVATION_ADVANCE_NS);

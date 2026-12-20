@@ -34,13 +34,13 @@ class OdmApexRecipeTests(unittest.TestCase):
     def test_stage_order_ends_at_final_optics(self):
         self.assertEqual(recipe.STAGE_ORDER[0], "v10")
         self.assertEqual(recipe.STAGE_ORDER[-1], "optics")
-        self.assertEqual(recipe.STAGE_BODY_SHA["optics"], recipe.FINAL_PAYLOAD_BODY_SHA)
+        self.assertEqual(recipe.STAGE_BODY_SHA["optics"], recipe.OPTICS_BODY_SHA)
         self.assertEqual(recipe.STAGE_BODY_SHA["frame"][:8], "99c8316c")
         self.assertEqual(recipe.STAGE_BODY_SHA["aperture"][:8], "1f8257bd")
 
     def test_final_identity_shape(self):
-        self.assertEqual(len(recipe.FINAL_APEX_SHA), 64)
-        self.assertEqual(len(recipe.FINAL_PAYLOAD_BODY_SHA), 64)
+        self.assertEqual(len(recipe.OPTICS_SERVER_SHA), 64)
+        self.assertEqual(len(recipe.OPTICS_BODY_SHA), 64)
         self.assertEqual(recipe.FINAL_APEX_BYTES, 72380744)
         self.assertEqual(recipe.V10_HASH_SEED.count("-"), 4)
 

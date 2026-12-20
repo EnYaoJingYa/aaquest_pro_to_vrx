@@ -64,6 +64,7 @@ def lanes() -> dict[str, Lane]:
         Lane("odm-head-helper", "core", "编译手柄与头部追踪辅助程序", "src/odm/build_controller_head_helper.py"),
         Lane("odm-xr-apex", "sdk", "从原厂分区重建 XR APEX", "recipes/images/odm_apex/build_xr_apex.py"),
         Lane("odm-b", "sdk", "构建 ODM B 槽镜像", "recipes/images/odm_b/build_odm_b.py"),
+        Lane("controller-registered", "core", "仅注入完成头姿对齐的手柄位姿", "src/system_ext/build_controller_scaffold.py"),
         Lane("controller-scaffold", "core", "编译手柄服务框架", "src/system_ext/build_controller_scaffold.py"),
         Lane("imu-rc", "core", "生成 IMU 服务启动声明", "src/system_recovery/imu_service_rc/generate_imu_service_rc.py"),
         Lane("camera-catalog", "core", "生成相机世界追踪目录", "src/system_recovery/camera_catalog/generate_camera_catalog.py"),
@@ -100,7 +101,7 @@ def lanes() -> dict[str, Lane]:
              "src/system_ext/pose_gateway/build_pose_gateway.py"),
         Lane("system-ext-b", "assembly", "构建 SYSTEM_EXT B 槽镜像",
              "recipes/images/system_ext_b/build_system_ext_b.py",
-             ("camera-profile", "camera-init-rc", "system-ext-vintf", "controller-scaffold", "imu-rc",
+             ("camera-profile", "camera-init-rc", "system-ext-vintf", "controller-registered", "imu-rc",
               "mrengine", "system-ext-native", "system-ext-tracking", "system-ext-xrcb", "system-ext-config",
               "imu-library", "imu-service", "system-art", "camera-from-persist", "pose-gateway")),
         *(Lane(name, "assembly", desc, "tools/build_firmware.py",
@@ -155,6 +156,8 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         return [
             *base,
             "--quest-odm", "inputs/quest_pro_v74/partitions/quest_odm.img",
+            "--vrx-dtbo-a", "inputs/vrx_1154/partitions/dtbo_a.img",
+            "--vrx-dtbo-b", "inputs/vrx_1154/partitions/dtbo_b.img",
             "--vrx-persist", "inputs/device/vrx_1154/vrx_persist.img",
             "--runtime-keys", "inputs/device/rom_runtime_dev_keys",
             "--toolchain", "toolchain/local/ext4",
@@ -169,6 +172,8 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             *base,
             "--source", "inputs/vrx_1154/partitions/vrx_odm_b.img",
             "--quest-odm", "inputs/quest_pro_v74/partitions/quest_odm.img",
+            "--vrx-dtbo-a", "inputs/vrx_1154/partitions/dtbo_a.img",
+            "--vrx-dtbo-b", "inputs/vrx_1154/partitions/dtbo_b.img",
             "--quest-vendor", "inputs/quest_pro_v74/partitions/quest_vendor.img",
             "--quest-system", "inputs/quest_pro_v74/partitions/quest_system.img",
             "--vrx-persist", "inputs/device/vrx_1154/vrx_persist.img",
@@ -180,8 +185,10 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
             "--sdk-root", str(sdk_root),
             "--output", str(ROOT / "out/odm_b" / f"source-{tag}"),
         ], 2400
+    if lane_id == "controller-registered":
+        return [*base, "--local-deps", "--run-name", f"aligned-{tag}"], 900
     if lane_id == "controller-scaffold":
-        return [*base, "--match-target", "--local-deps", "--run-name", tag], 900
+        return [*base, "--local-deps", "--run-name", tag], 900
     if lane_id == "imu-rc":
         return [*base, "--run-id", f"rc-{tag}"], 120
     if lane_id == "camera-catalog":

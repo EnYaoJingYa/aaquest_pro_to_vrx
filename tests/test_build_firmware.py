@@ -1,5 +1,6 @@
 """Exercise Virtual A/B placement without reading firmware."""
 import sys
+import json
 import unittest
 import tempfile
 from unittest.mock import patch
@@ -45,6 +46,21 @@ class PlacementTests(unittest.TestCase):
                 with patch.object(fw.archive, "archive", side_effect=RuntimeError("stock requested")):
                     with self.assertRaisesRegex(RuntimeError, "stock requested"):
                         fw.build("stock", "b", True, include_stock=True)
+
+    def test_export_and_super_input_reject_stale_odm(self):
+        with tempfile.TemporaryDirectory(dir=fw.ROOT) as folder, patch.object(fw, "ROOT", Path(folder)):
+            src = Path(folder) / "out/odm_b/source-display"
+            src.mkdir(parents=True)
+            image = src / "odm.img"
+            image.write_bytes(b"fixture")
+            pin = fw.digest(image)
+            (src / "result.json").write_text(json.dumps(dict(bytes=7, sha256=pin, e2fsck_exit=0)))
+            with patch.object(fw, "verify_development", side_effect=ValueError("invalid timing")) as check:
+                with self.assertRaisesRegex(ValueError, "invalid timing"):
+                    fw.generated_image("display", "odm_b")
+                check.assert_called_once_with("odm_b", [src])
+            with patch.object(fw, "verify_development", return_value={"outputs": [{"sha256": pin}]}):
+                self.assertEqual(fw.generated_image("display", "odm_b"), (image, pin, 7))
 
     def test_program_filter(self):
         with tempfile.TemporaryDirectory(dir=fw.ROOT) as folder:

@@ -20,7 +20,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = "tests/offline_components/reviewed-inputs.json"
-CATALOG_SHA256 = "88093ba794362d223cae1fde02dee1bf78477acd1e79ccbb0a3b7a3d2dac5a80"
+CATALOG_SHA256 = "985d3a3be917c0edcc6e4f5f4562292ea02baf663ccdb0ad19b00a959ca28871"
 TARGETS = ("product", "clocks", "controller-session")
 REPARSE_POINT = 0x400
 ORIGINAL_IMAGES = {
@@ -32,7 +32,7 @@ ORIGINAL_IMAGES = {
 BUILDS = {
     "product": {
         "script": "recipes/images/product_b/build_product_b.py",
-        "script_sha256": "8c050752cae5ca46b09e940738afbcc9280465487ddaa96c390b85ad90d69e43",
+        "script_sha256": "97e29022c882c53b31afbf84afc7572804e292664ad8f4274ed099d98eb11653",
         "args": ["--source", "inputs/quest_pro_v74/partitions/quest_product.img", "--toolchain", "toolchain/local/ext4",
                  "--ext4-module", "toolchain/local/python-ext4", "--output", "out/product/driver"],
         "receipt": "out/product/driver/result.json", "artifact": "out/product/driver/product.candidate.img",
@@ -224,7 +224,7 @@ def validate_result(project: Path, target: str) -> dict[str, Any]:
     spec = BUILDS[target]
     artifact = file_at(project, spec["artifact"])
     actual = identity(artifact)
-    if actual != {"sha256": spec["sha256"], "bytes": spec["bytes"]}:
+    if actual["bytes"] != spec["bytes"] or (target != "product" and actual["sha256"] != spec["sha256"]):
         raise ValueError("Fresh output does not match the reviewed component")
     receipt_path = file_at(project, spec["receipt"])
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))

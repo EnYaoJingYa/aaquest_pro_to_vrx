@@ -11,6 +11,11 @@
 namespace vrx {
 namespace {
 constexpr char tag[] = "VrxMetaCameraSource";
+// The tracking and MR endpoints have separate control_ locks but share
+// S1154 devices. Order: owner control_, group transition, capture lifecycle.
+// Frame callbacks and lease returns never take this lock.
+std::mutex tracking_transition;
+constexpr unsigned stable_publications = 90;
 
 bool IsTransientStartError(int error) noexcept {
     return error == -EALREADY || error == -EBUSY || error == -EAGAIN;
@@ -83,9 +88,16 @@ bool MetaCameraFmqSource::IsCaptureThread() const noexcept {
 int MetaCameraFmqSource::Start() {
     if (IsCaptureThread()) return -EDEADLK;
     std::lock_guard lock(control_);
+    std::lock_guard transition(tracking_transition);
+    if (!accepting_) capture_reopens_ = 0;
+    return StartLocked();
+}
+
+int MetaCameraFmqSource::StartLocked() {
     if (disconnected_) return -ENOTCONN;
     if (error_) return error_;
     if (accepting_) return -EALREADY;
+    committed_since_start_ = 0;
     // A v74 consumer can enter suspend while still holding any number of its
     // published frames up to the pool/recycle capacity. Keep every lease and
     // its generation intact across the native camera stop/start. The same
@@ -141,6 +153,7 @@ int MetaCameraFmqSource::Start() {
 int MetaCameraFmqSource::Stop() {
     if (IsCaptureThread()) return -EDEADLK;
     std::lock_guard lock(control_);
+    std::lock_guard transition(tracking_transition);
     return StopLocked();
 }
 
@@ -523,6 +536,7 @@ void MetaCameraFmqSource::Receive(size_t stream, const MetaStereoLease& lease) n
                     }, shared_from_this());
                 committed = publication.committed;
                 if (committed) {
+                    if (committed_since_start_ < stable_publications) ++committed_since_start_;
                     for (size_t i = 0; i < packet.frame_count; ++i) {
                         last_capture_tracking_ns_[i] = packet.frames[i].capture_tracking_ns;
                         last_capture_processing_ns_[i] = packet.frames[i].capture_processing_ns;
@@ -563,18 +577,30 @@ int MetaCameraFmqSource::DrainReturned() {
         Fail(result);
         return result;
     }
-    if (const int error = error_.load()) return error;
-    // Propagate capture failure even when one worker stopped before another
-    // pair could arrive. The endpoint owns the final Stop/join.
-    if (accepting_) {
-        for (const auto& slot : slots_) {
-            if (!slot.capture) continue;
-            const int native = slot.capture->LastError();
-            if (native) {
-                Fail(native);
-                return native;
-            }
+    // The recycle worker belongs to the prepared FMQ, not a native capture
+    // session. An SDK error must never disable returns on the next wake.
+    // Only a real recycle failure above terminates this worker.
+    if (!accepting_) return result;
+    std::lock_guard lock(control_);
+    if (!accepting_ || disconnected_ || error_) return result;
+    for (const auto& slot : slots_) {
+        if (!slot.capture) continue;
+        const int native = slot.capture->LastError();
+        if (!native) continue;
+        std::lock_guard transition(tracking_transition);
+        if (!accepting_ || disconnected_ || error_) break;
+        if (committed_since_start_ >= stable_publications) capture_reopens_ = 0;
+        const int stopped = StopLocked();
+        int status = stopped ? stopped : native;
+        if (!stopped && native == -EIO && !channel_->Fault() && capture_reopens_ < 2) {
+            ++capture_reopens_;
+            status = StartLocked();
         }
+        __android_log_print(status ? ANDROID_LOG_ERROR : ANDROID_LOG_WARN, tag,
+            "native capture fault=%d reopen=%u result=%d retained=%zu",
+            native, capture_reopens_, status, channel_->Outstanding());
+        if (status) Fail(status);
+        break;
     }
     return result;
 }
@@ -583,7 +609,11 @@ int MetaCameraFmqSource::PeerDisconnected() {
     if (IsCaptureThread()) return -EDEADLK;
     std::lock_guard lock(control_);
     disconnected_ = true;
-    const int stopped = StopLocked();
+    int stopped;
+    {
+        std::lock_guard transition(tracking_transition);
+        stopped = StopLocked();
+    }
     const int released = channel_->PeerDisconnected();
     return stopped ? stopped : released;
 }
@@ -614,6 +644,7 @@ int MetaCameraFmqSource::SetNativeExposureAndGain(std::span<const QvrNativeExpos
         if (result) {
             // A partial update is not a successful grouped control.
             Fail(result);
+            std::lock_guard transition(tracking_transition);
             StopLocked();
             return result;
         }

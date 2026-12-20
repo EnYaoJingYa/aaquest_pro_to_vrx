@@ -1,4 +1,4 @@
-"""Rebuild the exact 2026-12-18 B-slot ODM_B image from locked inputs.
+"""Build the ODM_B image from locked inputs.
 
 The build starts from the pinned Lenovo VRX 1154 ODM, recreates the historical
 64 MiB V7 filesystem, grows it to 80 MiB, and replays the source-defined ODM
@@ -510,7 +510,7 @@ def zero_mask_identity(data: bytes) -> tuple[int, str]:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in (
-        "source", "quest-odm", "quest-vendor", "quest-system", "vrx-persist",
+        "source", "quest-odm", "quest-vendor", "quest-system", "vrx-persist", "vrx-dtbo-a", "vrx-dtbo-b",
         "vndk-apex", "headers", "runtime-keys", "toolchain", "ext4-module",
         "sdk-root", "output",
     ):
@@ -522,7 +522,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     for attr in (
-        "source", "quest_odm", "quest_vendor", "quest_system", "vrx_persist",
+        "source", "quest_odm", "quest_vendor", "quest_system", "vrx_persist", "vrx_dtbo_a", "vrx_dtbo_b",
         "vndk_apex", "headers", "runtime_keys", "toolchain", "ext4_module",
         "sdk_root",
     ):
@@ -572,6 +572,8 @@ def main(argv: list[str] | None = None) -> int:
         apex_command = [
             sys.executable, "-I", "-B", "recipes/images/odm_apex/build_xr_apex.py",
             "--quest-odm", str(args.quest_odm),
+            "--vrx-dtbo-a", str(args.vrx_dtbo_a),
+            "--vrx-dtbo-b", str(args.vrx_dtbo_b),
             "--vrx-persist", str(args.vrx_persist),
             "--runtime-keys", str(args.runtime_keys),
             "--toolchain", str(args.toolchain),
@@ -598,6 +600,7 @@ def main(argv: list[str] | None = None) -> int:
                 "--vndk", str(args.vndk_apex),
                 "--quest-system", str(args.quest_system),
                 "--debugfs", str(args.toolchain / "debugfs.exe"),
+                "--vrx-persist", str(args.vrx_persist),
                 "--run-name", helper_run,
             ],
             logs / "component-helper.log", ROOT,
@@ -631,7 +634,20 @@ def main(argv: list[str] | None = None) -> int:
             "apex": apex_dir / "com.meta.xr.apex",
         }
         for name, path in component_paths.items():
-            expected_sha, expected_bytes = COMPONENT_SHA[name]
+            if name == "helper":
+                receipt = json.loads(path.with_name("verification.json").read_text("utf8"))
+                require(receipt["status"] == "factory_head_built" and
+                        receipt["factory_config_sha256"] == "32083a4105dbd6fd5fdb29aad997da9773c0756c7405b212085b2c822344cb29",
+                        "Invalid factory head build")
+                expected_sha, expected_bytes = receipt["sha256"], receipt["bytes"]
+            elif name == "apex":
+                receipt = json.loads((apex_dir / "result.json").read_text("utf8"))
+                require(receipt["status"] == "vrx_timed_apex_built" and receipt["originals_unchanged"]
+                        and receipt["bytes"] == 72_380_744, "Incomplete XR APEX build")
+                expected_sha, expected_bytes = receipt["sha256"], receipt["bytes"]
+                report["compositor_timing"] = receipt["compositor_timing"]
+            else:
+                expected_sha, expected_bytes = COMPONENT_SHA[name]
             require(path.is_file(), f"Missing component output: {name}")
             require(path.stat().st_size == expected_bytes, f"{name} length mismatch")
             require(sha_file(path) == expected_sha, f"{name} hash mismatch")
@@ -1282,8 +1298,12 @@ def main(argv: list[str] | None = None) -> int:
         (logs / "final.e2fsck.log").write_bytes(result.stdout + result.stderr)
         require(result.returncode == 0, f"Final e2fsck failed: {result.returncode}")
         require(candidate.stat().st_size == IMAGE_BYTES, "Final ODM length differs")
+        helper_data, helper_attrs = read_image_member(candidate, "/bin/vrx-controller-head-helper", Volume)
+        require(helper_data == component_paths["helper"].read_bytes() and helper_attrs == helper_meta,
+                "Installed head helper or metadata differs from source build")
+        installed_apex, _ = read_image_member(candidate, "/apex/com.meta.xr.apex", Volume)
+        require(installed_apex == final_apex, "Installed XR APEX differs from the verified build")
         actual_sha = sha_file(candidate)
-        require(actual_sha == TARGET_SHA, f"Final ODM identity differs: {actual_sha}")
         reference_equal = None
         if reference is not None:
             with candidate.open("rb") as left, reference.open("rb") as right:
@@ -1296,11 +1316,12 @@ def main(argv: list[str] | None = None) -> int:
                         break
                     if not a:
                         break
-            require(reference_equal, "Candidate differs from 2026-12-18 ODM_B reference")
         candidate.replace(final_image)
         require(sha_file(final_image) == actual_sha, "Final copied ODM identity differs")
         report.update({
-            "status": "exact_20261218_odm_b_rebuilt",
+            "status": "odm_b_built",
+            "matches_historical_image": actual_sha == TARGET_SHA,
+            "runtime_validated": False,
             "image": final_image.name,
             "bytes": IMAGE_BYTES,
             "sha256": actual_sha,

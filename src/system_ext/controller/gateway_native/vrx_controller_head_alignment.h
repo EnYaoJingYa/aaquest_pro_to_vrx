@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vrx_qvr_head.h"
+#include "dependencies/vrx_sensor_time.h"
 
 #include <array>
 #include <cerrno>
@@ -8,6 +9,29 @@
 #include <cstdint>
 
 namespace vrx {
+
+// Owned by the pose thread. A restart may complete between two samples.
+struct TrackingSession {
+    uint64_t generation = 0;
+    uint64_t failed_since_ns = 0;
+    bool reopened = false;
+
+    bool Changed(uint64_t current) {
+        if (current == generation) return false;
+        const bool discard = generation != 0;
+        generation = current;
+        Healthy();
+        return discard;
+    }
+    void Healthy() { failed_since_ns = 0; reopened = false; }
+    bool Failed(uint64_t now) {
+        if (!now || reopened) return false;
+        if (!failed_since_ns || now < failed_since_ns) failed_since_ns = now;
+        if (now - failed_since_ns < 250'000'000ULL) return false;
+        reopened = true;
+        return true;
+    }
+};
 
 struct HeadPose3D {
     std::array<float, 4> rotation{0, 0, 0, 1};
@@ -165,6 +189,144 @@ inline int AlignControllerBodyToQuest(const HeadPose3D& quest_from_head,
         quest_from_lenovo.position[i] += rotated_offset[i];
     quest_from_body = Compose3(quest_from_lenovo, lenovo_world_from_body);
     return ValidHeadPose(quest_from_body) ? 0 : -EPROTO;
+}
+
+inline bool ControllerTargetFresh(uint64_t target, uint64_t now) {
+    return target && now && (target > now ? target - now <= 5'000'000ULL
+                                         : now - target <= 80'000'000ULL);
+}
+
+// Guard the S1154 optical origin at startup and re-localization. A new
+// prediction of the same capture is not independent optical confirmation.
+// Never blend or move either accepted pose, including very fast swings.
+struct ControllerAcquisition {
+    HeadPose3D previous{};
+    uint64_t epoch = 0, target = 0, capture = 0, begin = 0;
+    float speed = 0, spin = 0;
+    bool ready = false;
+
+    enum Result { Accept, Confirm, Discontinuity, Stale };
+
+    Result Observe(uint64_t session, uint64_t predicted, uint64_t measured,
+                   const HeadPose3D& body, const std::array<float, 3>& velocity,
+                   const std::array<float, 3>& gyro) {
+        if (!session || !measured || measured > predicted || !ValidHeadPose(body) ||
+                !Finite3(velocity) || !Finite3(gyro)) return Stale;
+        const bool same = session == epoch;
+        if (same && predicted <= target) return Stale;
+        // CorrelatePoseClockWindow recomputes BOOTTIME - MONOTONIC on each
+        // call. Its bounded midpoint jitter does not create a new capture
+        // or invalidate a newer prediction of that same physical sample.
+        if (same && measured < capture) {
+            if (capture - measured > sensor_clock_bracket_max_ns) return Stale;
+            measured = capture;
+        } else if (same && measured - capture <= sensor_clock_bracket_max_ns) {
+            measured = capture;
+        }
+        float magnitude = 0;
+        for (float v : velocity) magnitude += v * v;
+        magnitude = __builtin_sqrtf(magnitude);
+        float angular_speed = 0;
+        for (float v : gyro) angular_speed += v * v;
+        angular_speed = __builtin_sqrtf(angular_speed);
+        const bool restart = !same || predicted - target >= 250'000'000ULL;
+        bool jump = false;
+        if (!restart) {
+            const float dt = float(predicted - target) * 1e-9f;
+            float distance2 = 0;
+            for (unsigned i = 0; i < 3; ++i) {
+                const float d = body.position[i] - previous.position[i];
+                distance2 += d * d;
+            }
+            // Generous residual allowance (12 cm plus 2 m/s) above the
+            // faster reported endpoint. A 49 cm step in 17 ms at rest fails.
+            const float limit = 0.12f + (2.f + (speed > magnitude ? speed : magnitude)) * dt;
+            jump = distance2 > limit * limit;
+            // A re-localization can change attitude alone. Compare the shortest
+            // rotation against the measured spin. Sign-flipped q is the same
+            // rotation. The two S1154 recordings peak at 10.4 degrees residual.
+            const float angle = .35f + (2.f + (spin > angular_speed ? spin : angular_speed)) * dt;
+            if (!jump && angle < 3.14159265f) {
+                const auto p = Normalize4(previous.rotation);
+                const auto q = Normalize4(body.rotation);
+                float dot = 0;
+                for (unsigned i = 0; i < 4; ++i) dot += p[i]*q[i];
+                jump = __builtin_fabsf(dot) < __builtin_cosf(.5f * angle);
+            }
+        }
+        if (restart || jump) {
+            ready = false;
+            begin = measured;
+        } else if (measured > capture && measured - begin >= 40'000'000ULL) {
+            ready = true;
+        }
+        previous = body;
+        epoch = session;
+        capture = measured;
+        target = predicted;
+        speed = magnitude;
+        spin = angular_speed;
+        return jump ? Discontinuity : ready ? Accept : Confirm;
+    }
+};
+
+// S1154 already predicts to target, while Quest v74 stamps each received
+// field with CLOCK_MONOTONIC (TrackingDataInjection, 0x3ed8). Only advance
+// through the measured transport delay. Keep this first-order prediction
+// within one 90 Hz interval, even if service discovery or a retry stalls.
+inline bool ControllerAtDelivery(HeadPose3D& pose, const std::array<float, 3>& linear,
+                                 const std::array<float, 3>& angular,
+                                 uint64_t target, uint64_t receipt) {
+    if (!ControllerTargetFresh(target, receipt) || !ValidHeadPose(pose)
+            || !Finite3(linear) || !Finite3(angular)) return false;
+    if (receipt <= target) return true;
+    constexpr uint64_t frame = 1'000'000'000ULL / 90;
+    const auto elapsed = receipt - target;
+    const float dt = float(elapsed < frame ? elapsed : frame) * 1e-9f;
+    float speed2 = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        pose.position[i] += dt * linear[i];
+        speed2 += angular[i] * angular[i];
+    }
+    if (speed2 > 0) {
+        const float rate = __builtin_sqrtf(speed2);
+        const float half = .5f * rate * dt;
+        const float scale = __builtin_sinf(half) / rate;
+        // Angular velocity is already in Quest space. Apply on the left.
+        const std::array<float, 4> step{angular[0] * scale, angular[1] * scale,
+                                        angular[2] * scale, __builtin_cosf(half)};
+        pose.rotation = Normalize4(Multiply4(step, pose.rotation));
+    }
+    return ValidHeadPose(pose);
+}
+
+inline bool CanPublishControllerPose(uint64_t target, uint64_t now, uint64_t sequence,
+                                     uint64_t current, bool valid) {
+    return valid && sequence == current && ControllerTargetFresh(target, now);
+}
+
+// The target is the OEM prediction time, not a receipt timestamp. A delayed
+// Binder callback must not turn a queued sample into a new spatial anchor.
+inline int RegisterControllerSample(const HeadPose3D& quest_head, const HeadPose3D& vrx_head,
+                                    const HeadPose3D& body, uint64_t target, uint64_t now,
+                                    HeadPose3D& output, std::array<float, 4>& world_rotation) {
+    if (!ControllerTargetFresh(target, now)) return -ESTALE;
+    // A single rigid registration preserves the hand relative to the head
+    // in both camera views, including when the two head estimates differ in roll.
+    return AlignControllerBodyToQuest(quest_head, vrx_head, body, output, world_rotation);
+}
+
+// S1154 reports gyro axes in the moving controller frame. In contrast,
+// its linear velocity is already in the Lenovo tracking frame. Transform
+// omega with the complete registered orientation, including the wrist.
+inline std::array<float, 3> ControllerAngularVelocityInQuest(
+        const HeadPose3D& quest_from_body, const std::array<float, 3>& body_omega) {
+    return Rotate3(Normalize4(quest_from_body.rotation), body_omega);
+}
+
+inline float HeadRelativeSideY(const HeadPose3D& head, const HeadPose3D& hand) {
+    const auto rotation = Multiply4(Inverse4(Normalize4(head.rotation)), Normalize4(hand.rotation));
+    return Rotate3(rotation, {1, 0, 0})[1];
 }
 
 } // namespace vrx

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vrx_qvr_head.h"
+#include "vrx_controller_qvr_protocol.h"
 
 #include <array>
 #include <cerrno>
@@ -81,21 +82,16 @@ inline std::array<float, 4> AxisRotation4(unsigned axis, float degrees) {
     return {0, 0, sine, cosine};
 }
 
-inline int CalibrateQvrHeadPose(const QvrHeadSample& sample,
-                                const HeadCalibration3D& calibration,
-                                HeadPose3D& lenovo_world_from_head) {
-    lenovo_world_from_head = {};
-    if (!ValidQvrHead6Dof(sample) || !Finite3(calibration.orientation_degrees)
-            || !Finite3(calibration.offset_meters)
-            || !std::isfinite(calibration.minimum_quality)
-            || calibration.minimum_quality < 0 || calibration.minimum_quality > 1
-            || sample.quality < calibration.minimum_quality) return -ENODATA;
+inline int ApplyFactoryHeadTransform(const HeadPose3D& measured,
+                                     const HeadCalibration3D& calibration,
+                                     HeadPose3D& lenovo_world_from_head) {
+    if (!ValidHeadPose(measured) || !Finite3(calibration.orientation_degrees)
+            || !Finite3(calibration.offset_meters)) return -ENODATA;
     const auto& angles = calibration.orientation_degrees;
     const auto left = AxisRotation4(2, 90);
     const auto right = Normalize4(Multiply4(
         Multiply4(AxisRotation4(0, angles[0]), AxisRotation4(1, angles[1])),
         AxisRotation4(2, angles[2] - 90)));
-    const HeadPose3D measured{sample.rotation, sample.position};
     const HeadPose3D offset_right{
         right, Rotate3(right, calibration.offset_meters)};
     const auto result = Compose3({left, {}}, Compose3(measured, offset_right));
@@ -185,29 +181,34 @@ inline int InterpolateHeadPose(const HeadPose3D& previous, uint64_t previous_ns,
     return ValidHeadPose(output) ? 0 : -EPROTO;
 }
 
-// controller is lenovo_world_from_controller. The returned pose is
-// quest_reference_from_controller using simultaneous head observations.
-inline int AlignControllerBodyToQuest(const HeadPose3D& quest_from_head,
-                                      const HeadPose3D& lenovo_world_from_head,
-                                      const HeadPose3D& lenovo_world_from_body,
-                                      HeadPose3D& quest_from_body,
-                                      std::array<float, 4>& quest_from_lenovo_rotation) {
-    if (!ValidHeadPose(quest_from_head) || !ValidHeadPose(lenovo_world_from_head)
-            || !ValidHeadPose(lenovo_world_from_body)) return -ENODATA;
-    quest_from_lenovo_rotation = Normalize4(Multiply4(
-        Normalize4(quest_from_head.rotation), Inverse4(Normalize4(lenovo_world_from_head.rotation))));
-    HeadPose3D quest_from_lenovo{
-        quest_from_lenovo_rotation,
-        quest_from_head.position,
-    };
-    const auto rotated_offset = Rotate3(
-        quest_from_lenovo_rotation, {-lenovo_world_from_head.position[0],
-                                     -lenovo_world_from_head.position[1],
-                                     -lenovo_world_from_head.position[2]});
-    for (size_t i = 0; i < 3; ++i)
-        quest_from_lenovo.position[i] += rotated_offset[i];
-    quest_from_body = Compose3(quest_from_lenovo, lenovo_world_from_body);
-    return ValidHeadPose(quest_from_body) ? 0 : -EPROTO;
+// The two observations describe the tracking sensor. In the factory runtime
+// Predict computes the sensor pose first. The camera/head lever arm rotates
+// with the predicted orientation, never along a projected straight line.
+inline int ResolveFactoryHead(const HeadPose3D& previous, uint64_t previous_ns,
+                              const HeadPose3D& current, uint64_t current_ns,
+                              uint64_t target_ns, const HeadCalibration3D& calibration,
+                              uint64_t& anchor_ns, HeadPose3D& head) {
+    if (!current_ns || !target_ns) return -ESTALE;
+    const bool pair = previous_ns && current_ns > previous_ns
+        && current_ns - previous_ns <= qvr::kMaxPredictionNs;
+    HeadPose3D sensor = current;
+    anchor_ns = current_ns;
+    int result = 0;
+    if (target_ns < current_ns) {
+        if (!pair || target_ns < previous_ns) return -ESTALE;
+        result = InterpolateHeadPose(previous, previous_ns, current, current_ns, target_ns, sensor);
+        anchor_ns = previous_ns;
+    } else if (target_ns > current_ns) {
+        const uint64_t ahead = target_ns - current_ns;
+        if (ahead > qvr::kMaxPredictionNs) return -ESTALE;
+        if (pair) {
+            result = PredictHeadPose(previous, previous_ns, current, current_ns, target_ns, sensor);
+        } else if (ahead > qvr::kCurrentToleranceNs) {
+            return -ESTALE;
+        }
+    }
+    if (result) return result;
+    return ApplyFactoryHeadTransform(sensor, calibration, head);
 }
 
 } // namespace vrx

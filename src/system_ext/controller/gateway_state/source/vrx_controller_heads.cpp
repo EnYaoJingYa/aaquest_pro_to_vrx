@@ -29,10 +29,15 @@ constexpr char kTag[] = "VrxControllerHeads";
 constexpr uint64_t kReconnectDelayNs = 100'000'000ULL;
 constexpr uint64_t kQuestRetryDelayNs = 250'000'000ULL;
 
-bool TrackingServiceRunning() {
-    char value[PROP_VALUE_MAX]{};
-    return __system_property_get("init.svc.trackingservice", value) > 0 &&
-           std::strcmp(value, "running") == 0;
+uint64_t TrackingGeneration() {
+    const auto* property = __system_property_find("init.svc.trackingservice");
+    uint64_t generation = 0;
+    if (property) __system_property_read_callback(property,
+        [](void* dst, const char*, const char* value, uint32_t serial) {
+            if (std::strcmp(value, "running") == 0)
+                *static_cast<uint64_t*>(dst) = (1ULL << 32) | serial;
+        }, &generation);
+    return generation;
 }
 
 bool PrepareQuestBinderProcess() {
@@ -198,9 +203,17 @@ struct ControllerHeadReader::Impl {
     uint64_t sample_valid = 0;
     QvrHeadClient qvr;
 
+    TrackingSession session{};
+    int ResetSession(const char* reason) {
+        StopQuest();
+        next_quest_retry_ns = 0;
+        last_quest_log_ns = 0;
+        __android_log_print(ANDROID_LOG_WARN, kTag, "head session reset reason=%s", reason);
+        return ControllerHeadReader::SessionReset;
+    }
     int StartQuest() {
         if (quest && read && destroy) return 0;
-        if (!TrackingServiceRunning()) return -ENODATA;
+        if (!TrackingGeneration()) return -ENODATA;
         if (!head_library) {
             head_library = dlopen("libheadtracker.oculus.so", RTLD_NOW | RTLD_LOCAL);
             if (!head_library) return -ENOENT;
@@ -238,6 +251,7 @@ struct ControllerHeadReader::Impl {
 
     void Stop() {
         qvr.Close();
+        session = {};
         StopQuest();
         if (head_library) dlclose(head_library);
         head_library = nullptr;
@@ -277,11 +291,9 @@ int ControllerHeadReader::Sample(uint64_t target_ns, HeadPose3D& quest_from_head
                                  HeadPose3D& lenovo_world_from_head) {
     if (!target_ns) return -EINVAL;
     const uint64_t now = NowNs();
-    if (!TrackingServiceRunning()) {
-        if (impl_->quest) {
-            impl_->StopQuest();
-            impl_->last_quest_log_ns = 0;
-        }
+    const auto generation = TrackingGeneration();
+    if (impl_->session.Changed(generation)) return impl_->ResetSession("service_changed");
+    if (!generation) {
         const uint64_t count = ++impl_->sample_unavailable;
         if (count <= 3 || count % 600 == 0)
             __android_log_print(ANDROID_LOG_WARN, kTag,
@@ -316,6 +328,7 @@ int ControllerHeadReader::Sample(uint64_t target_ns, HeadPose3D& quest_from_head
     if (!impl_->read(impl_->quest, seconds, &px, &py, &pz,
                      &qx, &qy, &qz, &qw)) {
         const uint64_t count = ++impl_->quest_failures;
+        if (impl_->session.Failed(now)) return impl_->ResetSession("read_failed");
         if (count <= 3 || count % 600 == 0)
             __android_log_print(ANDROID_LOG_WARN, kTag,
                                 "head sample quest_failed count=%llu target_ns=%llu",
@@ -326,6 +339,7 @@ int ControllerHeadReader::Sample(uint64_t target_ns, HeadPose3D& quest_from_head
     quest_from_head = {{qx, qy, qz, qw}, {px, py, pz}};
     if (!ValidHeadPose(quest_from_head)) {
         const uint64_t count = ++impl_->quest_invalid;
+        if (impl_->session.Failed(now)) return impl_->ResetSession("invalid_pose");
         if (count <= 3 || count % 600 == 0)
             __android_log_print(ANDROID_LOG_WARN, kTag,
                                 "head sample quest_invalid count=%llu target_ns=%llu "
@@ -336,9 +350,12 @@ int ControllerHeadReader::Sample(uint64_t target_ns, HeadPose3D& quest_from_head
                                 double(qx), double(qy), double(qz), double(qw));
         return -EPROTO;
     }
+    impl_->session.Healthy();
     uint64_t captured_ns = 0;
     const int qvr = impl_->qvr.Read(
         target_ns, lenovo_world_from_head, captured_ns);
+    if (impl_->session.Changed(TrackingGeneration()))
+        return impl_->ResetSession("changed_during_sample");
     if (qvr) {
         const uint64_t count = ++impl_->qvr_failures;
         if (count <= 3 || count % 600 == 0)

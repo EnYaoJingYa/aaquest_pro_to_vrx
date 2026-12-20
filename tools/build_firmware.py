@@ -16,7 +16,7 @@ import archive_vrx_firmware as archive
 import replay_stock_super_metadata as lp
 import verify_factory_inputs as factory
 from build_sources import validate_tag
-from verify_b_image_pair import IMAGES
+from verify_b_image_pair import IMAGES, verify_development
 
 MIB = 1 << 20
 
@@ -111,6 +111,11 @@ def generated_image(tag, key):
     prefix = "" if key == "odm_b" else "candidate_"
     expected, size = row[prefix + "sha256"], row[prefix + "bytes"]
     require(source.stat().st_size == size and digest(source) == expected, "Bad input " + key)
+    if key == "odm_b":
+        # The standalone export and all super/firmware paths must use the same
+        # signed runtime, panel record and optics checks as the ODM lane.
+        verified = verify_development(key, [directory])
+        require(verified["outputs"][0]["sha256"] == expected, "ODM verification changed")
     return source, expected, size
 
 

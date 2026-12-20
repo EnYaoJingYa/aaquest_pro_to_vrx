@@ -9,6 +9,26 @@ struct GatewayButtonState {
     ControllerButtons controls{};
     uint64_t address = 0;
     int64_t last_event_ns = 0;
+    bool Active(uint64_t current) const {
+        return current && address == current && last_event_ns > 0;
+    }
+};
+
+// Never replay a backlog of old clicks after FMQ backpressure. Keep the latest
+// level per subscriber and hand, including the final release with no successor.
+struct PendingButtons {
+    ControllerButtonPacket packet{};
+    bool queued = false;
+
+    void Save(const ControllerButtonPacket& value) {
+        packet = value;
+        queued = true;
+    }
+
+    bool Ready(uint64_t current) const {
+        // A final neutral state may be delivered to a departing address.
+        return queued && (packet.address == current || packet.controls == ControllerButtons{});
+    }
 };
 
 inline void AssignButtonBit(uint32_t& mask, uint32_t bit, bool enabled) {

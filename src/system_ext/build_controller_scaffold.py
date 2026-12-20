@@ -19,7 +19,6 @@ REPO = HERE.parent.parent
 OUT = REPO / "out/system_ext/controller"
 EXPECTED_NDK = "27.3.13750724"
 EXPECTED_HEADERS = "0e8fd006ebc7ef474954a16554e04070dd8159c5ed50f4a8d3b2f78e8239e8ab"
-HISTORICAL_TEXT_PREFIX = r"E:\Gao_Ji\ThinkReality_VRX\analysis_quest\rom_v74_vrx\check_vrx_inputs_yfdnxo04"
 EXPECTED_BIN = "2c56bca36081c50201320ef03e5a85b159458e13af8bc5092326f64ef880fad5"
 PLATFORM_DIRS = (
     "external/libcxx/include",
@@ -109,7 +108,6 @@ def main() -> None:
     parser.add_argument("--quest-system", type=Path, default=REPO / "inputs/quest_pro_v74/partitions/quest_system.img")
     parser.add_argument("--vndk-apex", type=Path, default=REPO / "inputs/dependencies/android_12l_gsi/gsi_vndk_v30.apex")
     parser.add_argument("--ext4-python", type=Path, default=REPO / "toolchain/local/python-ext4")
-    parser.add_argument("--match-target", action="store_true", help="require historical SHA-256 and keep its diagnostic path text")
     parser.add_argument("--local-deps", action="store_true", help="verify and use only project inputs and toolchain")
     parser.add_argument(
         "--run-name",
@@ -121,8 +119,6 @@ def main() -> None:
             parser.error("--run-name must use lowercase letters, digits and hyphens")
         OUT = OUT.parent / ("controller-" + args.run_name)
     if args.local_deps:
-        if not args.match_target:
-            parser.error("--local-deps requires --match-target")
         with (HERE / "controller-local-toolchain-lock.json").open(encoding="utf-8") as f:
             support = json.load(f)
         args.ndk = REPO / support["ndk"]["root"]
@@ -136,8 +132,6 @@ def main() -> None:
                 raise ValueError(f"Locked local tool file mismatch: {tool}")
         if file_digest(args.quest_system) != "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf":
             raise ValueError("Locked project Quest stock system image mismatch")
-    if args.match_target and not args.run_name:
-        OUT = OUT.with_name("controller-local-exact" if args.local_deps else "controller-exact")
 
     ndk = args.ndk.resolve(strict=True)
     version = (ndk / "source.properties").read_text(encoding="utf-8")
@@ -174,7 +168,7 @@ def main() -> None:
             with ZipFile(args.vndk_apex) as apex:
                 payload = apex.read("apex_payload.img")
             stage_libs(Volume(io.BufferedReader(io.BytesIO(payload))), File, "/lib64/", VNDK_LIBS, work)
-        diagnostic_prefix = HISTORICAL_TEXT_PREFIX if args.match_target else "/vrx-build"
+        diagnostic_prefix = "/vrx-build"
         flags = [
             "--target=aarch64-linux-android32", "-std=c++20", "-O2",
             "-Wall", "-Wextra", "-Werror", "-fno-rtti", "-nostdinc++", "-nostdlib++",
@@ -200,10 +194,14 @@ def main() -> None:
         if "ELF64" not in elf or "AArch64" not in elf:
             raise ValueError("Unexpected controller target architecture")
         data = built.read_bytes()
-        if args.match_target and digest(data) != EXPECTED_BIN:
-            raise ValueError(f"Historical digest mismatch: {digest(data)}")
         with target.open("xb") as output:
             output.write(data)
+        (OUT / "registration.json").write_text(json.dumps({
+            "sha256": digest(data), "bytes": len(data),
+            "lock": file_digest(HERE / "controller-source-lock.json"),
+            "recipe": file_digest(Path(__file__)),
+            "local_deps": args.local_deps, "historical": False,
+        }, indent=2), encoding="utf-8")
         print(elf)
         print(json.dumps({
             "target": str(target), "bytes": len(data), "sha256": digest(data),

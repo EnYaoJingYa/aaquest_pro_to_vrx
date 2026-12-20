@@ -188,6 +188,7 @@ def main(argv=None, *, fresh_links=None):
               "full_backend_built": False, "device_operations": [], "deployment_eligible": False,
               "readback_used_as_input": False, "stock_link_libraries": len(links),
               "catalog_required_for_backend": False, "approved_factory_header_used": bool(approved),
+              "source_lock_sha256": digest(HERE / "build2-ordinary-lock.json"),
               "target_B_reference_sha256": EXPECTED, "objects": {}, "commands": {}}
     try:
         archive = core.confined(ROOT / "toolchain/local/controller-aosp-headers-2df3781.tar.gz")
@@ -253,8 +254,8 @@ def main(argv=None, *, fresh_links=None):
         with (out/"receipt.json").open("x",encoding="utf-8") as f:
             json.dump(report,f,indent=2)
         print(json.dumps(report),flush=True)
-    if not a.compile_independent and not report["known_B_reference_exact"]:
-        raise ValueError("Fresh backend differs from the pinned B member")
+    if not a.compile_independent and not report["full_backend_built"]:
+        raise ValueError("Camera backend was not built")
 
 if __name__ == "__main__":
     main()

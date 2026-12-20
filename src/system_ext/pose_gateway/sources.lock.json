@@ -32,13 +32,13 @@
     "src/controller_channel_core/ControllerChannels1154.java": "12d5a1d5f80f1d0948cc58942416749df986c112ecd6eee6cad1cd836595fca7",
     "src/system_ext/pose_gateway/java/LenovoControllerHost.java": "411214c7415f7d27f79d0534f0f28cdc01733d6cbe1dea1ad129387ef865c862",
     "src/system_ext/pose_gateway/java/LenovoControllerPrediction.java": "ecc4e34ac9de8b37646b86db823400670218a329ae9663b11abfed6f8bba912a",
-    "src/system_ext/pose_gateway/java/LenovoControllerPoseBridge.java": "1aec1534e7ab28be808455cc951910e79852ebbf3e18d5fe425597e76dd96908",
+    "src/system_ext/pose_gateway/java/LenovoControllerPoseBridge.java": "86fb10a1bf74f16c0e59c3f15b2ef2d8e528ec620ae563721442898223b9d28d",
     "src/system_ext/pose_gateway/java/LenovoControllerInput.java": "a2dac7fbdfbddc359d65f3a704634346bd75850599f168f4d8258fcb072cd956",
     "src/controller_channel_core/pose_tally/ControllerPoseTally.java": "a2620c155c91622b483d4f72c5b446ee007b82f313977ad1f29dbbd1c88d7da5",
-    "src/system_ext/pose_gateway/java/ControllerPoseGateway.java": "1a188c3bf379c3db2f8ef964a223e360d20c5e089abc0e25c5303ee8bb8ab5d1",
+    "src/system_ext/pose_gateway/java/ControllerPoseGateway.java": "f1f6a774105267389fc2ae29e610f58adfba1e05784c25e50cd62cdb5a14d64e",
     "src/system_ext/pose_gateway/java/ControllerPoseBootReceiver.java": "fd2a25ec127459ac5f300f7cf6f0bba12011418e72dc0005f65d778854c2d43b",
     "src/system_ext/pose_gateway/native/vrx_controller_pose_bridge.cpp": "09c09b6d56e9bf96b199181dcf89cc12d40553e226e2e5b4ec7aedddbae7dcfb",
-    "src/system_ext/pose_gateway/native/vrx_controller_pose_bridge.h": "06f1c12a2d21760b2e97180e2939106d2b6addc621d2b347b4ac3ddf130c87e3",
+    "src/system_ext/pose_gateway/native/vrx_controller_pose_bridge.h": "c75ed4612ab9dd74b1f53ea8c6b29c1293146e550df3ab3dfb6126a46176194a",
     "src/system/vrx_space_bridge.cpp": "835b1a330b973dc078b2dcf7d32703ac56f5be34d3ec63cb86ad51c32f88bfe3",
     "src/system/vrx_qvr_head.cpp": "9895c3be4bbd4d536d0aa46b2cfe12da636fbd9ce8f77be0b34089aa1079f904",
     "src/system_ext/pose_gateway/native/vrx_controller_prediction.cpp": "57aecb72ea5a344e34b2068361dc4c529e6872872195acdab54bdbc1bc2c1b99",
@@ -53,7 +53,7 @@
   },
   "native": {
     "libvrx_controller_prediction.so": "f833d0498480148d0c98cea523e04e7e5c5f03844969fcbbba8e90cdf40f0cef",
-    "libvrx_controller_pose_bridge.so": "50cb6ba506beab13fc29775c14439ff498177a70a202e0f5fc273937b9c1aec6"
+    "libvrx_controller_pose_bridge.so": "0eef75ffd41e0fb511f574507c9c55c2f653456e2f224f9269b2f648050b5b8b"
   },
   "package": "local.vrx.posegateway.v2",
   "version_code": 32,

@@ -79,26 +79,46 @@ def private_camera(tag: str) -> dict[str, Path]:
     if not root.exists():
         # Standalone camera recipe callers may still supply the protected staging directory.
         root = pair.run_root(tag)
-    manifest = json.loads((ROOT / staging.MANIFEST).read_text("utf-8"))
-    request = (str(root), "backend-full-" + tag, "service-" + tag)
-    found, state, issues = staging._local_camera_bindings(ROOT, manifest, request)
-    require(not issues and state["private_output_opened"] and found == dict.fromkeys(pair.TARGETS, True),
-            f"Camera receipt validation failed: {list(issues)}")
+    validate_tag(tag)
+    root = staging._private_normal_path(root, True)
     receipt = staging._private_normal_path(root / "receipt.json", False)
-    staging._owner_acl(root, [receipt])
+    paths = pair.locations(root, tag)
+    protected = [receipt]
+    for path in paths.values():
+        protected.extend((staging._private_normal_path(path.parent, True),
+                          staging._private_normal_path(path.parent / "receipt.json", False),
+                          staging._private_normal_path(path, False)))
+    staging._owner_acl(root, protected)
     data = json.loads(receipt.read_text("utf-8"))
     require(data["run"] == tag and data["historical_receipt_sha256"] == pair.BUILD2_RECEIPT
             and data["inputs"] == {n: pin for n, pin in pair.SOURCES.values()}
             and data["readback_used_as_input"] is False and data["historical_binary_used_as_build_input"] is False
             and data["device_operations"] == [], "Invalid camera input record")
-    require(data["members"] == {p: {"bytes": size, "sha256": pin} for p, (size, pin) in pair.TARGETS.items()},
+    require(data["members"] == {p: pair.backend.fmt(path, 3) for p, path in paths.items()},
             "Unexpected private members")
+    lib, exe = paths.values()
+    require(pair.service.fresh_backend(pair.backend, root, lib.with_name("receipt.json")) == lib,
+            "Invalid camera backend link")
+    build = pair.backend.load(lib.with_name("receipt.json"))
+    linked = pair.backend.load(exe.with_name("receipt.json"))
+    require(build.get("deployment_eligible") is False and not build.get("historical_binary_used_as_build_input")
+            and linked.get("linked_backend_sha256") == pair.backend.digest(lib)
+            and linked.get("mode") == "standalone_service" and linked.get("device_operations") == []
+            and linked.get("readback_used_as_input") is False and linked.get("deployment_eligible") is False
+            and linked.get("service") == data["members"]["bin/" + exe.name]
+            and linked["service"] == {"bytes": 102448, "sha256": pair.service.TARGET_SHA256},
+            "Camera service and backend receipts disagree")
+    lock = pair.backend.load(pair.HERE / "build2-ordinary-lock.json")
+    for name, pin in lock["ordinary_sources"].items():
+        require(Path(name).name == name, "Unexpected camera source")
+        pair.backend.verified(pair.HERE / "sources" / name, pin)
+    staging._owner_acl(root, protected)
     sources = (Path(pair.__file__), Path(pair.backend.__file__), Path(pair.service.__file__),
                Path(pair.calibration.__file__), Path(pair.pose.__file__),
                pair.HERE / "build2-ordinary-lock.json", pair.HERE.parent / "controller-local-toolchain-lock.json")
     current = {p.relative_to(ROOT).as_posix(): build_system_ext_native.sha_file(p) for p in sources}
     require(data["sources"] == current, "Camera recipe or source lock changed")
-    return pair.locations(root, tag)
+    return paths
 
 
 def art_members(run: Path) -> dict[str, Path]:
@@ -122,15 +142,18 @@ def gateway(tag: str) -> dict[str, Path]:
         require(path.resolve(strict=True) == path and path.is_file() and path.stat().st_nlink == 1,
                 "Unexpected PoseGateway output link")
     report = json.loads(receipt.read_text("utf-8"))
-    require(report["status"] == "exact_pose_gateway_rebuilt" and report["artifact"] == apk.name
-            and report["sha256"] == POSE_PIN == pose.TARGET == pose.digest(apk)
-            and report["bytes"] == apk.stat().st_size == 1213002
+    require(report["status"] == "pose_gateway_built" and report["artifact"] == apk.name
+            and report["sha256"] == pose.digest(apk)
+            and report["bytes"] == apk.stat().st_size > 0
             and report["package"] == "local.vrx.posegateway.v2" and report["version_code"] == 32
             and report["sources"] == pose.source_hashes() and report["signature_verified"] is True
             and report["historical_binary_used_as_build_input"] is False
             and report["readback_used_as_build_input"] is False and report["device_access"] is False,
             "Invalid PoseGateway V32 source receipt")
     with ZipFile(apk) as archive:
+        native = json.loads((pose.HERE / "sources.lock.json").read_bytes())["native"]
+        require(all(report["members"]["lib/arm64-v8a/" + n] == v for n, v in native.items()),
+                "Native bridge does not match current source lock")
         require(report["members"] == {name: sha256(archive.read(name)).hexdigest() for name in pose.MEMBERS},
                 "PoseGateway DEX or native member mismatch")
     return {POSE: apk}

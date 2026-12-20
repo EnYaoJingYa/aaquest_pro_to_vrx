@@ -473,6 +473,8 @@ private:
         } thread_exit{bridge_.get()};
         try {
             uint64_t frames = 0;
+            unsigned release_reopens = 0;
+            unsigned healthy_pairs = 0;
             int transient_count = 0;
             int last_transient = 0;
             while (!stop_requested_.load(std::memory_order_acquire)) {
@@ -485,6 +487,12 @@ private:
                     *source_, *channel_, packet_id_);
                 if (!status) {
                     transient_count = 0;
+                    // Replenish only after a second of actual publications.
+                    // EAGAIN polls and a successful Start are not frames.
+                    if (release_reopens && ++healthy_pairs >= config_.binding.output_rate_hz) {
+                        healthy_pairs = 0;
+                        release_reopens = 0;
+                    }
                     if (!frames || frames % 450 == 0) {
                         __android_log_print(
                             ANDROID_LOG_INFO, tag,
@@ -494,6 +502,29 @@ private:
                             channel_->Outstanding());
                     }
                     ++frames;
+                    continue;
+                }
+                if (source_->ReleaseFailed()) {
+                    // The SDK has already detached. Discard the failed frame,
+                    // retire cached EGL images and rebind calibration/clock.
+                    // Keep the same output pool, outstanding leases and FMQ IDs.
+                    if (stop_requested_.load()) return;
+                    if (release_reopens >= 2 || channel_->Fault()) {
+                        Fail("release", status);
+                        return;
+                    }
+                    healthy_pairs = 0;
+                    ++release_reopens;
+                    source_->Stop();
+                    bridge_->EndThread();
+                    if (stop_requested_.load()) return;
+                    int restart = bridge_->BeginThread();
+                    if (!restart && !stop_requested_.load())
+                        restart = source_->Start(config_.connection, config_.tolerance_ns);
+                    __android_log_print(restart ? ANDROID_LOG_ERROR : ANDROID_LOG_WARN, tag,
+                        "color release fault=%d reopen=%u result=%d", status, release_reopens, restart);
+                    if (restart) { Fail("reopen", restart); return; }
+                    transient_count = 0;
                     continue;
                 }
                 if (Transient(status)) {

@@ -192,37 +192,27 @@ int MetaColorBridge::Prepare(const VrxColorFrame& frame, uint64_t packet_id,
             "acquire failed result=%d frame=%d", acquired, pair.number);
         return acquired;
     }
+    // BeginThread selects the VRX chroma swap once for both eyes.
     int copied = 0;
-    uint64_t worst_copy_us = 0;
-    for (size_t eye = 0; eye < destinations.size(); ++eye) {
-        uint64_t eye_us = 0;
-        // Live VRX 1154 RGB on the Quest/MR consumer boundary exchanged the
-        // Cb and Cr components (blue <-> orange). The synthetic hardware
-        // probe confirms the GPU YUV target preserves an identity transfer,
-        // so compensate the boundary order once here without RGB conversion.
-        copied = gpu_.Copy(frame.pair.buffers[eye], destinations[eye], eye_us);
-        if (eye_us > worst_copy_us) worst_copy_us = eye_us;
-        if (copied) {
-            __android_log_print(
-                ANDROID_LOG_ERROR, tag,
-                "gpu copy failed eye=%zu result=%d frame=%d", eye, copied,
-                pair.number);
-            break;
-        }
+    try {
+        copied = gpu_.CopyStereo(frame.pair.buffers, destinations, output.copy_us);
+    } catch (const std::bad_alloc&) {
+        copied = -ENOMEM;
+    } catch (...) {
+        copied = -EIO;
     }
     copied = pool_->FinishColor(lease, copied);
-    output.copy_us = worst_copy_us;
-    const bool log_copy =
-        copy_diagnostics_ < 4 || (copy_diagnostics_ + 1) % 15 == 0 || copied;
+    ++copy_diagnostics_;
+    const bool log_copy = copy_diagnostics_ <= 4 || copy_diagnostics_ % 150 == 0 ||
+                          output.copy_us >= 33000 || copied;
     if (log_copy) {
         __android_log_print(
             ANDROID_LOG_INFO, tag,
             "copy timing sample=%u frame=%d result=%d copy_us=%llu "
-            "mode=gpu-yuv extent=%ux%u",
-            copy_diagnostics_ + 1, pair.number, copied,
+            "mode=gpu-yuv-stereo extent=%ux%u",
+            copy_diagnostics_, pair.number, copied,
             static_cast<unsigned long long>(output.copy_us),
             planes[0].width, planes[0].height);
-        ++copy_diagnostics_;
     }
     if (copied) {
         __android_log_print(

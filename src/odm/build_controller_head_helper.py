@@ -9,6 +9,8 @@ import argparse
 import hashlib
 import json
 import os
+import math
+import sys
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -17,9 +19,9 @@ import tarfile
 from zipfile import ZipFile
 
 SOURCE_SHA256 = {
-    "vrx_controller_qvr_helper.cpp": "e65a7aad455c1994d187de79076f87c1f6ccc2a5454bb060e5ae9c976de25a82",
-    "vrx_controller_qvr_protocol.h": "4b360f2c746eb8d63d6a7d4a72eae67b2451bc718fe4665fdc08c667de4c1bba",
-    "vrx_controller_head_alignment.h": "ba23f4637ef17ffa649af8a59659d7028072a44b1a3b9c88749aa72d1313fd76",
+    "vrx_controller_qvr_helper.cpp": "49987f727df1de2292c6caafbb5773b4e23889ed6055c0e02ff06fe304280872",
+    "vrx_controller_qvr_protocol.h": "e1abe9a704de1d1ca9384f66746bd2572eedc66fdf5b66f7c2d2e530c4ce8359",
+    "vrx_controller_head_alignment.h": "cc9c1d5a035574398346839134c1ee507ffd61058596b239fc8753568a833cb2",
     "vrx_qvr_head.cpp": "9895c3be4bbd4d536d0aa46b2cfe12da636fbd9ce8f77be0b34089aa1079f904",
     "vrx_qvr_head.h": "34e7dc195c466b658d9ec35f1b0601f602420374198785fbb010839acc90f424",
 }
@@ -143,6 +145,37 @@ def inspect_elf(readelf: Path, executable: Path) -> dict[str, object]:
     return {"class": "ELF64", "machine": "AArch64", "needed": needed, "gnu_stack": flags}
 
 
+def factory_header(persist: Path) -> tuple[str, str]:
+    """Read the same pinned calibration as the VRX camera and QVR builds."""
+    root = Path(__file__).resolve().parents[2]
+    sys.path[:0] = [str(root / "src/odm/qvr_pose_probe"), str(root / "toolchain/local/python-ext4")]
+    import build_qvr_pose_probe as probe
+    from ext4 import Volume
+
+    check_file(persist, probe.PERSIST_SHA)
+    with persist.open("rb") as stream:
+        raw, _ = probe.read_persist_member(Volume(stream), "/slam/xr_device_config.json",
+                                            probe.FACTORY_CONFIG_SHA)
+    config = json.loads(raw)
+    sensor = config["sensor"]
+    if config["version"] != "0.1.7" or sensor.get("imu2DisplayTransform") is not None:
+        raise ValueError("Unexpected VRX head coordinate convention")
+
+    def vector(key: str) -> str:
+        xyz = sensor[key]
+        if len(xyz) != 3 or not all(math.isfinite(v) for v in xyz):
+            raise ValueError(f"Invalid head calibration: {key}")
+        return "{" + ", ".join(f"{float(v)!r}f" for v in xyz) + "}"
+
+    quality = float(sensor["minPoseQuality"])
+    if not 0 < quality <= 1:
+        raise ValueError("Invalid minimum tracking quality")
+    code = ("constexpr vrx::HeadCalibration3D kFactoryHeadCalibration{"
+            + vector("sensorOrientationCorrect") + ", " + vector("sensorHeadOffset")
+            + f", {quality!r}f}};\n")
+    return code, probe.FACTORY_CONFIG_SHA
+
+
 def run(args: argparse.Namespace) -> int:
     source = Path(__file__).resolve().parent
     project = source.parents[1]
@@ -162,6 +195,7 @@ def run(args: argparse.Namespace) -> int:
     output.mkdir(parents=True, exist_ok=False)
     staging = output / "staging"
     staging.mkdir()
+    calibration, config_sha = factory_header(args.vrx_persist)
     extract_headers(args.headers, staging)
     payload = staging / "gsi-vndk30-payload.img"
     with ZipFile(args.vndk) as gsi:
@@ -189,7 +223,7 @@ def run(args: argparse.Namespace) -> int:
         "-nostdlib++",
         "-D_LIBCPP_SUPPORT_XLOCALE_POSIX_L_FALLBACK_H",
         f"-fmacro-prefix-map={staging}=/vrx-v365/build",
-        *include_flags,
+        "-I", str(staging), *include_flags,
         "-L.",
         str(source / "vrx_controller_qvr_helper.cpp"),
         str(source / "vrx_qvr_head.cpp"),
@@ -206,11 +240,17 @@ def run(args: argparse.Namespace) -> int:
         "-o",
         str(destination),
     ]
-    subprocess.run(cmd, cwd=staging, env=env, check=True, timeout=120)
+    generated = staging / "vrx_factory_head.inc"
+    try:
+        generated.write_text(calibration, encoding="ascii")
+        subprocess.run(cmd, cwd=staging, env=env, check=True, timeout=120)
+    finally:
+        generated.unlink(missing_ok=True)
     elf = inspect_elf(args.llvm_bin / "llvm-readelf.exe", destination)
     digest = hashlib.sha256(destination.read_bytes()).hexdigest()
     report = {
-        "status": "byte_exact" if digest == REFERENCE_SHA256 else "built_not_byte_exact",
+        "status": "factory_head_built",
+        "factory_config_sha256": config_sha,
         "source": "checked-in C++ and headers",
         "build": "Android NDK r27d, Android API 32",
         "bytes": destination.stat().st_size,
@@ -223,13 +263,14 @@ def run(args: argparse.Namespace) -> int:
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(report, indent=2))
-    return 0 if digest == REFERENCE_SHA256 else 2
+    return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("llvm-bin", "headers", "vndk", "quest-system", "debugfs"):
         parser.add_argument(f"--{name}", type=lambda value: Path(value).resolve(), required=True)
+    parser.add_argument("--vrx-persist", type=Path, default=Path(__file__).resolve().parents[2] / "inputs/device/vrx_1154/vrx_persist.img")
     parser.add_argument("--run-name", required=True)
     return run(parser.parse_args())
 

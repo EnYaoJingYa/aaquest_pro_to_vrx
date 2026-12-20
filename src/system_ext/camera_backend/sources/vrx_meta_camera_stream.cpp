@@ -11,6 +11,13 @@
 namespace vrx {
 namespace {
 thread_local MetaStereoCapture* active_capture = nullptr;
+
+// A stalled SDK can also return the same frame number forever. Arm only
+// after real delivery, never during startup or while the consumer owns
+// all buffers. Allow more than the 333 ms mux handover in the field log.
+constexpr bool StalledReader(bool armed, int status, long long gap_ms) {
+    return armed && status == -EAGAIN && gap_ms >= 450;
+}
 }
 
 int MetaStereoFramePool::Create(uint32_t width, uint32_t height, uint16_t format, uint32_t count,
@@ -168,6 +175,12 @@ std::vector<MetaImageBufferRef> MetaStereoFramePool::Buffers(uint32_t eye) const
     result.reserve(slots_.size());
     for (const auto& slot : slots_) result.push_back(slot.images[eye]->Original());
     return result;
+}
+
+bool MetaStereoFramePool::HasWritableSlot() const {
+    std::lock_guard lock(mutex_);
+    return std::any_of(slots_.begin(), slots_.end(),
+        [](const Slot& slot) { return !slot.writing && !slot.pending_eyes; });
 }
 
 size_t MetaStereoFramePool::Outstanding() const {
@@ -361,16 +374,36 @@ int MetaStereoCapture::Consume(void* context, const QvrCameraFrame& frame) noexc
 void MetaStereoCapture::Run() noexcept {
     active_capture = this;
     bool source_ready = false;
+    using Clock = std::chrono::steady_clock;
+    auto last_progress = Clock::now();
+    bool delivered = false;
     while (!stopping_.load(std::memory_order_acquire)) {
         // The SDK exposure setter requires an allocated native frame ring.
         // A successful real frame acquisition establishes it; merely calling
         // Start does not. Do not busy-spin control requests during startup.
         if (source_ready && (!ProcessCommands() || stopping_)) break;
-        const int result = camera_->ReadLatest(Consume, this);
-        if (result == 0 || result == -ENOBUFS) source_ready = true;
+        // Avoid holding a shared QVR lease when the peer owns every buffer.
+        // Reserve still checks the slot under lock. Resume on the latest real
+        // frame after a return, without advancing the sensor watermark.
+        const bool writable = pool_->HasWritableSlot();
+        int result = writable ? camera_->ReadLatest(Consume, this) : -ENOBUFS;
+        const auto now = Clock::now();
+        if (result == 0) delivered = true;
+        if (result == 0 || result == -ENOBUFS) last_progress = now;
+        if (StalledReader(delivered, result,
+                std::chrono::duration_cast<std::chrono::milliseconds>(now - last_progress).count())) {
+            __android_log_print(ANDROID_LOG_WARN, "VrxMetaCameraSource",
+                "native tracking stage=no-progress stream=%s", native_name_.c_str());
+            result = -EIO;
+        }
+        if (writable && (result == 0 || result == -ENOBUFS)) source_ready = true;
         if (result == -ENOBUFS) backpressure_.fetch_add(1, std::memory_order_relaxed);
         if (result != 0 && result != -EAGAIN && result != -ENOBUFS) {
-            if (!stopping_.load(std::memory_order_acquire)) last_error_.store(result, std::memory_order_release);
+            if (!stopping_.load(std::memory_order_acquire)) {
+                __android_log_print(ANDROID_LOG_ERROR, "VrxMetaCameraSource",
+                    "native read stopped stream=%s result=%d", native_name_.c_str(), result);
+                last_error_.store(result, std::memory_order_release);
+            }
             break;
         }
         std::unique_lock lock(wait_mutex_);

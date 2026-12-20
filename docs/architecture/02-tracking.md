@@ -1,0 +1,84 @@
+# 02　相机、IMU 与 6DoF
+
+[系统总图](README.md)　·　[手柄坐标](03-controllers.md)　·　[透视与边界](05-guardian.md)
+
+双目追踪和惯性数据共同进入 Quest 追踪服务。彩色透视有自己的采集与归还路径。它们共享设备资源，不能用“透视能显示”来推断头部定位正常。实线表示运行数据，虚线表示构建时生成的校准输入。
+
+```mermaid
+flowchart TB
+    cal["VRX persist · 工厂标定"]:::vrx
+    cfg["生成相机头文件与传感器配置"]:::file
+    imu["陀螺仪与加速度计"]:::vrx
+    gray["QVR · 双目追踪帧"]:::vrx
+    rgb["QXR · 彩色帧"]:::vrx
+    direct["AndroidDirectImuSource"]:::bridge
+    imuSvc["vrx-meta-imu-service"]:::bridge
+    stereo["MetaStereoCapture"]:::bridge
+    color["ColorStreamEndpoint"]:::bridge
+    cam["vrx-meta-camera-service"]:::bridge
+    track["TrackingService"]:::quest
+    mrs["MRSystemService"]:::quest
+    head["头姿、定位与追踪级别"]:::quest
+    cal -.-> cfg
+    cfg -.-> imuSvc
+    cfg -.-> cam
+    imu --> direct --> imuSvc
+    gray --> stereo --> cam
+    rgb --> color --> cam
+    imuSvc -->|IImu · 惯性样本| track
+    cam -->|双目图像与曝光元数据| track
+    cam -->|灰度与彩色流| mrs
+    track --> head
+    classDef quest fill:#E3EDFF,stroke:#3464AD,color:#122F61
+    classDef bridge fill:#D6F5ED,stroke:#087C72,color:#064D48,stroke-width:2px
+    classDef vrx fill:#FFF0D8,stroke:#B56921,color:#67360D
+    classDef file fill:#F0F4F8,stroke:#78899E,color:#24364E
+```
+
+上图把接口和数据放在一起表示。`ICameraProvider/default` 负责发现和配置，客户端从各自的流端点取帧。FMQ 是生产者与消费者之间的快速消息队列，不能把一次成功注册等同于图像已经连续送达。
+
+## 一帧的所有权
+
+```mermaid
+sequenceDiagram
+    participant Q as QVR 原生环
+    participant R as 采集线程
+    participant P as 帧池和 FMQ
+    participant C as Quest 客户端
+    C->>P: 准备队列并启动
+    loop 运行期间
+        R->>P: 检查是否有可写槽
+        alt 客户端仍持有全部缓冲区
+            R->>R: 等待归还，不占用新的原生帧
+        else 可以采集
+            R->>Q: 取得最新双目帧
+            Q-->>R: 图像、曝光与时间戳
+            R->>P: 写入帧池并尝试发布
+            R->>Q: 结束本次原生帧租约
+            opt 已成功发布
+                P-->>C: 队列通知可用帧
+                C-->>P: 消费结束后归还
+            end
+        end
+    end
+    C->>P: 停止采集
+    Note over P,C: 已发出的租约保留到归还，回收线程继续工作
+```
+
+原生帧和已交付给 Quest 的帧池槽位有两套所有权。图中消费者处理可以与原生释放并发。停采集时只能清理仍由生产者持有的未配对帧。
+
+| 交接点 | 工程实现 | 关键约束 |
+| --- | --- | --- |
+| 工厂标定 | [生成配方](../../src/system_ext/camera_backend/build_camera_factory_pair.py) · [IMU 配置](../../src/system_ext/native_services/imu_profile.py) | 从本机 persist 读取 `device_calibration.xml` 和 `xr_device_config.json`。室内地图、运行时定位和工厂外参分开管理。 |
+| 惯性输入 | [直连采样](../../src/system_recovery/imu_library/source/vrx_android_direct_imu.cpp) · [传感器流](../../src/system_recovery/imu_library/source/vrx_meta_imu.cpp) · [注册服务](../../src/system_recovery/imu_service/vrx_meta_imu_service.cpp) | 读取真实传感器样本，检查连续性、编码与写队列。`ResumeDirect` 负责异常恢复。 |
+| 双目输入 | [原生读帧](../../src/system_ext/camera_backend/sources/vrx_qvr_camera.cpp) · [采集循环](../../src/system_ext/camera_backend/sources/vrx_meta_camera_stream.cpp) · [回收与重开](../../src/system_ext/camera_backend/sources/vrx_meta_camera_fmq_source.cpp) | 区分原生读失败、消费者背压和归还队列故障。保留出错阶段和原始错误码。 |
+| 彩色透视 | [彩色源](../../src/system_ext/camera_backend/sources/vrx_qxr_color.cpp) · [彩色端点](../../src/system_ext/camera_backend/sources/vrx_meta_color_endpoint.cpp) · [图像转换](../../src/system_ext/camera_backend/sources/vrx_gpu_yuv_copy.cpp) | 核对双眼配对、GPU 完成与原生归还。彩色流的恢复计数独立。 |
+| Quest 接口 | [相机服务](../../src/system_ext/camera_service/vrx_meta_camera_service.cpp) · [Provider](../../src/system_ext/camera_backend/sources/vrx_meta_camera_provider.cpp) · [追踪适配](../../src/system_ext/tracking/build_system_ext_tracking.py) | 按用途提供流和标定，保留 Quest 外向追踪路径，适配 VRX 缺少内向摄像头的条件。 |
+
+## 追踪故障的判别顺序
+
+1. 先看引擎处于 `Running` 还是 `Standby`。只在同一次运行区间比较连续的 `Dump Timestamp`、头姿 `Time`、相机 `Total Frame Count` 和 IMU `Total Sample Count`。
+2. 双目原生读取特定阶段的 `-22` 转为可恢复的 I/O 错误。成功读过帧、有可写槽且持续 `-EAGAIN` 达 450 ms 也会触发恢复。最多连续重开两次，提交满 90 包后恢复额度。重开返回成功后仍要检查数据推进。
+3. `Valid: Yes` 只描述那条记录。若头姿时间冻结，继续区分相机、IMU、队列以及追踪消费端。历史一次三路停读后 718 ms 发生缺图降级。新一轮出现头姿冻结和相机时间戳异常，尚无证据表明两次故障同源。
+
+[相机使用说明](../SYSTEM_EXT_B_CAMERA_USAGE.md)　·　[恢复测试](../../tests/test_camera_recovery.py)　·　[会话分析](../../tools/audit_tracking_sessions.py)

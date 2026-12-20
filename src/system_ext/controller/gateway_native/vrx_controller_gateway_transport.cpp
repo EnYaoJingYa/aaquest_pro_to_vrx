@@ -146,6 +146,10 @@ void ControllerGatewayTransport::Process(const std::array<uint8_t, 184>& frame) 
             }
         }
         haptic_changed_.notify_all();
+    } else if (kind == 5) {
+        if (frame[8] < 2 && !frame[9] && !ReadLittle<uint16_t>(frame.data(), 10)
+                && ReadLittle<uint32_t>(frame.data(), 12) && callbacks_.reset_input)
+            callbacks_.reset_input(frame[8]);
     } else if (kind == 4) {
         ControllerGatewayEvent event;
         if (DecodeControllerGatewayEvent(frame, event) == 0 && callbacks_.event)

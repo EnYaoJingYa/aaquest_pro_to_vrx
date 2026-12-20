@@ -18,7 +18,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUT = ROOT / "out/system_ext_b"
-sys.path[:0] = [str(HERE), str(ROOT / "tools"), str(ROOT / "src/system_ext/camera_replay")]
+sys.path[:0] = [str(ROOT / "src/system_ext/config"), str(HERE), str(ROOT / "tools"), str(ROOT / "src/system_ext/camera_replay")]
+import guardian_mr_button as guardian
 import replay_system_ext_base
 import build_system_ext_replay_members
 import build_system_ext_replay_motion
@@ -52,19 +53,34 @@ def plan() -> dict:
 def collect(args, data: dict) -> dict[str, Path]:
     """Require disjoint source groups, including a verified V32 gateway build."""
     sources.validate_tag(args.run)
+    tag = args.controller_run or args.run
+    sources.validate_tag(tag)
+    controller = ROOT / "out/system_ext" / ("controller-aligned-" + tag) / "vrx-controller-scaffold"
+    receipt = json.loads(controller.with_name("registration.json").read_text("utf8"))
+    code = ROOT / "src/system_ext"
+    require(receipt == {"sha256": base.sha256(controller), "bytes": controller.stat().st_size,
+                        "lock": base.sha256(code / "controller-source-lock.json"),
+                        "recipe": base.sha256(code / "build_controller_scaffold.py"),
+                        "local_deps": True, "historical": False}, "Invalid controller source receipt")
+    key = "/bin/vrx-controller-scaffold"
+    data["members"][key]["sha256"] = receipt["sha256"]
+    earlier = sources.earlier(args.earlier)
+    earlier[key[1:]] = controller
     files = {}
     for group in (sources.check_run(ROOT / "out/source_build" / args.run, sources.LANES),
-                  sources.earlier(args.earlier), sources.private_camera(args.camera),
+                  earlier, sources.private_camera(args.camera),
                   sources.art_members(args.art), sources.gateway(args.pose_run)):
         for name, path in group.items():
             key = "/" + name
             require(key not in files, "Duplicate input " + key)
             require(path.resolve(strict=True) == path and path.stat().st_nlink == 1, "Unexpected source link")
             files[key] = path
+    data["members"][CAMERA]["sha256"] = base.sha256(files[CAMERA])
+    gateway = "/" + sources.POSE
+    data["members"][gateway]["sha256"] = base.sha256(files[gateway])
     expected = {k: v["sha256"] for k, v in data["members"].items() if k.startswith("/") and "sha256" in v}
     expected.update(data["inplace"])
     require(files.keys() == expected.keys() and len(files) == 60, "Incomplete final source inventory")
-    require(expected["/" + sources.POSE] == sources.POSE_PIN, "Unexpected gateway identity")
     for key, path in files.items():
         require(base.sha256(path) == expected[key], "Unexpected source build: " + key)
     return files
@@ -139,12 +155,44 @@ def clock(epoch: int) -> str:
     return "set_current_time " + datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y%m%d%H%M%S")
 
 
+# Reserve variable allocations until all fixed-size members are placed.
+CAMERA = "/lib64/libvrx_meta_camera_backend.so"
+KEYLAYOUT = "/usr/keylayout/gpio-keys.kl"
+KEY_SOURCE = ROOT / "src/system_ext/config/gpio-keys.kl"
+
+
+def install_keys(work: Path) -> list[str]:
+    """Bind only the headset GPIO device. Do not change Generic.kl or headset jack keys."""
+    raw = KEY_SOURCE.read_bytes()
+    rows = [line.split() for line in raw.decode("ascii").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+    require(rows == [["key", "115", "VOLUME_UP"], ["key", "114", "VOLUME_DOWN"],
+                     ["key", "249", "TV_INPUT"]], "Unexpected headset key binding")
+    (work / "gpio.kl").write_bytes(raw)
+    (work / "gpio.label").write_bytes(b"u:object_r:system_file:s0\0")
+    commands = ["cd /"]
+    for path in ("/usr", "/usr/keylayout", KEYLAYOUT):
+        file = path == KEYLAYOUT
+        if file:
+            # This debugfs treats write's destination as a literal entry name.
+            commands.extend(["cd /usr/keylayout", "write gpio.kl gpio-keys.kl", "cd /"])
+        else:
+            commands.append("mkdir " + path)
+        commands.extend([f"set_inode_field {path} uid 0", f"set_inode_field {path} gid 0",
+                         f"set_inode_field {path} mode " + ("0100644" if file else "040755"),
+                         f"ea_set -f gpio.label {path} security.selinux"])
+    return commands
+
+VARIABLE_MEMBERS = ("/bin/vrx-controller-scaffold", "/" + sources.POSE, CAMERA)
+
+
 def schedule(work: Path, volume, info: dict, files: dict, previous: dict) -> list[str]:
     """Use the original allocator with reservations, preserving directory reuse and sparse files."""
     require(volume.superblock.s_free_blocks_count_lo == 986, "Unexpected V4 free space")
     free = set(range(325251, 326237))
     commands = []
     tracked = {}
+    deferred = {}
     installed = set()
     empty = work / "empty"
     empty.write_bytes(b"")
@@ -189,7 +237,11 @@ def schedule(work: Path, volume, info: dict, files: dict, previous: dict) -> lis
             allocated = points(member["runs"])
             if path == "/lib64/libcvp2.so":
                 mark({info["lib64_expand"]}, False)
-            mark(allocated, False)
+            if key in VARIABLE_MEMBERS:
+                require(allocated <= free, "Controller pages still live")
+            else:
+                mark(allocated, False)
+            start = len(commands)
             commands.append(clock(member["mtime"]))
             token = f"file{len(installed)}"
             if op == "d":
@@ -209,11 +261,17 @@ def schedule(work: Path, volume, info: dict, files: dict, previous: dict) -> lis
                 f"set_inode_field {path} mode 0{int(member['mode'], 8):o}",
                 f"ea_set -f {token}.label {path} security.selinux",
             ])
+            if key in VARIABLE_MEMBERS:
+                deferred[key] = commands[start:]
+                del commands[start:]
             tracked[path] = allocated
     require(installed == info["members"].keys(), "Incomplete installation")
     require(tracked.keys() == installed - OLD.keys(), "Temporary entry left behind")
-    require(len(free) == 1169, f"Free count: {len(free)}")
+    capacity = 1169 + sum(len(points(info["members"][p]["runs"])) for p in VARIABLE_MEMBERS)
+    require(set(deferred) == set(VARIABLE_MEMBERS) and len(free) == capacity, f"Free count: {len(free)}")
     mark(free.copy(), False)
+    for key in VARIABLE_MEMBERS:
+        commands.extend(deferred[key])
     commands.append(clock(info["last_time"]))
     return commands
 
@@ -226,6 +284,8 @@ def assemble(work: Path, info: dict, files: dict, previous: dict) -> tuple[Path,
             write_inplace(stream, volume, path, files[path].read_bytes())
         detach(stream, volume)
         batch = schedule(work, Volume(stream), info, files, previous)
+        batch.extend(install_keys(work))
+        batch.extend(guardian.stage(work, Volume(stream)))
     script = work / "replay.txt"
     script.write_text("\n".join(batch) + "\n", encoding="ascii")
     log = work / "debugfs.log"
@@ -234,15 +294,21 @@ def assemble(work: Path, info: dict, files: dict, previous: dict) -> tuple[Path,
               if line.strip() and not line.startswith(("debugfs ", "debugfs:", "Allocated inode:", "Setting current time"))]
     if errors:
         print("debugfs diagnostics", len(errors), errors[:5], flush=True)
-    require(code == 0, "debugfs failed")
+    require(code == 0 and not errors, "debugfs failed")
     # The 146 batches now use one process. Restore the recorded cumulative
     # filesystem write counter after eliminating the superseded writes.
     with image.open("r+b") as stream:
+        guardian.link_pages(stream, Volume(stream))
         volume = Volume(stream)
         sb = volume.superblock
         before = sb.s_kbytes_written
         require(sb.s_wtime == info["last_time"], "Unexpected close time")
-        require(sb.s_free_blocks_count_lo == 1169 and sb.s_free_inodes_count == 13,
+        remaining = 1169 - 3 - 2 - guardian.PRIVATE_BLOCKS  # Key layout and two directories
+        for path in VARIABLE_MEMBERS:
+            sectors = volume.inode_at(path).i_blocks_lo
+            require(sectors > 0 and sectors % (BS // 512) == 0, "Invalid allocation: " + path)
+            remaining += len(points(info["members"][path]["runs"])) - sectors // (BS // 512)
+        require(sb.s_free_blocks_count_lo == remaining and sb.s_free_inodes_count == 7,
                 f"Wrong free counts: blocks {sb.s_free_blocks_count_lo}, inodes {sb.s_free_inodes_count}")
         stream.seek(1024 + 0x178)
         require(stream.read(8) == struct.pack("<Q", before), "Unexpected ext4 counter location")
@@ -258,7 +324,7 @@ def assemble(work: Path, info: dict, files: dict, previous: dict) -> tuple[Path,
         "base_stages": stages, "e2fsck_exit": rc, "debugfs_exit": code, "layout": LAYOUT,
         "batch_write_counter": before, "original_write_counter": info["last_kbytes"],
         "source_file_count": len(files), "superseded_built": sorted(previous),
-        "prebuilt": {}, "pose_sha256": sources.POSE_PIN, "device_access": False, "deployable": False,
+        "prebuilt": {}, "pose_sha256": info["members"]["/" + sources.POSE]["sha256"], "device_access": False, "deployable": False,
         "readback_used_as_build_input": False, "historical_binary_used_as_build_input": False,
     }
 
@@ -266,6 +332,7 @@ def assemble(work: Path, info: dict, files: dict, previous: dict) -> tuple[Path,
 def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True)
+    parser.add_argument("--controller-run", help="Separate incremental controller build tag")
     parser.add_argument("--earlier", required=True)
     parser.add_argument("--camera", required=True)
     parser.add_argument("--art", required=True, type=Path)
@@ -290,8 +357,20 @@ def main() -> int:
         print("Verified all ten previous versions", flush=True)
         image, report = assemble(work, info, files, previous)
         require(report["e2fsck_exit"] == 0, "Filesystem check failed")
-        require(image.stat().st_size == SIZE and report["candidate_sha256"] == TARGET,
-                "Image mismatch: " + report["candidate_sha256"])
+        require(image.stat().st_size == SIZE, "SYSTEM_EXT partition length changed")
+        key = "/bin/vrx-controller-scaffold"
+        with image.open("rb") as stream:
+            fs = Volume(stream)
+            report["guardian_mr_button"] = guardian.verify(fs)
+            require(fs.inode_at(KEYLAYOUT).open().read() == KEY_SOURCE.read_bytes(), "Incorrect GPIO mapping")
+            for name, source in files.items():
+                require(sha256(fs.inode_at(name).open().read()).hexdigest() == base.sha256(source),
+                        "Assembled file differs from source: " + name)
+        report.update(controller_run=args.controller_run or args.run,
+                      controller_sha256=info["members"][key]["sha256"],
+                      keylayout_sha256=base.sha256(KEY_SOURCE),
+                      camera_sha256=info["members"][CAMERA]["sha256"],
+                      matches_historical_image=report["candidate_sha256"] == TARGET, runtime_validated=False)
         report.update(run=args.run, earlier=args.earlier, camera=args.camera, art=args.art.name, pose_run=args.pose_run)
         earlier_camera.pair.create_private(dest)
         image.rename(dest / "system_ext_b.img")

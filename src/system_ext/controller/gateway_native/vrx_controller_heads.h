@@ -18,6 +18,8 @@ public:
     int Start();
     void Stop();
 
+    // Positive sentinel, distinct from transport errors (negative errno).
+    static constexpr int SessionReset = 1;
     // Returns both head poses at the same CLOCK_MONOTONIC target.
     int Sample(uint64_t target_ns, HeadPose3D& quest_from_head,
                HeadPose3D& lenovo_world_from_head);

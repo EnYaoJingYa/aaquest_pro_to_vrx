@@ -373,8 +373,8 @@ def run_stage(
     toolchain: Path,
     commands: list[str],
     expected_image_sha: str,
-) -> None:
-    """Execute one debugfs stage, assert its historical identity and fsck it."""
+) -> dict:
+    """Check the filesystem and record the stage digest for comparison."""
     command_file = work / "vendor.debugfs.txt"
     command_file.write_text("\n".join(commands) + "\n", encoding="ascii")
     rc = run_tool(
@@ -383,13 +383,14 @@ def run_stage(
         cwd=work,
     )
     require(rc == 0, f"{stage} debugfs failed: {rc}")
-    require(sha256(candidate) == expected_image_sha, f"{stage} image identity differs")
+    actual = sha256(candidate)
     rc = run_tool(
         [str(toolchain / "e2fsck.exe"), "-fn", str(candidate)],
         work / "e2fsck.log",
         cwd=work,
     )
     require(rc == 0, f"{stage} e2fsck failed: {rc}")
+    return {"image_sha256": actual, "matches_historical_image": actual == expected_image_sha}
 
 
 def snapshot(image: Path) -> dict[str, Any]:
@@ -583,12 +584,12 @@ def main() -> int:
         (stage1 / "nordic.security.selinux").write_bytes(LABEL_NORDIC)
         (stage1 / "vendor_file_contexts").write_bytes(stage1_contexts)
         (stage1 / "vendor_file_contexts.security.selinux").write_bytes(LABEL_VENDOR_CONFIGS)
-        run_stage("cvp-nordic", candidate, stage1, toolchain,
+        identity = run_stage("cvp-nordic", candidate, stage1, toolchain,
                   stage_commands("cvp-nordic"), STAGE1_IMAGE_SHA)
         report["stages"].append({
             "name": "cvp-nordic",
             "time_utc": STAGE_TIMES_UTC["cvp-nordic"],
-            "image_sha256": STAGE1_IMAGE_SHA,
+            **identity,
             "contexts_sha256": STAGE1_CONTEXTS_SHA,
         })
 
@@ -607,12 +608,12 @@ def main() -> int:
         (stage2 / "displayconfig.security.selinux").write_bytes(LABEL_SAME_PROCESS)
         (stage2 / "vendor_file_contexts").write_bytes(stage2_contexts)
         (stage2 / "vendor_file_contexts.security.selinux").write_bytes(LABEL_VENDOR_CONFIGS)
-        run_stage("displayconfig-labels", candidate, stage2, toolchain,
+        identity = run_stage("displayconfig-labels", candidate, stage2, toolchain,
                   stage_commands("displayconfig-labels"), STAGE2_IMAGE_SHA)
         report["stages"].append({
             "name": "displayconfig-labels",
             "time_utc": STAGE_TIMES_UTC["displayconfig-labels"],
-            "image_sha256": STAGE2_IMAGE_SHA,
+            **identity,
             "contexts_sha256": STAGE2_CONTEXTS_SHA,
         })
 
@@ -635,12 +636,12 @@ def main() -> int:
         (stage3 / "displayconfig.security.selinux").write_bytes(LABEL_SAME_PROCESS)
         (stage3 / "vendor_file_contexts").write_bytes(stage3_contexts)
         (stage3 / "vendor_file_contexts.security.selinux").write_bytes(LABEL_VENDOR_CONFIGS)
-        run_stage("displayconfig-closure", candidate, stage3, toolchain,
+        identity = run_stage("displayconfig-closure", candidate, stage3, toolchain,
                   stage_commands("displayconfig-closure"), STAGE3_IMAGE_SHA)
         report["stages"].append({
             "name": "displayconfig-closure",
             "time_utc": STAGE_TIMES_UTC["displayconfig-closure"],
-            "image_sha256": STAGE3_IMAGE_SHA,
+            **identity,
             "contexts_sha256": STAGE3_CONTEXTS_SHA,
         })
 
@@ -658,13 +659,13 @@ def main() -> int:
         stage4.mkdir()
         (stage4 / "source_0").write_bytes(replacement_rc)
         (stage4 / "source_0.security.selinux").write_bytes(LABEL_VENDOR_CONFIGS)
-        run_stage("poweropt-disabled", candidate, stage4, toolchain,
+        identity = run_stage("poweropt-disabled", candidate, stage4, toolchain,
                   stage_commands("poweropt-disabled"), TARGET_SHA)
         report["e2fsck_exit"] = 0
         report["stages"].append({
             "name": "poweropt-disabled",
             "time_utc": STAGE_TIMES_UTC["poweropt-disabled"],
-            "image_sha256": TARGET_SHA,
+            **identity,
             "poweropt_rc_sha256": POWEROPT_SOURCE_SHA,
         })
 
@@ -691,8 +692,8 @@ def main() -> int:
             require(preserved[path] == baseline["entries"][path]["sha256"],
                     f"Unexpected binary content change: {path}")
         report.update({
-            "status": "exact_20261218_vendor_b_rebuilt",
-            "exact_20261218_B_base_expected": True,
+            "status": "vendor_b_built",
+            "matches_historical_image": generated["image_sha256"] == TARGET_SHA,
             "candidate_sha256": generated["image_sha256"],
             "candidate_bytes": generated["image_bytes"],
             "candidate_entries": generated["entry_count"],

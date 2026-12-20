@@ -38,6 +38,8 @@ public final class ControllerPoseGateway extends Service {
     private static final int KIND_INVALID = 2;
     private static final int KIND_HAPTIC_RESULT = 3;
     private static final int KIND_INPUT_EVENT = 4;
+    // Closing an input ring is different from temporarily losing optical tracking.
+    private static final int KIND_INPUT_RESET = 5;
     private static final int COMMAND_MAGIC = 0x5658434f; // "OCXV"
     private static final int COMMAND_BYTES = 32;
     private static final int COMMAND_VERSION = 1;
@@ -80,7 +82,7 @@ public final class ControllerPoseGateway extends Service {
     private final long[] lastInputFailureLogs = new long[2];
     private final float[] lastLoggedTrigger = {Float.NaN, Float.NaN};
     private final float[] lastLoggedSqueeze = {Float.NaN, Float.NaN};
-    private final long[] lastAnalogLogMs = new long[2];
+    private final long[][] lastAnalogLogMs = new long[2][2];
     private long lastSessionFailureLog;
 
     private final LenovoControllerHost.Events events = new LenovoControllerHost.Events() {
@@ -168,11 +170,39 @@ public final class ControllerPoseGateway extends Service {
     private static final class Source implements AutoCloseable {
         final int slot, type;
         final LenovoControllerPoseBridge.LocalProbe probe;
-        final LenovoControllerPrediction prediction;
         final LenovoControllerInput input;
         final float optimalFrequency;
         final LenovoControllerHost.VendorPoseChannels channels;
         volatile LenovoControllerPoseBridge.LocalProbe.Reading lastReading;
+        long lastValidMs;
+        long lastValidBootNs;
+
+        LenovoControllerPoseBridge.LocalProbe.Reading observe()
+                throws IOException, android.os.RemoteException {
+            lastReading = null;
+            LenovoControllerPoseBridge.LocalProbe.Reading reading = probe.read(MAX_AGE_NS);
+            // If a producer published while we sampled, retry the entire
+            // observation once. Never substitute a later capture for an
+            // earlier prediction. Quality loss without a new frame must wait.
+            if (reading.rawCode == -android.system.OsConstants.EAGAIN
+                    || reading.endCode == -android.system.OsConstants.EAGAIN
+                    || (reading.measurementNs < 0 && reading.endBootNs > reading.bootNs)) {
+                reading = probe.read(MAX_AGE_NS);
+            }
+            lastReading = reading;
+            return reading;
+        }
+
+        void published(int hand, LenovoControllerPoseBridge.LocalProbe.Reading reading) {
+            long now = SystemClock.elapsedRealtime();
+            if (lastValidMs > 0 && now - lastValidMs >= 100) {
+                Log.i(TAG, "OEM pose resumed hand=" + hand + " gapMs=" + (now - lastValidMs)
+                        + " captureDeltaNs=" + (reading.bootNs - lastValidBootNs)
+                        + " quality=" + reading.predictedQuality);
+            }
+            lastValidMs = now;
+            lastValidBootNs = reading.bootNs;
+        }
 
         Source(LenovoControllerHost host, int slot, int type)
                 throws IOException, android.os.RemoteException {
@@ -184,7 +214,6 @@ public final class ControllerPoseGateway extends Service {
             try {
                 probe = new LenovoControllerPoseBridge.LocalProbe(
                         host, slot, type, channels);
-                prediction = new LenovoControllerPrediction(host, slot, channels);
                 try {
                     input = new LenovoControllerInput(host, slot);
                 } catch (ErrnoException unavailable) {
@@ -211,7 +240,6 @@ public final class ControllerPoseGateway extends Service {
         private final Object writeLock = new Object();
         private LocalSocket socket;
         private OutputStream output;
-        private InputStream input;
         private Thread reader;
         private volatile LenovoControllerHost activeHost;
         private volatile Source[] activeSources;
@@ -224,8 +252,8 @@ public final class ControllerPoseGateway extends Service {
                         socket.connect(new LocalSocketAddress(
                                 SOCKET, LocalSocketAddress.Namespace.ABSTRACT));
                         output = socket.getOutputStream();
-                        input = socket.getInputStream();
-                        reader = new Thread(this::readCommands, "vrx-pose-gateway-haptics");
+                        InputStream stream = socket.getInputStream();
+                        reader = new Thread(() -> readCommands(stream), "vrx-pose-gateway-haptics");
                         reader.start();
                     }
                     output.write(message.array());
@@ -259,7 +287,7 @@ public final class ControllerPoseGateway extends Service {
             }
         }
 
-        private void readCommands() {
+        private void readCommands(InputStream input) {
             byte[] raw = new byte[COMMAND_BYTES];
             try {
                 while (running.get()) {
@@ -299,21 +327,33 @@ public final class ControllerPoseGateway extends Service {
                             }
                         }
                     }
-                    send(acknowledge(hand, ok, request));
+                    synchronized (writeLock) {
+                        if (reader != Thread.currentThread() || !send(acknowledge(hand, ok, request))) return;
+                    }
                 }
             } catch (IOException unavailable) {
-                close();
+                synchronized (writeLock) {
+                    // A stale haptics reader must not tear down a replacement socket.
+                    if (reader == Thread.currentThread()) close();
+                }
             }
         }
 
-        synchronized void close() {
-            if (socket != null) {
-                try { socket.close(); } catch (IOException ignored) { }
+        void close() {
+            synchronized (writeLock) {
+                if (socket != null) {
+                    try { socket.close(); } catch (IOException ignored) { }
+                }
+                socket = null;
+                output = null;
+                reader = null;
             }
-            socket = null;
-            output = null;
-            input = null;
-            reader = null;
+        }
+
+        void resetInput(int hand) {
+            if (!send(header(KIND_INPUT_RESET, hand, false, sequence.incrementAndGet()))) {
+                Log.w(TAG, "input reset transport closed hand=" + hand);
+            }
         }
     }
 
@@ -372,17 +412,19 @@ public final class ControllerPoseGateway extends Service {
                 && event.control != LenovoControllerInput.Control.SQUEEZE_VALUE) {
             return;
         }
+        if (!Log.isLoggable("VrxCompat", Log.DEBUG)) return;
         long now = SystemClock.elapsedRealtime();
+        int axis = event.control == LenovoControllerInput.Control.TRIGGER_VALUE ? 0 : 1;
         float[] previous = event.control == LenovoControllerInput.Control.TRIGGER_VALUE
                 ? lastLoggedTrigger : lastLoggedSqueeze;
         Float old = previous[hand];
         boolean changed = !Float.isFinite(old)
                 || Math.abs(event.value - old) >= 0.05f;
-        if (!changed || (lastAnalogLogMs[hand] != 0
-                && now - lastAnalogLogMs[hand] < 40)) {
+        if (!changed || (lastAnalogLogMs[hand][axis] != 0
+                && now - lastAnalogLogMs[hand][axis] < 40)) {
             return;
         }
-        lastAnalogLogMs[hand] = now;
+        lastAnalogLogMs[hand][axis] = now;
         previous[hand] = event.value;
         Log.i(TAG, "controller analog hand=" + hand + " control=" + event.control
                 + " raw=" + event.value + " normalized=" + pressureValue(event));
@@ -535,6 +577,8 @@ public final class ControllerPoseGateway extends Service {
         if (hand < 0) return;
         Source source = sources[hand];
         sources[hand] = null;
+        slotGenerations[slot].incrementAndGet();
+        transport.resetInput(hand);
         // Readers only see immutable snapshots, so remove the closed session
         // before releasing its rings and haptic handle.
         transport.attach(host, snapshot(sources));
@@ -672,11 +716,10 @@ public final class ControllerPoseGateway extends Service {
                             // LocalProbe owns the independent raw-before/raw-after
                             // observation. Preserve its exact target and evidence.
                             LenovoControllerPoseBridge.LocalProbe.Reading evidence =
-                                    source.probe.read(MAX_AGE_NS);
-                            source.lastReading = evidence;
+                                    source.observe();
                             boolean stillConnected = host.connected(source.slot);
                             if (evidence.rawCode != 0 || evidence.endCode != 0
-                                    || evidence.predictionError != null
+                                    || evidence.sample == null || evidence.predictionError != null
                                     || !evidence.calibrated
                                     || evidence.measurementNs <= 0
                                     || evidence.targetNs <= 0
@@ -688,12 +731,15 @@ public final class ControllerPoseGateway extends Service {
                                         + " prediction=" + evidence.predictionError
                                         + " calibrated=" + evidence.calibrated
                                         + " measurement=" + evidence.measurementNs
+                                        + " endCaptureNs=" + evidence.endBootNs
+                                        + " endCursor=" + evidence.endCursor
                                         + " target=" + evidence.targetNs
                                         + " quality=" + evidence.predictedQuality
                                         + " connected=" + stillConnected);
                             }
-                            LenovoControllerPrediction.PoseSample pose =
-                                    source.prediction.read(evidence.targetNs);
+                            // This exact prediction was bracketed by the two ring reads.
+                            // A second call could cross into an unverified/lost frame.
+                            LenovoControllerPrediction.PoseSample pose = evidence.sample;
                             if (pose.targetNs != evidence.targetNs
                                     || !host.connected(source.slot)
                                     || host.controllerType(source.slot) != source.type
@@ -704,7 +750,10 @@ public final class ControllerPoseGateway extends Service {
                                             pose.aim.positionMeters)) {
                                 throw new IOException("OEM binding changed");
                             }
-                            transport.send(encode(hand, source.slot, evidence, pose));
+                            if (!transport.send(encode(hand, source.slot, evidence, pose))) {
+                                throw new IOException("pose transport closed");
+                            }
+                            source.published(hand, evidence);
                             poseValid = true;
                         } catch (IOException unavailable) {
                             logSampleFailure(hand, source, unavailable);
@@ -724,7 +773,9 @@ public final class ControllerPoseGateway extends Service {
                         try {
                             for (LenovoControllerInput.Event event : source.input.drain()) {
                                 logAnalogEvent(hand, event);
-                                transport.send(encodeInputEvent(hand, event));
+                                if (!transport.send(encodeInputEvent(hand, event))) {
+                                    throw new IOException("input transport closed");
+                                }
                                 anyActivity = true;
                             }
                         } catch (IOException unavailable) {
@@ -742,7 +793,10 @@ public final class ControllerPoseGateway extends Service {
                             invalidBurstRemaining[hand] = 4;
                             nextSourceRetryMs[slot] = now + 250;
                         }
-                        if (poseValid) anyActivity = true;
+                        // Keep the normal polling cadence during a brief optical
+                        // dropout. Back off only when both hands stay inactive.
+                        if (poseValid || (source.lastValidMs > 0
+                                && now - source.lastValidMs < 500)) anyActivity = true;
                     }
                     SystemClock.sleep(anyActivity ? 8 : 20);
                 }
@@ -750,6 +804,7 @@ public final class ControllerPoseGateway extends Service {
                 for (int hand = 0; hand < 2; hand++) {
                     if (sources[hand] != null) {
                         Source source = sources[hand];
+                        transport.resetInput(hand);
                         sources[hand] = null;
                         try {
                             source.close();
@@ -764,6 +819,8 @@ public final class ControllerPoseGateway extends Service {
                     lastSessionFailureLog = now;
                     Log.w(TAG, "OEM session unavailable", failure);
                 }
+                transport.resetInput(0);
+                transport.resetInput(1);
                 transport.send(invalidate(0));
                 transport.send(invalidate(1));
             }

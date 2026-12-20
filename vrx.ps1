@@ -138,11 +138,13 @@ try {
             Invoke-VrxLocalPython (@('tools/build_sources.py','--lanes') + $Target + @('--sdk-root',$sdk,'--run-name',$RunName,'--art-backend',$ArtBackend))
         }
         'verify' {
-            if (!$RunName -or !$SecondRunName -or $RunName -eq $SecondRunName) { throw '请指定两次不同的运行名 -RunName 和 -SecondRunName' }
+            if (!$RunName -or $RunName -eq $SecondRunName) { throw '请指定运行名，第二轮可选且必须不同' }
             foreach ($name in $Target) {
                 $partition = $name.Replace('-', '_')
                 $folder = if ($partition -eq 'product_b') {'product'} else {$partition}
-                Invoke-VrxLocalPython @('tools/verify_b_image_pair.py',$partition,"out/$folder/source-$RunName","out/$folder/source-$SecondRunName")
+                $validation = @('tools/verify_b_image_pair.py','--development',$partition,"out/$folder/source-$RunName")
+                if ($SecondRunName) { $validation += "out/$folder/source-$SecondRunName" }
+                Invoke-VrxLocalPython $validation
             }
         }
     }

@@ -1,0 +1,169 @@
+// Run the actual production headers on Android/AArch64 without a device.
+// Compile twice to keep the two partition ABIs independent.
+#ifdef SYSTEM_EXT
+#include "../../src/system_ext/controller/gateway_native/vrx_controller_head_alignment.h"
+#include "../../src/system_ext/controller/vendor_protocol/vrx_controller_qvr_protocol.h"
+#include "vrx_controller_gateway_buttons.h"
+#include "vrx_controller_paired.h"
+#else
+#include "../../src/odm/vrx_controller_head_alignment.h"
+#include "vrx_factory_head.inc"
+#endif
+
+using vrx::HeadPose3D;
+static_assert(sizeof(HeadPose3D) == 7 * sizeof(float));
+
+extern "C" int probe(HeadPose3D* poses, uint64_t t0, uint64_t t1, uint64_t target,
+                     uint64_t* anchor, uint64_t flags) {
+#ifdef SYSTEM_EXT
+    if (flags & (1ULL << 38)) {
+        vrx::TrackingSession session;
+        constexpr uint64_t first = 1ULL << 32;
+        if (session.Changed(first) || session.Changed(first)) return 1;
+        if (!session.Changed(first + 2) || session.Changed(first + 2)) return 2;
+        if (!session.Changed(0) || session.Changed(0) || session.Changed(first + 4)) return 3;
+        if (session.Failed(t1) || session.Failed(t1 + 249999999)) return 4;
+        session.Healthy();
+        if (session.Failed(t1 + 250000000) || !session.Failed(t1 + 500000000)) return 5;
+        if (session.Failed(t1 + 900000000)) return 6;
+        if (!session.Changed(first + 6) || session.Failed(t1 + 1000000000)
+            || !session.Failed(t1 + 1250000000)) return 7;
+        return 0;
+    }
+    if (flags & (1ULL << 37)) {
+        poses[3] = poses[0];
+        return vrx::ControllerAtDelivery(poses[3], poses[1].position, poses[2].position,
+                                         target, t1) ? 0 : -1;
+    }
+    if (flags & (1ULL << 36)) {
+        // Paired 7-float records: body followed by relative times (us) and velocity.
+        vrx::ControllerAcquisition gate{};
+        for (uint64_t i = 0; i < t0; ++i) {
+            const auto& meta = poses[2*i+1];
+            auto status = gate.Observe(1, uint64_t(meta.rotation[0])*1000,
+                                       uint64_t(meta.rotation[1])*1000,
+                                       poses[2*i], meta.position, poses[2*t0+i].position);
+            *anchor += 1ULL << (16 * unsigned(status));
+        }
+        return 0;
+    }
+    if (flags & (1ULL << 34)) {
+        using Gate = vrx::ControllerAcquisition;
+        Gate gate;
+        constexpr uint64_t ms = 1000000;
+        auto check = [&](unsigned t, unsigned capture, unsigned index, unsigned session = 1) {
+            return gate.Observe(session, t * ms, capture * ms, poses[index], {0, .012f, .016f}, {});
+        };
+        if (check(100, 50, 0) != Gate::Confirm || check(108, 50, 0) != Gate::Confirm) return 1;
+        if (check(117, 83, 1) != Gate::Discontinuity) return 2;
+        if (check(150, 116, 1) != Gate::Confirm || check(184, 150, 1) != Gate::Accept) return 3;
+        if (check(185, 116, 0) != Gate::Stale || check(190, 150, 1) != Gate::Accept) return 4;
+        if (gate.Observe(1, 191*ms, 150*ms-104, poses[1], {}, {}) != Gate::Accept ||
+                gate.Observe(1, 192*ms, 150*ms+52, poses[1], {}, {}) != Gate::Accept ||
+                gate.capture != 150*ms ||
+                gate.Observe(1, 193*ms, 150*ms-50001, poses[1], {}, {}) != Gate::Stale) return 7;
+        if (check(199, 150, 1, 2) != Gate::Confirm || check(250, 217, 1, 2) != Gate::Accept) return 5;
+        if (check(520, 490, 1, 2) != Gate::Confirm) return 6;
+        HeadPose3D flip = poses[1];
+        for (float& value : flip.rotation) value = -value;
+        if (gate.Observe(2, 570*ms, 540*ms, flip, {}, {}) != Gate::Accept) return 8;
+        flip.rotation = {0, 0, .70710678f, .70710678f};
+        if (gate.Observe(2, 580*ms, 550*ms, flip, {}, {}) != Gate::Discontinuity) return 9;
+        if (gate.Observe(2, 630*ms, 600*ms, flip, {}, {}) != Gate::Accept) return 10;
+        if (gate.Observe(2, 700*ms, 670*ms, poses[1], {}, {0, 0, -22}) != Gate::Accept) return 11;
+        return 0;
+    }
+    if (flags & (1ULL << 35)) {
+        unsigned hand = flags & 1;
+        vrx::GatewayButtonState state[2]{};
+        state[hand].address = 77;
+        vrx::ControllerGatewayEvent event{hand, 1, 300, 4, 2, 1.f, 0};
+        if (vrx::ApplyControllerGatewayEvent(event, state[hand]) || state[hand].controls.clicks
+                || state[hand].controls.trigger != 0 || state[hand ^ 1].Active(78)
+                || !state[hand].Active(77)) return 1;
+        event.component = 4;
+        if (vrx::ApplyControllerGatewayEvent(event, state[hand]) || state[hand].controls.trigger != 1) return 2;
+        for (float value : {0.1f, 0.2f, 1.f, 0.5f, 0.1f, 0.f}) {
+            event.factory_timestamp++;
+            event.value = value;
+            const float expected = value;
+            if (vrx::ApplyControllerGatewayEvent(event, state[hand]) ||
+                    state[hand].controls.trigger != expected) return 6;
+            vrx::NordicImuSample raw{};
+            raw.trigger = 10.f - value * 10.f;
+            raw.squeeze = 9.f;
+            vrx::ControllerButtonPacket sample{};
+            if (vrx::EncodeButtons(raw, hand, {}, sample) ||
+                    sample.controls.trigger != expected || sample.controls.squeeze != 0.1f)
+                return 7;
+        }
+        event.value = 1;
+        if (vrx::ApplyControllerGatewayEvent(event, state[hand])) return 8;
+        vrx::PendingButtons pending{};
+        vrx::ControllerButtonPacket packet{};
+        packet.address = 77;
+        packet.controls = state[hand].controls;
+        pending.Save(packet);
+        if (pending.Ready(78)) return 3;
+        packet.controls = {};
+        pending.Save(packet);
+        if (!pending.Ready(0) || pending.packet.controls.trigger != 0) return 4;
+        vrx::MetaPairedControllers fresh{};
+        unsigned delays = 0;
+        int code = vrx::AwaitPairedControllers(fresh, [&](auto& current) {
+            current.bound = {true, true};
+            current.size = 1;
+            current.controllers[0].address = 77;
+            current.controllers[0].connected = 1;
+            current.controllers[0].capabilities = hand ? 0x250 : 0x260;
+            return 0;
+        }, [&](int) { ++delays; return false; });
+        return code || delays || fresh.size != 1 ? 5 : 0;
+    }
+    if (flags & (1ULL << 33)) {
+        std::array<float, 4> rotation{};
+        int rc = vrx::RegisterControllerSample(poses[0], poses[1], poses[2], target, t1,
+                                               poses[3], rotation);
+        if (rc) return rc;
+        poses[3].position = vrx::ControllerAngularVelocityInQuest(poses[3], poses[4].position);
+        return 0;
+    }
+    if (flags & (1ULL << 32)) {
+        return vrx::CanPublishControllerPose(target, t1, t0, flags & 0xffff, flags & 0x10000)
+                ? 0 : -1;
+    }
+#endif
+    if (flags) {
+        vrx::qvr::SampleResponse response{};
+        response.rotation = poses[0].rotation;
+        response.position = poses[0].position;
+        response.target_ns = target;
+        response.captured_ns = t0;
+        response.sequence = 1;
+        response.quality = 1;
+        response.tracking_state = flags;
+        return vrx::qvr::ValidSample(response, t1, target) ? 0 : -1;
+    }
+#ifdef SYSTEM_EXT
+    std::array<float, 4> rotation{};
+    return vrx::RegisterControllerSample(poses[0], poses[1], poses[2], target, t1,
+                                         poses[3], rotation);
+#else
+    return vrx::ResolveFactoryHead(poses[0], t0, poses[1], t1, target,
+                                   kFactoryHeadCalibration, *anchor, poses[3]);
+#endif
+}
+
+// Android libm expects the Bionic stack protector. Fail the emulation on error.
+#ifdef SYSTEM_EXT
+extern "C" void* memset(void* dst, int value, size_t n) {
+    for (size_t i = 0; i < n; ++i) static_cast<volatile unsigned char*>(dst)[i] = value;
+    return dst;
+}
+extern "C" void* memcpy(void* dst, const void* src, size_t n) {
+    for (size_t i = 0; i < n; ++i) static_cast<volatile unsigned char*>(dst)[i] =
+        static_cast<const unsigned char*>(src)[i];
+    return dst;
+}
+#endif
+extern "C" void __stack_chk_fail() { __builtin_trap(); }

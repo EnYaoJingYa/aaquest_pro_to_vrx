@@ -24,7 +24,7 @@ TARGET = "7355d76c25c7eb1a8ab3d4d0c755ad5c9e6d89dfded32b4e2451fab5cdb2f717"
 SIZE = 1_213_002
 CERT_SHA = "221ee7de12fd99a6fe531d8e5c75e8190a82be7946fd779650e98a26393e0e68"
 LOCKS = {
-    "sources.lock.json": "21c8e24c458b30621cf321f51a1798775136ced53e0ea5a395e9b5f6c7fade12",
+    "sources.lock.json": "f29f1b7433957b50cafbadf0c53e1c34dc898bf756b455f6cffd402301b181dd",
     "toolchain.lock.json": "6e478ec9aa4a49e05e725337486d239cc5f95bc6bc258739b6d61adeec48526a",
 }
 # Original ZIP entry order and local DOS times, independent of the build host clock.
@@ -169,8 +169,11 @@ def _package(sdk: Path, work: Path, apk: Path) -> None:
     _run(work, *signer, "sign", "--key", KEYS / "container.pk8", "--cert", KEYS / "container.x509.pem",
          "--out", apk, aligned, signing=True)
     _run(work, *signer, "verify", "--verbose", apk, signing=True)
-    _verify(apk, TARGET)
-    require(apk.stat().st_size == SIZE, "Signed APK size mismatch")
+    with ZipFile(apk) as package:
+        require(package.testzip() is None, "Damaged signed APK")
+        for name in MEMBERS:
+            require(hashlib.sha256(package.read(name)).hexdigest() == digest(work / Path(name).name),
+                    "Signed APK differs from compiled member: " + name)
 
 
 def build(sdk: Path, output: Path) -> dict:
@@ -191,7 +194,7 @@ def build(sdk: Path, output: Path) -> dict:
         _package(sdk, work, apk)
         require(source_hashes() == sources, "Source changed during build")
         report = {
-            "status": "exact_pose_gateway_rebuilt", "sha256": digest(apk), "bytes": apk.stat().st_size,
+            "status": "pose_gateway_built", "sha256": digest(apk), "bytes": apk.stat().st_size,
             "artifact": apk.name, "package": recipe["package"], "version_code": recipe["version_code"],
             "version_name": recipe["version_name"], "sources": sources,
             "members": {name: digest(work / Path(name).name) for name in MEMBERS},

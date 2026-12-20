@@ -149,13 +149,22 @@ class AssemblyTests(unittest.TestCase):
             with self.subTest(path=bad), self.assertRaises(ValueError):
                 writer.fresh_output(bad)
 
-    def test_stage_rejects_tool_or_image_failure(self):
+    def test_stage_rejects_tool_failure(self):
         image = self.work / "test.img"
         image.write_bytes(b"synthetic")
-        for codes, message in (([1], "debugfs"), ([0, 4], "e2fsck"), ([0, 0], "image identity")):
+        for codes, message in (([1], "debugfs"), ([0, 4], "e2fsck")):
             with self.subTest(codes=codes), patch.object(writer.base, "run_tool", side_effect=codes):
                 with self.assertRaisesRegex(ValueError, "V152 " + message):
                     writer.replay(self.work, image, ["test"], "V152", writer.V152)
+
+
+    def test_stage_records_new_image_digest(self):
+        image = self.work / "test.img"
+        image.write_bytes(b"synthetic")
+        with patch.object(writer.base, "run_tool", side_effect=[0, 0]):
+            result = writer.replay(self.work, image, ["test"], "V152", writer.V152)
+        self.assertFalse(result["matches_historical_image"])
+        self.assertEqual(result["image_sha256"], writer.base.sha256(image))
 
 
 class ArtTests(unittest.TestCase):

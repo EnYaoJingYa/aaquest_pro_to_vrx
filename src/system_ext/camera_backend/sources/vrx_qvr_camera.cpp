@@ -45,6 +45,22 @@ constexpr int32_t accept_newer_frame = 1;
 // Lenovo 1154 releases shared tracking resources on a sibling Stop.
 // The two native pairs may read concurrently, but never detach under a lease.
 std::shared_mutex tracking_leases;
+// S1154 can invalidate every live stereo reader at once during a mux change.
+// Only classify a *native* tracking operation here. Never translate an
+// invalid publish buffer, calibration, command or consumer argument.
+constexpr int TrackingReadStatus(int raw, bool stereo) {
+    return stereo && raw == -EINVAL ? -EIO : raw;
+}
+
+int NativeTrackingRead(int raw, bool stereo, const char* stage) {
+    const int status = TrackingReadStatus(raw, stereo);
+    if (status != raw || raw == -EIO) {
+        __android_log_print(ANDROID_LOG_WARN, "VrxMetaCameraSource",
+            "native tracking stage=%s raw=%d status=%d", stage, raw, status);
+    }
+    return status;
+}
+
 constexpr bool RetryDroppedFrame(int code, unsigned consecutive) {
     return code == -7 && consecutive < 15; // QVR_CAM_DROPPED_FRAMENUMBER
 }
@@ -1205,12 +1221,16 @@ int QvrCamera::ReadColorPair(ConsumeQvrColorPair consume, void* context) {
     };
     status = deliver();
     const int released = device_ops_->release_frame(device_, frame.number);
-    if (status || released) {
+    if ((status && status != -EAGAIN) || released) {
         __android_log_print(ANDROID_LOG_ERROR, "VrxQvrCamera",
             "color pair frame=%d consume=%d release=%d last=%d", frame.number,
             status, released, last_frame_);
     }
-    if (released) { Stop(); return released; }
+    if (released) {
+        color_release_failed_ = true;
+        Stop();
+        return released;
+    }
     last_frame_ = std::max(last_frame_, frame.number);
     return status;
 }
@@ -1221,18 +1241,19 @@ int QvrCamera::ReadLatest(ConsumeQvrCameraFrame consume, void* context) {
     if (!consume) return -EINVAL;
     std::shared_lock lease(tracking_leases, std::defer_lock);
     if (tracking_ring_ids_[0]) lease.lock();
+    const bool stereo = tracking_ring_ids_[0] != 0;
     const int status = CaptureStatus();
-    if (status) return status;
+    if (status) return NativeTrackingRead(status, stereo, "state");
     // Descriptor IPC can wait on another client's teardown. Finish both
     // mappings before selecting a frame or acquiring any native pixels.
     if (tracking_ring_ids_[0]) {
         const int mapped = MapTrackingRings();
-        if (mapped) return mapped;
+        if (mapped) return NativeTrackingRead(mapped, stereo, "rings");
     }
     int32_t number = -1;
     const int latest = device_ops_->current_frame(device_, &number);
     if (latest != 0 || number < 0 || number == last_frame_) {
-        return latest != 0 ? latest : -EAGAIN;
+        return latest != 0 ? NativeTrackingRead(latest, stereo, "current") : -EAGAIN;
     }
     NativeFrame native{};
     QvrCameraClockSample clocks;
@@ -1253,7 +1274,7 @@ int QvrCamera::ReadLatest(ConsumeQvrCameraFrame consume, void* context) {
                 "skip unusable frame=%d consecutive=%u", number, dropped_frames_);
             return -EAGAIN;
         }
-        return acquired;
+        return NativeTrackingRead(acquired, stereo, "acquire");
     }
     dropped_frames_ = 0;
     int result = -ENODATA;
@@ -1292,13 +1313,14 @@ int QvrCamera::ReadLatest(ConsumeQvrCameraFrame consume, void* context) {
         const QvrCameraFrame frame{number, native.timestamp, native.width, native.height,
                                    {native.pixels, native.byte_count}, metadata, clocks};
         if (secondary_result && secondary_result != -ENODATA && secondary_result != -ENOTSUP)
-            result = secondary_result;
-        else if (readout_result && readout_result != -ENOTSUP) result = readout_result;
+            result = NativeTrackingRead(secondary_result, stereo, "exposure");
+        else if (readout_result && readout_result != -ENOTSUP)
+            result = NativeTrackingRead(readout_result, stereo, "readout");
         else result = consume(context, frame);
     }
     const int released = device_ops_->release_frame(device_, number);
     if (released != 0) {
-        return released;
+        return NativeTrackingRead(released, stereo, "release");
     }
     if (result == 0) {
         last_frame_ = number;
@@ -1308,7 +1330,12 @@ int QvrCamera::ReadLatest(ConsumeQvrCameraFrame consume, void* context) {
 
 int QvrCamera::Stop() {
     std::unique_lock detach(tracking_leases, std::defer_lock);
-    if (tracking_ring_ids_[0]) detach.lock();
+    // RGB owns rings 0x34/35, separate from both tracking pairs. Its
+    // long SDK stop must not block all tracking readers. Keep sibling
+    // tracking detaches exclusive, and serialize RGB against those detaches.
+    std::shared_lock rgb_stop(tracking_leases, std::defer_lock);
+    if (tracking_ring_ids_ == rgb_rings) rgb_stop.lock();
+    else if (tracking_ring_ids_[0]) detach.lock();
     dropped_frames_ = 0;
     CloseTrackingRings();
     if (!device_) {

@@ -1,0 +1,169 @@
+"""Regression coverage for running/standby transitions and frame stalls."""
+import json
+import sys
+from pathlib import Path
+import unittest
+from unittest.mock import Mock, patch
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from audit_tracking_sessions import audit
+from capture_vrx_compat import record, restore_tag, snapshot
+
+
+class TrackingReport(unittest.TestCase):
+    def test_camera_reopen_is_not_proof_of_tracking(self):
+        row = "1.033 3523 8355 native read stopped stream=tracking result=-22"
+        result = audit([
+            "0.5 VrApi : FPS=90/90,Tear=45,Stale=45,Stale2/5/10/max=0",
+            "0.6 native capture fault=-5 reopen=1 result=0 retained=0",
+            row, row, row.replace("8355", "8360"),
+            "1.040 native read stopped stream=color result=-22",
+            "1.045 native capture fault=-22 reopen=0 result=-22 retained=0",
+            "1.751 VIPER: Loss of 6DoF due to lack of image data",
+            "2.0 VrApi : FPS=89/90,Tear=45,Stale=44,",
+            "3.0 VrApi : FPS=20/90,Tear=45,Stale=5,",
+            "4.0 native tracking stage=acquire raw=-22 status=-5",
+            "4.1 VRX swap interval 0 requested",
+            "4.2 head session reset reason=service_changed",
+        ], [])
+        self.assertEqual(result["image_losses"], [{"time": 1.751, "tracking_stops_prior_2s": 2}])
+        self.assertEqual(result["to_3dof"], [])
+        self.assertEqual(result["camera_events"][-1]["raw"], -22)
+        self.assertEqual(result["camera_events"][-1]["status"], -5)
+        self.assertEqual(result["events"]["swap_interval_requested"], 1)
+        self.assertEqual(result["events"]["head_session_reset"], 1)
+        self.assertEqual(result["vrapi_stale_histogram_89_91_of_90"],
+                         {"before_stop": {45: 1}, "from_stop": {44: 1}})
+
+    def test_standby_is_distinct_from_running(self):
+        def transition(t, engine):
+            return {"ts": t, "event": "HMD-Tracking Level Update",
+                    "additional_data": {"new_level": "3dof", "engine_state": engine}}
+
+        record = json.dumps({
+            "h": "mWakefulness=Awake\nTracking Level: 6DOF (PT=1, PV=1, OT=1, OV=1) Valid: Yes",
+            "events": [transition(3100000, "Running"), transition(3100001, "Running"),
+                       transition(8800000, "Standby"),
+                       {"event": "HMD-Tracking Level Update", "additional_data": None}],
+        })
+        result = audit([f"2.31 31 {tid} return worker stopped result=-5" for tid in [1, 2, 3, 3]], [record])
+        self.assertEqual(result["valid_6dof_samples"], 1)
+        self.assertEqual([(x["engine"], x["recycle_exits_prior_2s"]) for x in result["to_3dof"]],
+                         [("Running", 3), ("Standby", 0)])
+
+    def test_capture_redacts_map_and_restores_tag_after_error(self):
+        raw = json.dumps({"messages": [{"ts": 100, "event": "LocalizationAttempt",
+                          "additional_data": {"loc_success": True, "map": "private-map"}}]})
+        result = snapshot(raw, "mWakefulness=Awake")
+        self.assertNotIn("private-map", str(result))
+        self.assertTrue(result["events"][0]["additional_data"]["loc_success"])
+        root = Path(__file__).resolve().parents[1]
+        (root / "out").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=root / "out") as directory, \
+                patch("capture_vrx_compat.subprocess.check_output") as run, \
+                patch("capture_vrx_compat.subprocess.Popen") as popen:
+            run.side_effect = ["VRX", "running", "boot", "I", "", "D", RuntimeError("snapshot failed"),
+                               "boot", "D", "", "I"]
+            popen.return_value.poll.return_value = None
+            with self.assertRaisesRegex(RuntimeError, "snapshot failed"):
+                record(["adb", "-s", "usb"], 1, Path(directory) / "test")
+            self.assertEqual(run.call_args_list[-2].args[0][-3:], ["setprop", "log.tag.VrxCompat", "I"])
+            popen.return_value.terminate.assert_called_once()
+
+    def test_cached_pose_is_distinct_from_fresh_tracking(self):
+        raw = ("Time: 259.47 Tracking Level: 6DOF (PT=1, PV=1, OT=1, OV=1) Valid: Yes\n"
+               "Controller SharedMemory (ossdk):    Right Id: sensitive\n"
+               "-------READ AS POSE-------- Time: 182.97 Tracking Level: 6DOF InHand: Yes Valid: Yes\n"
+               "Controller SharedMemory (ossdk):    Left Id: sensitive\n"
+               "-------READ AS POSE-------- Time: 259.43 Tracking Level: 6DOF InHand: Yes Valid: Yes")
+        samples = [snapshot(raw, "mWakefulness=" + state) for state in ("Awake", "Dozing")]
+        self.assertNotIn("sensitive", str(samples))
+        self.assertEqual(samples[0]["controllers"]["left"]["relative_age_ms"], 40)
+        report = audit([], [json.dumps(item) for item in samples])
+        self.assertEqual(report["awake_cached_controller_samples"], {"right": 1})
+        self.assertEqual(report["valid_6dof_samples"], 1)
+
+    def test_log_restore_only_same_session(self):
+        with patch("capture_vrx_compat.time.sleep"):
+            shell = Mock(side_effect=[OSError("disconnected"), "same", "D", "", ""])
+            restore_tag(shell, "same", "")
+            self.assertEqual(shell.call_args_list[-2].args, ("setprop", "log.tag.VrxCompat", "''"))
+            for values in (["rebooted"], ["same", "V"]):
+                shell = Mock(side_effect=values)
+                restore_tag(shell, "same", "I")
+                self.assertFalse(any(call.args[0] == "setprop" for call in shell.call_args_list))
+            with self.assertRaises(RuntimeError):
+                restore_tag(Mock(side_effect=OSError()), "same", "")
+
+    def test_interactive_floor_and_automatic_stationary_are_distinct(self):
+        logs = ["1.1 Attempting to bypass setup and directly create a new active Anchorless Stationary",
+                "1.2 Completed AutoStationary Setup with floor height: -0.88",
+                "2.0 [SetFloorHeight] Resetting Floor Height...-0.88",
+                "2.6 [SetFloorHeight] Set manual floor height to -1.60."]
+        result = audit(logs, [])
+        self.assertEqual(result["events"], dict(stationary_bypass=1, stationary_automatic=1,
+                                                reset_floor=1, manual_floor=1))
+        self.assertFalse(result["boundary_verified"])
+
+    def test_boundary_ray_window_and_trigger_evidence(self):
+        def step(ts, name):
+            return f"{ts} eventName[oculus_boundary_set_up_events_{name}] boundary_set_up_session_id[-1]"
+        flag = "SYSTEM_SHOULD_USE_GUARDIAN_RAY"
+        logs = ["0.9 carryover floor height -1.67", step(1, "set_floor_height"),
+                "1.5 pose_timeout hand=1", step(2, "enter_draw_step"),
+                f"2.01 Flags changed: A to A,{flag}", "2.2 VrxCompat input hand=1 trigger=0.986",
+                "2.2 VrxCompat input hand=1 trigger=0.986", step(4, "switch_to_stationary"),
+                f"4.01 Flags changed: A,{flag} to A", "4.2 VrxCompat input hand=0 trigger=1",
+                step(5, "complete_stationary"), "5.1 pose_timeout hand=0"]
+        report = audit(logs, [])
+        session, = report["boundary_sessions"]
+        self.assertEqual(session["timeouts"], [0, 1])
+        window, = session["ray_windows"]
+        self.assertEqual(window["seconds"], 2)
+        self.assertEqual(window["peak_trigger"], [None, 0.986])
+        self.assertEqual(window["trigger_samples"], [0, 1])
+        self.assertEqual(report["guardian"][0]["floor_m"], -1.67)
+        self.assertFalse(report["boundary_verified"])
+
+    def test_room_localization_does_not_prove_boundary(self):
+        sample = json.dumps({"h": "", "events": [{"event": "LocalizationAttempt",
+                            "ts": 1234000, "additional_data": {"loc_success": True}}]})
+        report = audit(["1.90 [OpenXR_Anchor] component enabled cannot be changed; 4",
+                        "1.91 [OpenXR_Anchor] component enabled cannot be changed; 1000269000",
+                        "1.92 [OpenXR_Anchor] component enabled cannot be changed; 40",
+                        "2.00 Skipping invalid anchorHandle",
+                        "2.01 Kicked off bulk re-registration of 1 slam anchors.",
+                        "2.11 ANCHOR_QUERY_FAILED", "2.11 ANCHOR_QUERY_FAILED",
+                        "2.12 Using default floor height (-1.22) recentered on HMD: -0.84"],
+                       [sample, sample])
+        self.assertEqual(report["immutable_component_requests"], {"bounded_3d": 1, "triangle_mesh": 1})
+        self.assertEqual(report["events"]["slam_anchor_reregistration"], 1)
+        self.assertEqual(report["events"]["anchor_query_failed"], 1)
+        self.assertEqual(report["events"]["invalid_anchor_handle"], 1)
+        self.assertEqual(report["guardian"][-1]["floor_m"], -0.84)
+        self.assertEqual(report["localizations"], [{"time": 1.23, "success": True}])
+        self.assertFalse(report["boundary_verified"])
+
+    def test_panel_does_not_count_as_button(self):
+        tag = "GuardianPassthroughMgr::RequestPassthroughWithTriggerStatusAndMethod"
+        events = audit([f"1.01 {tag} status: 2 and method: 5",
+                        f"1.02 {tag} status: 1 and method: 6",
+                        f"1.02 {tag} status: 1 and method: 6",
+                        "2.0 MR button pressed, but currently not allowed"], [])["events"]
+        self.assertEqual(events, {"mr_panel_enable": 1, "mr_button_disable": 1, "mr_button_denied": 1})
+
+    def test_invalid_color_is_distinct_from_mono_stall(self):
+        result = audit([
+            "1.0 streamControl command=0 result=0 outstanding=0 purpose=mr_monochrome",
+            "2.0 frames=2 native=2,0 committed=1",
+            "2.1 frames=2 native=5,0 committed=0",
+            "2.2 color pair frame=6 consume=0 release=-1",
+            "2.3 WatchdogProbe: Frame Color delayed for 1250ms",
+            "3.0 streamControl command=1 result=0 outstanding=0 purpose=mr_monochrome",
+            "4.0 streamControl command=0 result=0 outstanding=8 purpose=mr_monochrome",
+        ], [])
+        self.assertEqual([s["commits"] for s in result["monochrome_sessions"]], [1, 0])
+        self.assertEqual(result["events"]["rgb_release_failed"], 1)
+        self.assertEqual(result["max_watchdog_delay_ms"], {"Color": 1250, "Grayscale": 0})
+        self.assertTrue(result["user_validation_required"])

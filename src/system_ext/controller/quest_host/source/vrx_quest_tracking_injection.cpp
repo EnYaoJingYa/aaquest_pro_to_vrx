@@ -1,4 +1,5 @@
 #include "vrx_quest_tracking_injection.h"
+#include "vrx_controller_head_alignment.h"
 
 #include <android/binder_ibinder.h>
 #include <android/binder_parcel.h>
@@ -74,7 +75,8 @@ CallResult CallRemotePoseField(
     if (result.header == STATUS_OK && status != nullptr) {
         result.exception = AStatus_getExceptionCode(status);
         if (AStatus_isOk(status)) {
-            AParcel_readBool(reply, &result.accepted);
+            result.header = AParcel_readBool(reply, &result.accepted);
+            if (result.header != STATUS_OK) result.accepted = false;
         }
         AStatus_delete(status);
     }
@@ -98,17 +100,21 @@ public:
         DropBinder();
     }
 
-    bool Submit(unsigned hand, uint64_t address, const ControllerPose& pose,
+    bool Submit(unsigned hand, uint64_t address, uint64_t target_ns, const ControllerPose& pose,
                 const std::array<float, 3>& linear_velocity,
                 const std::array<float, 3>& angular_velocity,
                 const std::array<float, 3>& linear_acceleration) {
-        if (hand > 1 || !address) return false;
+        if (hand > 1 || !address || !ControllerTargetFresh(target_ns, MonotonicNs())) return false;
         std::lock_guard lock(mutex_);
         if (stopping_) return false;
         Sample& pending = pending_[hand];
+        if (pending.valid && pending.address == address && target_ns <= pending.target_ns)
+            return false;
         pending.valid = true;
+        pending.retry_at = {};
         pending.hand = hand;
         pending.address = address;
+        pending.target_ns = target_ns;
         pending.pose = pose;
         pending.linear_velocity = linear_velocity;
         pending.angular_velocity = angular_velocity;
@@ -125,6 +131,7 @@ public:
         if (stopping_) return;
         Sample& pending = pending_[hand];
         pending.valid = false;
+        pending.retry_at = {};
         pending.hand = hand;
         pending.sequence = ++sequence_;
         dirty_[hand] = true;
@@ -144,14 +151,27 @@ public:
 private:
     struct Sample {
         bool valid = false;
+        std::chrono::steady_clock::time_point retry_at{};
         unsigned hand = 0;
         uint64_t address = 0;
         uint64_t sequence = 0;
+        uint64_t target_ns = 0;
         ControllerPose pose{};
         std::array<float, 3> linear_velocity{};
         std::array<float, 3> angular_velocity{};
         std::array<float, 3> linear_acceleration{};
     };
+
+    static uint64_t MonotonicNs() {
+        using namespace std::chrono;
+        return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
+    }
+
+    bool CurrentLocked(const Sample& sample) const {
+        const auto& latest = pending_[sample.hand];
+        return !stopping_ && CanPublishControllerPose(sample.target_ns, MonotonicNs(),
+                                                      sample.sequence, latest.sequence, latest.valid);
+    }
 
     void Run() {
         while (true) {
@@ -159,12 +179,22 @@ private:
             std::array<bool, 2> deliver{};
             {
                 std::unique_lock lock(mutex_);
-                changed_.wait(lock, [&] {
-                    return stopping_ || dirty_[0] || dirty_[1];
-                });
-                if (stopping_) break;
+                using Clock = std::chrono::steady_clock;
+                // One rejected hand must never sleep the other's worker.
+                for (;;) {
+                    if (stopping_) return;
+                    auto due = Clock::time_point::max();
+                    for (unsigned hand = 0; hand < 2; ++hand) {
+                        if (dirty_[hand] && pending_[hand].retry_at < due)
+                            due = pending_[hand].retry_at;
+                    }
+                    if (due <= Clock::now()) break;
+                    if (due == Clock::time_point::max()) changed_.wait(lock);
+                    else changed_.wait_until(lock, due);
+                }
+                const auto now = Clock::now();
                 for (unsigned hand = 0; hand < 2; ++hand) {
-                    if (!dirty_[hand]) continue;
+                    if (!dirty_[hand] || pending_[hand].retry_at > now) continue;
                     samples[hand] = pending_[hand];
                     deliver[hand] = true;
                     dirty_[hand] = false;
@@ -178,28 +208,31 @@ private:
                         ALOGW("quest injection service unavailable hand=%u misses=%llu",
                               hand, (unsigned long long)service_misses_);
                     }
-                    {
-                        std::unique_lock lock(mutex_);
-                        if (!stopping_) {
-                            changed_.wait_for(lock, std::chrono::milliseconds(100));
-                        }
-                    }
                     RequireRetry(samples[hand]);
                     continue;
                 }
-                if (Publish(samples[hand])) {
-                    service_misses_ = 0;
-                } else {
-                    DropBinder();
-                    RequireRetry(samples[hand]);
+                // Service discovery and the other hand can block. Recheck
+                // immediately before the first transaction, outside any IPC.
+                {
+                    std::lock_guard lock(mutex_);
+                    if (!CurrentLocked(samples[hand])) continue;
                 }
+                const Delivery delivery = Publish(samples[hand]);
+                if (delivery == Delivery::Accepted) service_misses_ = 0;
+                if (delivery == Delivery::TransportError) DropBinder();
+                if (delivery == Delivery::Rejected || delivery == Delivery::TransportError)
+                    RequireRetry(samples[hand]);
             }
         }
     }
 
     void RequireRetry(const Sample& sample) {
         std::lock_guard lock(mutex_);
-        if (!stopping_ && pending_[sample.hand].sequence == sample.sequence) {
+        // One retry, only for this exact still-current sample. A newer
+        // submission cancels the delay and replaces the entire packet.
+        if (sample.retry_at == std::chrono::steady_clock::time_point{} && CurrentLocked(sample)) {
+            pending_[sample.hand].retry_at =
+                std::chrono::steady_clock::now() + std::chrono::milliseconds(8);
             dirty_[sample.hand] = true;
         }
     }
@@ -241,15 +274,20 @@ private:
         }
     }
 
-    bool Publish(const Sample& sample) {
+    enum class Delivery { Accepted, Rejected, Partial, TransportError };
+
+    Delivery Publish(const Sample& sample) {
         char device_id[32]{};
         std::snprintf(device_id, sizeof(device_id), "0x%llx",
                       (unsigned long long)sample.address);
 
-        const std::vector<float> position(
-                sample.pose.position.begin(), sample.pose.position.end());
+        HeadPose3D at_delivery{sample.pose.orientation, sample.pose.position};
+        const uint64_t receipt = MonotonicNs();
+        if (!ControllerAtDelivery(at_delivery, sample.linear_velocity, sample.angular_velocity,
+                                  sample.target_ns, receipt)) return Delivery::Rejected;
+        const auto& position = at_delivery.position;
         const std::vector<float> orientation(
-                sample.pose.orientation.begin(), sample.pose.orientation.end());
+                at_delivery.rotation.begin(), at_delivery.rotation.end());
         const std::vector<float> linear_acceleration(
                 sample.linear_acceleration.begin(),
                 sample.linear_acceleration.end());
@@ -297,7 +335,7 @@ private:
                 ALOGI("quest injection hand=%u address=%llu frames=%llu "
                       "accepted=1 pos=%.3f,%.3f,%.3f "
                       "quat=%.3f,%.3f,%.3f,%s "
-                      "linear_vel=%.3f,%.3f,%.3f angular_vel=%.3f,%.3f,%.3f",
+                      "linear_vel=%.3f,%.3f,%.3f angular_vel=%.3f,%.3f,%.3f target_ns=%llu delivery_us=%llu",
                       sample.hand, (unsigned long long)sample.address,
                       (unsigned long long)accepted_[sample.hand],
                       double(position[0]), double(position[1]),
@@ -307,9 +345,11 @@ private:
                       double(linear_velocity[1]), double(linear_velocity[2]),
                       double(angular_velocity[0]),
                       double(angular_velocity[1]),
-                      double(angular_velocity[2]));
+                      double(angular_velocity[2]), (unsigned long long)sample.target_ns,
+                      (unsigned long long)(receipt > sample.target_ns
+                            ? (receipt - sample.target_ns) / 1000 : 0));
             }
-            return true;
+            return Delivery::Accepted;
         }
 
         ++rejected_[sample.hand];
@@ -325,11 +365,18 @@ private:
                   int(orientation_result.transact),
                   int(orientation_result.accepted));
         }
-        return position_result.transact == STATUS_OK &&
-               orientation_result.transact == STATUS_OK &&
-               acceleration_result.transact == STATUS_OK &&
-               linear_velocity_result.transact == STATUS_OK &&
-               angular_velocity_result.transact == STATUS_OK;
+        // Five independent setters. Never replay a partially applied pose.
+        const bool any = position_result.accepted || orientation_result.accepted ||
+                acceleration_result.accepted || linear_velocity_result.accepted ||
+                angular_velocity_result.accepted;
+        const bool transport_error = position_result.transact != STATUS_OK ||
+                orientation_result.transact != STATUS_OK || acceleration_result.transact != STATUS_OK ||
+                linear_velocity_result.transact != STATUS_OK || angular_velocity_result.transact != STATUS_OK;
+        if (any) {
+            if (transport_error) DropBinder();
+            return Delivery::Partial;
+        }
+        return transport_error ? Delivery::TransportError : Delivery::Rejected;
     }
 
     std::mutex mutex_;
@@ -338,8 +385,6 @@ private:
     std::array<bool, 2> dirty_{};
     uint64_t sequence_ = 0;
     bool stopping_ = false;
-    std::thread worker_;
-
     void* library_ = nullptr;
     AIBinder* (*check_service_)(const char*) = nullptr;
     AIBinder_Class* binder_class_ = nullptr;
@@ -347,6 +392,7 @@ private:
     uint64_t service_misses_ = 0;
     std::array<uint64_t, 2> accepted_{};
     std::array<uint64_t, 2> rejected_{};
+    std::thread worker_;
 };
 
 QuestTrackingInjection::QuestTrackingInjection()
@@ -355,11 +401,11 @@ QuestTrackingInjection::QuestTrackingInjection()
 QuestTrackingInjection::~QuestTrackingInjection() = default;
 
 bool QuestTrackingInjection::Submit(
-        unsigned hand, uint64_t address, const ControllerPose& pose,
+        unsigned hand, uint64_t address, uint64_t target_ns, const ControllerPose& pose,
         const std::array<float, 3>& linear_velocity,
         const std::array<float, 3>& angular_velocity,
         const std::array<float, 3>& linear_acceleration) {
-    return impl_->Submit(hand, address, pose, linear_velocity, angular_velocity,
+    return impl_->Submit(hand, address, target_ns, pose, linear_velocity, angular_velocity,
                          linear_acceleration);
 }
 

@@ -117,7 +117,10 @@ private:
     int EncodeFrameSet(std::span<const MetaCameraCapturedPair> frames, MetaQueuedFrameSet& packet);
     bool IsCaptureThread() const noexcept;
     void Fail(int error) noexcept;
+    int StartLocked();
     int StopLocked();
+    unsigned capture_reopens_ = 0;
+    std::atomic<unsigned> committed_since_start_{0};
     struct CaptureSlot {
         MetaCameraFmqSource* source = nullptr;
         size_t index = 0;

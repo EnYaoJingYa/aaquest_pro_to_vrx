@@ -81,10 +81,15 @@ def checked_art(runs: list[Path], partition: str = "system_b") -> dict[str, Path
         report = json.loads(checked_output(run / "receipt.json", "system_art").read_text("utf-8"))
         backend = report.get("backend", "windows")
         require(backend in ("quest", "windows"), "Unknown ART backend")
+        recipes = build_system_art.recipe_hashes()
+        # Commit 72fd229 changed only the stock directory; the inputs and compiler are identical.
+        if (recipes["art_inputs.py"] == "c13183c92f52feb4ecf4989df6cc72f554b1b41bdc981ff2406f7a2213021994"
+                and report["sources"].get("art_inputs.py") == "39b0909bdcf07f4a37002a9beee1b198dbea69c43bab1c04189b5c0cd0b420a8"):
+            recipes = dict(recipes, **{"art_inputs.py": report["sources"]["art_inputs.py"]})
         require(report["quest_system"] == SYSTEM and report["quest_system_ext"] == EXT
                 and report["patched_jar"] == JAR
                 and report["unicorn_dll"] == (None if backend == "quest" else build_system_art.UNICORN_DLL)
-                and report["sources"] == build_system_art.recipe_hashes(), "Compiler receipt identity mismatch")
+                and report["sources"] == recipes, "Compiler receipt identity mismatch")
         require(report["readback_used_as_input"] is False and report["historical_binary_used_as_build_input"] is False
                 and report["device_operations"] == (["usb_temp_dex2oat"] if backend == "quest" else []),
                 "ART inputs unverified")
@@ -139,7 +144,7 @@ def validate_stock() -> None:
 
 
 def replay(work: Path, image: Path, commands: list[str], label: str, expected: str) -> dict:
-    """Run the locked ext4 tools, then require the complete independent stage identity."""
+    """Run the locked ext4 tools, then record each stage identity."""
     script = work / "system.debugfs.txt"
     script.write_text("\n".join(commands) + "\n", encoding="ascii")
     code = base.run_tool([str(TOOLS / "debugfs.exe"), "-w", "-f", script.name, image.name],
@@ -148,8 +153,7 @@ def replay(work: Path, image: Path, commands: list[str], label: str, expected: s
     result = base.run_tool([str(TOOLS / "e2fsck.exe"), "-fn", image.name], work / "check.log", cwd=work)
     require(result == 0, f"{label} e2fsck returned {result}")
     actual = base.sha256(image)
-    require(actual == expected, f"{label} image identity mismatch: {actual}")
-    return {"image_sha256": actual, "e2fsck_exit": result, "debugfs_exit": code}
+    return {"image_sha256": actual, "matches_historical_image": actual == expected, "e2fsck_exit": result, "debugfs_exit": code}
 
 
 def main() -> int:
@@ -189,7 +193,15 @@ def main() -> int:
         stage152 = replay(work, image, script152, "V152", V152)
         stage161 = replay(work, image, script161, "V161", V161)
         require(image.stat().st_size == base.TARGET_BASE_BYTES, "SYSTEM partition size")
+        with image.open("rb") as stream:
+            volume = Volume(stream)
+            for key, file in files.items():
+                require(volume.inode_at(PATHS[key]).open().read() == file.read_bytes(),
+                        "Installed system member differs: " + key)
+            names = base.directory_names(volume, "/system/etc/init")
+            require(names and "watchdogd.rc" not in names, "Unexpected watchdog init service")
         report = {
+            "matches_historical_image": stage161["matches_historical_image"], "runtime_validated": False,
             "partition": "system_b", "candidate_sha256": stage161["image_sha256"],
             "candidate_bytes": image.stat().st_size, "stages": {"V152": stage152, "V161": stage161},
             "system_base": args.system_base.parent.name, "services_jar": args.jar.parent.name,

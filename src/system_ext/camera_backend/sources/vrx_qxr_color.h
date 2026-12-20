@@ -92,6 +92,7 @@ public:
     int EncodeRig(std::span<const QvrCameraCalibrationBatch> tracking,
                   const MetaCameraCalibrationProfile& world,
                   std::span<const VrxColorNoise> noise, std::string& output);
+    bool ReleaseFailed() const { return camera_ && camera_->ColorReleaseFailed(); }
     int Read(ConsumeVrxColor consume, void* context);
     int Stop();
 

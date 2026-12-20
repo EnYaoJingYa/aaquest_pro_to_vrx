@@ -9,11 +9,14 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import struct
 import subprocess
+import tempfile
 import sys
 from hashlib import sha256
 from pathlib import Path
 from typing import BinaryIO
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
@@ -299,15 +302,160 @@ def verify_pair(partition: str, first: Path, second: Path) -> dict:
     }
 
 
+def _check_panel(library: bytes, timing: dict) -> None:
+    from src.odm.display.extract_panel_config import load_panel
+    inputs = ROOT / "inputs/vrx_1154/partitions"
+    panel = load_panel(inputs / "dtbo_a.img", inputs / "dtbo_b.img")
+    _expect(timing, **panel.report())
+    width, height, rate, pulse, back, front, *_ = panel.cells
+    period = (10**9 + rate // 2) // rate
+    expected = (width * 2, height, rate, pulse + back, height + pulse + back + front,
+                period, period // 50)
+    record = struct.pack("<8s7I", b"VRXDSI01", *expected)
+    require(library.endswith(record) and library.count(b"VRXDSI01") == 1,
+            "Embedded S1154 timing mismatch")
+    # Re-link from source independently of the build directory and its receipt.
+    sys.path.insert(0, str(ROOT / "src/odm/xr_apex"))
+    try:
+        import vrx_compositor_timing as compositor
+    finally:
+        sys.path.pop(0)
+    ndk = ROOT / "toolchain/local/android-sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin"
+    with tempfile.TemporaryDirectory(dir=ROOT / "out") as work:
+        code = compositor.assemble(ndk, Path(work), 0xA128D0, panel)
+    require(library[10_066_116:] == bytes(12) + code, "Unexpected compositor code or padding")
+
+
+def _check_compositor(library: bytes, baseline: str) -> None:
+    """Undo the display branches in memory and verify the rest of the XR runtime."""
+    # v74 optics stage has a single appended code page, 2244 bytes used.
+    require(len(library) >= 10_066_116, "Truncated VRX compositor")
+    table, = struct.unpack_from("<Q", library, 32)
+    require(table == 10_063_872, "Unexpected VRX compositor program table")
+    segment = table + 4 * 56
+    kind, flags, offset, address, _, size, memory, align = struct.unpack_from("<II6Q", library, segment)
+    require((kind, flags, offset, address, align) == (1, 5, table, 0xA12000, 4096)
+            and size == memory == len(library) - table and 2256 + 64 < size <= 4096,
+            "Invalid VRX compositor code page")
+    original = bytearray(library[:table + 2244])
+    struct.pack_into("<QQ", original, segment + 32, 2244, 2244)
+    for site, entry, instruction in ((0x4BC168, 0, 0x510412A8), (0x4BC340, 32, 0x51041113),
+                                     (0x4C73A0, 64, 0xF9403F20),
+                                     (0x47D308, 24, 0x2A1F03E1), (0x47D670, 56, 0x1A9FA7E1)):
+        branch, = struct.unpack_from("<I", library, site)
+        require(branch == (0x14000000 | ((address + 2256 + entry - site) // 4)),
+                f"Missing compositor timing branch at {site:#x}")
+        struct.pack_into("<I", original, site, instruction)
+    require(sha256(original).hexdigest() == baseline, "Unrelated VRX compositor changes")
+
+
+def verify_development(partition: str, paths: list[Path]) -> dict:
+    """Validate a development build against its own receipt, without a device dump."""
+    _verify_tools()
+    outputs = []
+    size = _read_json(ROOT / "tests/package_validation/readback_b_base_receipt.json")["partitions"][partition]["logical_bytes"]
+    images = [_output(partition, path) for path in paths]
+    require(len(images) in (1, 2) and len(set(images)) == len(images), "Expected distinct builds")
+    for image in images:
+        receipt = image.with_name("result.json")
+        before = _stamp(image), _stamp(receipt)
+        row = _read_json(receipt)
+        _expect(row, e2fsck_exit=0)
+        require(not row.get("error") and row.get("partition", partition) == partition, "Wrong build receipt")
+        digest, length = audit.stream_sha(image)
+        prefix = "" if partition == "odm_b" else "candidate_"
+        require(length == size, "Wrong partition length")
+        _expect(row, **{prefix + "sha256": digest, prefix + "bytes": size})
+        with image.open("rb") as stream:
+            tree = audit.snapshot(audit.Volume(stream))
+        if partition == "odm_b":
+            from recipes.images.odm_apex import build_xr_apex as xr
+            timing = row["compositor_timing"]
+            _expect(timing, baseline_sha256=xr.OPTICS_SERVER_SHA, mesh_sha256=xr.MESH_FINAL_SHA,
+                    runtime_validated=False)
+            path = "/apex/com.meta.xr.apex"
+            _expect(tree["entries"][path], mode="0o100644", uid=0, gid=0, size=xr.FINAL_APEX_BYTES,
+                    sha256=row["component_builds"]["apex"]["sha256"])
+            with image.open("rb") as stream:
+                apex = audit.Volume(stream).inode_at(path).open().read()
+            with ZipFile(io.BytesIO(apex)) as archive:
+                info = archive.getinfo("apex_payload.img")
+                require(info.file_size == 69 * 1024 * 1024, "Unexpected XR APEX payload size")
+                payload = audit.Volume(io.BufferedReader(io.BytesIO(archive.read(info))))
+            mesh = payload.inode_at("/etc/vrx_distortion.bin").open().read()
+            require(sha256(mesh).hexdigest() == timing["mesh_sha256"], "Unexpected VRX lens mesh")
+            member = "/priv-app/VrDriver/lib/arm64/libvrruntimeservice.so"
+            library = payload.inode_at(member).open().read()
+            require(sha256(library).hexdigest() == timing["runtime_sha256"], "Unexpected XR runtime")
+            _check_compositor(library, xr.OPTICS_SERVER_SHA)
+            _check_panel(library, timing)
+        if partition == "product_b" and "slice_count_y" in row.get("geometry_change", {}):
+            with image.open("rb") as stream:
+                prop = audit.Volume(stream).inode_at("/etc/build.prop").open().read()
+            _expect(row["geometry_change"], slice_count_y=1, viewport_width=4560,
+                    properties_sha256=sha256(prop).hexdigest())
+            settings = product.VIEWPORT + b"\n" + product.SLICE_COUNT
+            if "auto_stationary" in row["geometry_change"]:
+                _expect(row["geometry_change"], auto_stationary=False)
+                settings = product.VRX_SETTINGS
+            original = prop.replace(settings,
+                                    b"ro.ovr.timewarpViewportWidth=3600").replace(
+                                        b"persist.sys.usb.config=adb\n", b"persist.sys.usb.config=none\n")
+            require(sha256(original).hexdigest() == product.PROP_SHA and product.vrx_properties(original).replace(product.VRX_SETTINGS, settings) == prop,
+                    "Unexpected PRODUCT timewarp or unrelated property change")
+        if partition == "system_ext_b" and "controller_sha256" in row:
+            _expect(tree["entries"]["/bin/vrx-controller-scaffold"], sha256=row["controller_sha256"])
+            from recipes.images.system_ext_b import build_system_ext_b as ext
+            _expect(tree["entries"]["/" + ext.sources.POSE], sha256=row["pose_sha256"])
+            if "camera_sha256" in row:
+                camera = ext.sources.private_camera(row["camera"])[ext.CAMERA[1:]]
+                require(audit.stream_sha(camera)[0] == row["camera_sha256"], "Camera receipt mismatch")
+                _expect(tree["entries"][ext.CAMERA], sha256=row["camera_sha256"])
+            if "guardian_mr_button" in row:
+                with image.open("rb") as stream:
+                    verified = ext.guardian.verify(audit.Volume(stream))
+                require(verified == row["guardian_mr_button"], "Guardian native adaptation mismatch")
+                _expect(tree["entries"][ext.guardian.LIB], mode="0o100644", uid=0, gid=0,
+                        sha256=verified["library_sha256"])
+                g = ext.guardian
+                pairs = [group for group in tree["owners"]
+                         if any(path == g.LIB for path, _ in group)]
+                expected = [sorted([(g.APK, g.HEADER // g.PAGE + i), (g.LIB, i)])
+                            for i in range(verified["shared_pages"] + len(g.CHANGED)) if i not in g.CHANGED]
+                require(tree["shared_blocks"] and pairs == sorted(expected),
+                        "Unexpected physical page sharing in Guardian library")
+                apk_label = tree["entries"][g.APK]["xattrs"]
+                _expect(tree["entries"][g.LIB], xattrs=apk_label)
+                for directory in (g.APP + "/lib", g.DIR):
+                    _expect(tree["entries"][directory], mode="0o40755", uid=0, gid=0, xattrs=apk_label)
+            if "keylayout_sha256" in row:
+                require(audit.stream_sha(ext.KEY_SOURCE)[0] == row["keylayout_sha256"], "GPIO source changed")
+                _expect(tree["entries"][ext.KEYLAYOUT], mode="0o100644", uid=0, gid=0,
+                        sha256=row["keylayout_sha256"])
+        result = subprocess.run([str(TOOLS / "e2fsck.exe"), "-fn", str(image)], cwd=TOOLS,
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
+        require(result.returncode == 0, "Filesystem check failed")
+        require(before == (_stamp(image), _stamp(receipt)), "Build changed during validation")
+        outputs.append({"image": image.relative_to(ROOT).as_posix(), "sha256": digest, "bytes": size,
+                        "e2fsck_exit": 0, **{k: v for k, v in tree.items() if k not in ("entries", "owners")}})
+    return {"partition": partition, "status": "offline_checks_passed", "runtime_validated": False,
+            "outputs": outputs, "identical_images": None if len(images) == 1 else outputs[0]["sha256"] == outputs[1]["sha256"]}
+
+
 def main(argv: list[str] | None = None) -> int:
     """Print one JSON report to stdout and fail closed on any check error."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("partition", type=str.lower, choices=IMAGES)
     parser.add_argument("first", type=Path)
-    parser.add_argument("second", type=Path)
+    parser.add_argument("second", type=Path, nargs="?")
+    parser.add_argument("--development", action="store_true")
     args = parser.parse_args(argv)
     try:
-        report = verify_pair(args.partition, args.first, args.second)
+        if args.development:
+            report = verify_development(args.partition, [args.first] + ([args.second] if args.second else []))
+        else:
+            require(args.second is not None, "Historical comparison needs two builds")
+            report = verify_pair(args.partition, args.first, args.second)
     except (OSError, ValueError, TypeError, KeyError, IndexError, subprocess.SubprocessError) as exc:
         print(json.dumps({"status": "verification_failed", "partition": args.partition, "error": str(exc)}))
         return 1

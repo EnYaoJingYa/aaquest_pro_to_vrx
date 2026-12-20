@@ -2,6 +2,17 @@
 
 在工程根目录用 PowerShell 7 执行 `.\vrx.ps1 build`。默认离线构建一份 Virtual A/B 固件候选，自动生成运行名。删除整个 `out` 后可重新构建，需保留工程内的原厂输入、工具链、签名材料和 `reference/local/vrx_1154`。
 
+## 日常开发与验证
+
+五张逻辑镜像按当前源码构建。旧回读摘要仅作参考。原厂输入、工具链、签名和组件来源继续校验。开发时运行 `.\vrx.ps1 check` 和 `.\vrx.ps1 test`，再构建受影响的分区。
+
+```powershell
+.\vrx.ps1 build -Image system_ext.img -RunName pose-test
+.\vrx.ps1 verify -Target system-ext-b -RunName pose-test
+```
+
+`verify` 核对本轮构建记录、分区大小、文件树、共享块和文件系统。可选 `-SecondRunName` 用于对照另一次构建。实机功能由佩戴者验证，记录显示、透视、追踪、手柄与休眠唤醒情况。详情见[手柄定位和镜像检查](docs/SYSTEM_EXT_B_USAGE.md#acceptance)。
+
 ## 固件和单张镜像
 
 通过 `-ArtBackend` 选择 ART 编译位置，其他构建步骤均在 Windows 执行。默认 `windows` 完全离线。`quest` 需要 PATH 中有 adb，且仅连接一台已授权的 USB Quest Pro v74。构建会校验设备型号、版本、编译器、启动镜像及服务 JAR，在头显临时目录内编译并取回产物，清理当次临时文件。不会安装应用或刷机。设备不匹配时停止。
@@ -27,7 +38,7 @@
 
 固件目录为 `out/firmware/<运行名>/`。其中 `super.img` 保留 VRX 的 6 GiB 几何，十个逻辑分区表项共用一个物理分区。默认五张兼容系统镜像写在 B，A 的五项初始大小为 0，预留给 Virtual A/B 更新。没有两套同时可引导的系统。单张开发镜像输出在 `out/images/<运行名>/`，A 和 B 使用相同的系统内容。单张导出不修改现有 super。
 
-默认导出数量由内容决定。每张逻辑镜像与 VRX 1154 原厂 B 分区的锁定 SHA-256 比较，`super.img` 单独与原厂整图比较。与原厂相同的镜像不复制到本轮固件目录。即使没有变化，也生成 `manifest.json`，其中 `exported_images` 列出已导出的文件，`skipped_unchanged` 列出比较后跳过的文件。这个筛选只影响最终导出，不跳过构建依赖。12 月 18 日回读仍用于独立验收。
+默认导出数量由内容决定。每张逻辑镜像与 VRX 1154 原厂 B 分区的锁定 SHA-256 比较，`super.img` 单独与原厂整图比较。与原厂相同的镜像不复制到本轮固件目录。即使没有变化，也生成 `manifest.json`，其中 `exported_images` 列出已导出的文件，`skipped_unchanged` 列出比较后跳过的文件。这个筛选只影响最终导出，不跳过构建依赖。12 月 18 日回读只用于历史对照。
 
 `-IncludeStock` 同时导出未变化的系统镜像和 56 张原厂配套镜像，可与 `-ArtBackend quest` 同用。显式指定 `-Image` 时始终输出所选镜像。保留设备原有 GPT、校准、密钥和用户数据。未验证原厂 AVB 链对修改后分区的兼容性及设备启动、OTA 更新，禁止将候选目录当作已验证刷机包。
 
@@ -74,7 +85,7 @@ $parts = 'system-b','system-ext-b','product-b','vendor-b','odm-b'
 .\vrx.ps1 verify -RunName rebuild-a -SecondRunName rebuild-b
 ```
 
-`rebuild-a` 和 `rebuild-b` 是两次运行名，目标都是 B 槽。单分区复验时，给上面三条构建和验收命令都加上同一个 `-Target`。每轮共享依赖只执行一次。查看 `out/source_build/<运行名>/result.json` 了解本次实际执行的脚本。验证器对比两次独立输出，并分别核对 [12 月 18 日手动回读](docs/LOCAL_MANUAL_REFERENCE.md) 的 B 基础层。回读只用于验收，不合并 COW。
+`rebuild-a` 和 `rebuild-b` 是两次运行名，目标都是 B 槽。单分区复验时，给上面三条构建和验收命令都加上同一个 `-Target`。每轮共享依赖只执行一次。查看 `out/source_build/<运行名>/result.json` 了解本次实际执行的脚本。验证器逐份检查构建结果，另用 `identical_images` 记录两次输出是否相同。日常验证不读取[历史回读](docs/LOCAL_MANUAL_REFERENCE.md)。
 
 以上命令跳过固件导出。已有两轮完整构建时，可直接用各自的运行名执行最后一行。`verify` 只检查五个 B 槽逻辑分区，不检查整个 `super.img`、原厂配套分区或设备启动。此前五张镜像的双份核验结果见[验收记录](docs/B_SLOT_VERIFICATION_STATUS.md)。[实机功能](docs/FUNCTIONAL_ACCEPTANCE.md)仍待验证。
 

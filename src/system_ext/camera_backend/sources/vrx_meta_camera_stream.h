@@ -42,6 +42,7 @@ public:
     std::vector<MetaImageBufferDescriptor> SharedBuffers(uint32_t eye) const;
     int ImageLayouts(std::array<MetaCameraImageLayout, 2>& output) const;
     size_t Outstanding() const;
+    bool HasWritableSlot() const;
 private:
     int Reserve(size_t& index, uint64_t& generation);
     int Finish(size_t index, int status);

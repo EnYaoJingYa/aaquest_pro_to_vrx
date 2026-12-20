@@ -39,6 +39,21 @@ using android::hardware::Status;
 using Queue = android::hardware::MessageQueue<MetaPairedController,
         android::hardware::kSynchronizedReadWrite>;
 
+// Same temporary Android log tag as the Java gateway. No per-frame property reads.
+bool CompatTrace() {
+    static thread_local uint64_t next = 0;
+    static thread_local bool enabled = false;
+    const auto now = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    if (now >= next) {
+        char value[PROP_VALUE_MAX]{};
+        enabled = __system_property_get("log.tag.VrxCompat", value) == 1 &&
+                  (value[0] == 'D' || value[0] == 'V');
+        next = now + 500;
+    }
+    return enabled;
+}
+
 constexpr char kProvider[] = "vendor.oculus.hardware.sensors@1.0::IControllerProvider";
 
 class SubscriberDeath final : public IBinder::DeathRecipient {
@@ -161,6 +176,7 @@ struct SensorStream {
     static constexpr bool is_input = std::is_same_v<Packet, ControllerButtonPacket>;
     static constexpr auto label = is_input ? "ControllerInput" : "ControllerIMU";
     ControllerButtons previous[2]{};
+    PendingButtons retry[2]{};
     uint64_t address[2]{};
     uint64_t binding[2]{};
     sp<IBinder> client;
@@ -180,13 +196,13 @@ struct SensorStream {
     void Push(unsigned hand, const Packet& packet, uint64_t generation) {
         if (packet.tracking_ns < start || death->dead.load()) return;
         if constexpr (is_input) {
+            retry[hand].queued = false;
             if (address[hand] == packet.address && binding[hand] == generation &&
                     previous[hand] == packet.controls) return;
         }
         if (!queue->write(&packet, 1)) {
-            if constexpr (!is_input) {
-                if (wake) wake = signal.Wake();
-            }
+            if constexpr (is_input) retry[hand].Save(packet);
+            if (wake) wake = signal.Wake();
             if (++dropped == 1 || dropped % 5000 == 0) Report("full");
             return;
         }
@@ -201,6 +217,12 @@ struct SensorStream {
                 ALOGW("ControllerInput wake pid=%d hand=%u first=%d retry_eligible=%d status=%d",
                       pid, hand, first, int(transient), wake);
             }
+            if (CompatTrace() && (previous[hand].clicks != packet.controls.clicks ||
+                    previous[hand].trigger != packet.controls.trigger ||
+                    previous[hand].squeeze != packet.controls.squeeze))
+                ALOGI("VrxCompat input hand=%u pid=%d ns=%llu clicks=%x trigger=%.3f squeeze=%.3f wake=%d",
+                      hand, pid, (unsigned long long)packet.tracking_ns, packet.controls.clicks,
+                      double(packet.controls.trigger), double(packet.controls.squeeze), wake);
             address[hand] = packet.address;
             previous[hand] = packet.controls;
             binding[hand] = generation;
@@ -298,11 +320,15 @@ public:
         callbacks.pose = [this](const ControllerGatewayPose& sample) { GatewayPose(sample); };
         callbacks.invalid = [this](unsigned hand) { GatewayPoseInvalid(hand); };
         callbacks.event = [this](const ControllerGatewayEvent& event) { GatewayEvent(event); };
-        callbacks.connection = [this](bool connected) {
-            if (!connected) {
-                gateway_authoritative_ = false;
-                ClearGatewayButtons();
-            }
+        callbacks.reset_input = [this](unsigned hand) {
+            std::lock_guard lock(mutex_);
+            ResetInputLocked(hand, "session");
+        };
+        callbacks.connection = [this](bool) {
+            // A new socket can replace a dead peer before POLLHUP arrives.
+            std::lock_guard lock(mutex_);
+            for (unsigned hand = 0; hand < 2; ++hand)
+                if (gateway_buttons_[hand].last_event_ns) ResetInputLocked(hand, "socket");
         };
         gateway_ = std::make_unique<ControllerGatewayTransport>(std::move(callbacks));
         const int result = gateway_->Start();
@@ -540,6 +566,8 @@ private:
     void Bind(const MetaPairedControllers& observations) {
         const auto next = ResolveInputBindings(identities_, observations);
         if (identities_ == next) return;
+        for (unsigned hand = 0; hand < 2; ++hand)
+            if (identities_[hand] != next[hand]) ResetInputLocked(hand, "binding");
         identities_ = next;
         for (size_t i = 0; i < next.size(); ++i) addresses_[i] = next[i].address;
         ++generation_;
@@ -572,6 +600,7 @@ private:
             state = {};
             state.address = address;
         }
+        const bool first = !state.Active(address);
         const int result = ApplyControllerGatewayEvent(event, state);
         if (result) {
             if (++gateway_event_rejects_ == 1 || gateway_event_rejects_ % 100 == 0)
@@ -579,7 +608,10 @@ private:
                       result, event.identifier, event.component, event.hand);
             return;
         }
-        gateway_authoritative_ = true;
+        if (CompatTrace() && (first || event.component == 1 || event.component == 4))
+            ALOGI("VrxCompat event hand=%u first=%d seq=%u ns=%lld id=%d component=%d value=%.3f",
+                  event.hand, int(first), event.sequence, (long long)event.factory_timestamp,
+                  event.identifier, event.component, double(event.value));
         uint64_t tracking = arrival;
         if (event.factory_timestamp > 0
                 && static_cast<uint64_t>(event.factory_timestamp) <= arrival
@@ -588,15 +620,28 @@ private:
         PublishGatewayButtonsLocked(event.hand, address, state.controls, tracking, arrival);
     }
 
-    void ClearGatewayButtons() {
-        const uint64_t arrival = NowNs();
-        std::lock_guard lock(mutex_);
-        for (unsigned hand = 0; hand < 2; ++hand) {
-            auto& state = gateway_buttons_[hand];
-            const uint64_t address = state.address ? state.address : addresses_[hand];
-            if (address && state.controls != ControllerButtons{})
-                PublishGatewayButtonsLocked(hand, address, {}, arrival, arrival);
-            state = {};
+    void ResetInputLocked(unsigned hand, const char* reason) {
+        auto& state = gateway_buttons_[hand];
+        const auto address = addresses_[hand];
+        const uint64_t now = NowNs();
+        if (address) PublishGatewayButtonsLocked(hand, address, {}, now, now);
+        state = {};
+        if (CompatTrace()) ALOGI("VrxCompat reset hand=%u reason=%s", hand, reason);
+    }
+
+    void RetryInputsLocked() {
+        for (const auto& stream : inputs_) {
+            for (unsigned i = 0; i < 2; ++i) {
+                auto& pending = stream->retry[i];
+                if (!pending.queued) continue;
+                const auto packet = pending.packet;
+                if (!pending.Ready(addresses_[i]) ||
+                        !Selected(stream->client, stream->pid, packet.address)) {
+                    pending.queued = false;
+                    continue;
+                }
+                if (stream->queue->availableToWrite()) stream->Push(i, packet, generation_);
+            }
         }
     }
 
@@ -604,7 +649,6 @@ private:
         const uint64_t now = NowNs();
         {
             std::lock_guard lock(mutex_);
-            gateway_authoritative_ = true;
             gateway_poses_[sample.hand] = sample;
             ++gateway_pose_updates_[sample.hand];
             const uint64_t target =
@@ -662,6 +706,7 @@ private:
     }
 
     void PoseLoop() {
+        std::array<ControllerAcquisition, 2> acquisition{};
         std::array<bool, 2> lost{};
         std::array<uint64_t, 2> last_loss_ns{};
         std::array<uint64_t, 2> last_valid_ns{};
@@ -679,6 +724,7 @@ private:
                   hand, (unsigned long long)address,
                   (unsigned long long)now,
                   (unsigned long long)((now - last_valid_ns[hand]) / 1000000));
+            acquisition[hand] = {};
             lost[hand] = true;
             last_loss_ns[hand] = now;
             return true;
@@ -732,7 +778,9 @@ private:
                 if (!pending[hand]) continue;
                 const uint64_t address = GatewayAddress(hand);
                 if (address != addresses[hand]) {
+                    if (addresses[hand] && quest_injection_) quest_injection_->Invalidate(hand);
                     addresses[hand] = address;
+                    acquisition[hand] = {};
                     lost[hand] = false;
                     last_valid_ns[hand] = 0;
                 }
@@ -743,6 +791,7 @@ private:
                     if (address && !lost[hand]
                             && (!last_valid_ns[hand] || age >= kLossGraceNs)) {
                         if (quest_injection_) quest_injection_->Invalidate(hand);
+                        acquisition[hand] = {};
                         ALOGI("pose_loss hand=%u address=%llu timestamp=%llu age_ms=%llu",
                               hand, (unsigned long long)address,
                               (unsigned long long)now,
@@ -753,55 +802,85 @@ private:
                     continue;
                 }
                 HeadPose3D quest_head, lenovo_head, body, aligned;
-                // PoseInput carries the controller body/IMU pose. Quest's
-                // device profile applies its grip/aim local correction once.
-                // VRX's finalized grip pose already contains the VRX 42.34 deg
-                // local correction; injecting it here rotates the displayed
-                // controller mesh when the physical controller is straight.
-                // Keep the real body pose on this transport boundary.
+                // ITrackingDataInjectionService receives the remote body.
+                // Keep Lenovo's separate grip/aim transforms out of the
+                // world registration, including when the ring rests face down.
                 body.rotation = samples[hand].body.orientation;
                 body.position = samples[hand].body.position;
-                std::array<float, 4> quest_from_lenovo{0, 0, 0, 1};
-                int result = head_reader_->Sample(
-                    static_cast<uint64_t>(samples[hand].target_ns), quest_head, lenovo_head);
-                bool identity_fallback = false;
+                std::array<float, 4> quest_from_lenovo{};
+                const uint64_t target = static_cast<uint64_t>(samples[hand].target_ns);
+                const auto& sample = samples[hand];
+                const bool was_ready = acquisition[hand].ready;
+                const auto decision = ControllerTargetFresh(target, NowNs())
+                    ? acquisition[hand].Observe(sample.epoch, target, sample.measurement_ns,
+                                                body, sample.linear_velocity, sample.angular_velocity)
+                    : ControllerAcquisition::Stale;
+                if (decision != ControllerAcquisition::Accept) {
+                    if (was_ready && !acquisition[hand].ready && quest_injection_)
+                        quest_injection_->Invalidate(hand);
+                    if (CompatTrace() && (decision != ControllerAcquisition::Confirm || was_ready))
+                        ALOGI("VrxCompat hold hand=%u state=%d target=%llu capture=%lld",
+                              hand, int(decision), (unsigned long long)target,
+                              (long long)sample.measurement_ns);
+                    (void)timeout_expired(hand, NowNs());
+                    continue;
+                }
+                if (!was_ready && CompatTrace())
+                    ALOGI("VrxCompat acquired hand=%u epoch=%llu capture=%lld",
+                          hand, (unsigned long long)sample.epoch, (long long)sample.measurement_ns);
+                int result = head_reader_->Sample(target, quest_head, lenovo_head);
+                if (result == ControllerHeadReader::SessionReset) {
+                    // Both hands share the head reference. Discard this batch
+                    // and reacquire independently without losing pairing.
+                    for (unsigned side = 0; side < 2; ++side)
+                        if (quest_injection_) quest_injection_->Invalidate(side);
+                    acquisition = {};
+                    last_valid_ns = {};
+                    lost = {};
+                    break;
+                }
                 if (!result) {
-                    result = AlignControllerBodyToQuest(
-                        quest_head, lenovo_head, body, aligned, quest_from_lenovo);
+                    result = RegisterControllerSample(
+                        quest_head, lenovo_head, body, target, NowNs(), aligned, quest_from_lenovo);
                 }
-                if (result) {
-                    // Diagnostic only: expose the real VRX OpenXR pose without
-                    // the unavailable Quest-head registration to verify consumer
-                    // ownership. This is not a final coordinate transform.
-                    identity_fallback = true;
-                    const int head_result = result;
-                    aligned = body;
-                    result = 0;
-                    if (++identity_align_fallbacks_[hand] == 1
-                            || identity_align_fallbacks_[hand] % 1000 == 0)
-                        ALOGW("controller pose align diagnostic=identity hand=%u head_result=%d count=%llu "
-                              "quest_head=%.3f,%.3f,%.3f lenovo_head=%.3f,%.3f,%.3f "
-                              "raw_body=%.3f,%.3f,%.3f",
-                              hand, head_result,
-                              (unsigned long long)identity_align_fallbacks_[hand],
-                              double(quest_head.position[0]),
-                              double(quest_head.position[1]),
-                              double(quest_head.position[2]),
-                              double(lenovo_head.position[0]),
-                              double(lenovo_head.position[1]),
-                              double(lenovo_head.position[2]),
-                              double(body.position[0]),
-                              double(body.position[1]),
-                              double(body.position[2]));
-                }
-                if (!result && !identity_fallback) {
+                if (!result) {
                     const uint64_t aligned_count = ++aligned_samples_logged_[hand];
+                    if (CompatTrace() && aligned_count % 30 == 1) {
+                        // Keep all three references on one timestamp. Do not log
+                        // the room origin or substitute an aim pose for a body.
+                        const auto local = [&](const ControllerPose& point) {
+                            const auto& p = point.position;
+                            const auto& origin = lenovo_head.position;
+                            return Rotate3(Inverse4(Normalize4(lenovo_head.rotation)),
+                                {p[0]-origin[0], p[1]-origin[1], p[2]-origin[2]});
+                        };
+                        const auto raw = local(sample.body), grip = local(sample.grip);
+                        const auto aim = local(sample.aim);
+                        ALOGI("VrxCompat local hand=%u target=%llu body=%.4f,%.4f,%.4f "
+                              "grip=%.4f,%.4f,%.4f aim=%.4f,%.4f,%.4f side_y=%.5f,%.5f",
+                              hand, (unsigned long long)target,
+                              raw[0], raw[1], raw[2], grip[0], grip[1], grip[2],
+                              aim[0], aim[1], aim[2], HeadRelativeSideY(lenovo_head, body),
+                              HeadRelativeSideY(quest_head, aligned));
+                        const auto rotation = [&](const ControllerPose& point) {
+                            return Multiply4(Inverse4(Normalize4(lenovo_head.rotation)),
+                                             Normalize4(point.orientation));
+                        };
+                        const auto b = rotation(sample.body), g = rotation(sample.grip);
+                        const auto a = rotation(sample.aim);
+                        ALOGI("VrxCompat local_q hand=%u target=%llu capture=%lld "
+                              "body=%.4f,%.4f,%.4f,%.4f grip=%.4f,%.4f,%.4f,%.4f "
+                              "aim=%.4f,%.4f,%.4f,%.4f",
+                              hand, (unsigned long long)target, (long long)sample.measurement_ns,
+                              b[0], b[1], b[2], b[3], g[0], g[1], g[2], g[3],
+                              a[0], a[1], a[2], a[3]);
+                    }
                     if (aligned_count <= 3 || aligned_count % 600 == 0)
-                        ALOGI("controller align hand=%u source=quest-qvr aligned=%llu "
+                        ALOGI("controller align hand=%u source=quest-qvr aligned=%llu target_ns=%llu "
                               "quest_head=%.3f,%.3f,%.3f lenovo_head=%.3f,%.3f,%.3f "
                               "raw_body=%.3f,%.3f,%.3f raw_grip=%.3f,%.3f,%.3f "
-                              "final_body=%.3f,%.3f,%.3f",
-                              hand, (unsigned long long)aligned_count,
+                              "final_body=%.3f,%.3f,%.3f head_side_y=%.6f,%.6f",
+                              hand, (unsigned long long)aligned_count, (unsigned long long)target,
                               double(quest_head.position[0]),
                               double(quest_head.position[1]),
                               double(quest_head.position[2]),
@@ -816,19 +895,21 @@ private:
                               double(samples[hand].grip.position[2]),
                               double(aligned.position[0]),
                               double(aligned.position[1]),
-                              double(aligned.position[2]));
+                              double(aligned.position[2]),
+                              double(HeadRelativeSideY(lenovo_head, body)),
+                              double(HeadRelativeSideY(quest_head, aligned)));
                 }
                 if (!result) {
                     const auto linear = Rotate3(
                         quest_from_lenovo, samples[hand].linear_velocity);
-                    const auto angular = Rotate3(
-                        quest_from_lenovo, samples[hand].angular_velocity);
+                    const auto angular = ControllerAngularVelocityInQuest(
+                        aligned, samples[hand].angular_velocity);
                     const auto linear_acceleration = Rotate3(
                         quest_from_lenovo, samples[hand].linear_acceleration);
                     const ControllerPose pose{aligned.rotation, aligned.position};
                     result = quest_injection_
                             && quest_injection_->Submit(
-                                hand, address, pose, linear, angular,
+                                hand, address, target, pose, linear, angular,
                                 linear_acceleration)
                             ? 0 : -ENOTCONN;
                     if (!result) {
@@ -853,6 +934,7 @@ private:
                     if (!lost[hand]
                             && (!last_valid_ns[hand] || age >= kLossGraceNs)) {
                         if (quest_injection_) quest_injection_->Invalidate(hand);
+                        acquisition[hand] = {};
                         ALOGI("pose_loss hand=%u address=%llu timestamp=%llu "
                               "age_ms=%llu reason=%d",
                               hand, (unsigned long long)address,
@@ -866,7 +948,7 @@ private:
                               hand, result, (unsigned long long)pose_failures_[hand]);
                 } else {
                     lost[hand] = false;
-                    last_valid_ns[hand] = NowNs();
+                    last_valid_ns[hand] = std::min(target, NowNs());
                 }
             }
         }
@@ -888,8 +970,9 @@ private:
                 counts = {};
                 rejects = {};
             }
+            RetryInputsLocked();
             if (addresses_ == Addresses{}) {
-                condition_.wait(lock, [&] { return stopped_ || epoch != generation_; });
+                condition_.wait_for(lock, std::chrono::milliseconds(50), [&] { return stopped_ || epoch != generation_; });
                 continue;
             }
             if (!source) {
@@ -922,6 +1005,7 @@ private:
                     }
                     if (rc == -ENOTCONN) {
                         if (counts[i]) {
+                            ResetInputLocked(i, "radio");
                             identities_[i] = {};
                             addresses_[i] = 0;
                             force_refresh_ = true;
@@ -950,7 +1034,11 @@ private:
                         if (Selected(s->client, s->pid, packet.address)) s->Push(i, packet, epoch);
                     ControllerButtonPacket input;
                     if (EncodeButtons(sample, i, packet, input) == 0) {
-                        if (!gateway_authoritative_.load()) {
+                        auto& buttons = gateway_buttons_[i];
+                        if (!buttons.Active(addresses_[i])) {
+                            // Seed the first event delta with the last complete radio level.
+                            buttons.address = addresses_[i];
+                            buttons.controls = input.controls;
                             for (const auto& s : inputs_)
                                 if (Selected(s->client, s->pid, input.address))
                                     s->Push(i, input, epoch);
@@ -972,6 +1060,7 @@ private:
         bool have_state = false;
         auto refresh_after = std::chrono::steady_clock::time_point::min();
         int last_error = 0;
+        bool retry_snapshot = false;
         std::unique_lock lock(mutex_);
         while (!stopped_) {
             streams_.erase(std::remove_if(streams_.begin(), streams_.end(),
@@ -1035,6 +1124,14 @@ private:
                             observed.errors[0] || observed.errors[1] ? 2 : 15);
                 }
             }
+            // A live-slot change during a multi-call snapshot is normal on second-hand
+            // wake. Re-read once immediately before dropping the first hand's binding.
+            if (error == -EAGAIN && !retry_snapshot) {
+                retry_snapshot = true;
+                lock.lock();
+                continue;
+            }
+            retry_snapshot = false;
             if (error && error != last_error) ALOGW("state stream: Nordic read failed (%d)", error);
             last_error = error;
             lock.lock();
@@ -1066,13 +1163,11 @@ private:
     std::vector<std::shared_ptr<Subscription>> streams_;
     uint64_t revision_ = 0;
     bool stopped_ = false;
-    std::thread worker_, motion_;
     std::array<GatewayButtonState, 2> gateway_buttons_{};
     std::array<ControllerGatewayPose, 2> gateway_poses_{};
     std::array<uint64_t, 2> gateway_pose_updates_{};
     std::array<uint64_t, 2> gateway_pose_invalid_{};
     uint64_t gateway_event_rejects_ = 0;
-    std::atomic<bool> gateway_authoritative_{false};
     std::unique_ptr<ControllerGatewayTransport> gateway_;
     std::unique_ptr<ControllerHeadReader> head_reader_;
     std::unique_ptr<QuestTrackingInjection> quest_injection_;
@@ -1082,11 +1177,11 @@ private:
     std::array<bool, 2> pose_mailbox_valid_{};
     std::array<bool, 2> pose_pending_{};
     std::array<uint64_t, 2> pose_failures_{};
-    std::array<uint64_t, 2> identity_align_fallbacks_{};
     std::array<uint64_t, 2> aligned_samples_logged_{};
     std::array<uint64_t, 2> pose_input_logged_{};
     bool pose_stopped_ = false;
-    std::thread pose_worker_;
+    // Workers can access all state above as soon as construction starts.
+    std::thread worker_, motion_, pose_worker_;
 };
 
 StatePublisher& Publisher() {

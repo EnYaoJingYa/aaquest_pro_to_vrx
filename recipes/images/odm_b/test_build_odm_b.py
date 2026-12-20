@@ -93,6 +93,7 @@ class OdmBRecipeTests(unittest.TestCase):
         args = recipe.parse_args([
             "--source", "source.img", "--quest-odm", "quest-odm.img",
             "--quest-vendor", "quest-vendor.img", "--quest-system", "quest-system.img",
+            "--vrx-dtbo-a", "dtbo_a.img", "--vrx-dtbo-b", "dtbo_b.img",
             "--vrx-persist", "persist.img", "--vndk-apex", "vndk.apex",
             "--headers", "headers.tgz", "--runtime-keys", "keys",
             "--toolchain", "ext4", "--ext4-module", "ext4py",
