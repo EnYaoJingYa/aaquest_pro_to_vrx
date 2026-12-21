@@ -8,6 +8,103 @@ from pathlib import Path
 import re
 
 
+class HandTrace:
+    """Separate bare-hand inference from controller poses and camera availability."""
+
+    def __init__(self):
+        self.events = collections.Counter()
+        self.timeline = collections.deque(maxlen=80)
+        self.samples = collections.deque(maxlen=150)
+        self.observations = collections.Counter()
+        self.guidebook = set()
+
+    def sample(self, row):
+        """Preserve individual observations, including missing or stale inputs."""
+        engine = row.get("bare_hands")
+        if row.get("transport_gap") or ("session" in row and row["session"] is None):
+            self.observations["interrupted"] += 1
+            return
+        query = row.get("guidebook_at_start")
+        if query in ("resolved", "not_resolved", "unknown"):
+            self.guidebook.add(query)
+        if not engine:
+            return
+        if "mWakefulness=Awake" not in row.get("h", "") or row.get("mounted") is False:
+            self.observations["not_observed_awake"] += 1
+            return
+        self.observations["engine_reports"] += 1
+        if engine.get("assets_ready") is False:
+            self.observations["assets_not_ready"] += 1
+        if engine.get("camera_fps", 0) > 0:
+            self.observations["camera_rate_positive"] += 1
+        if engine.get("process_fps", 0) > 0:
+            self.observations["processing_rate_positive"] += 1
+        # valid_hand_poses can be historical. Keep the pair as reported,
+        # never infer current visibility, gestures or acceptance from it.
+        self.samples.append({"time": row.get("sample_time"), "session": row.get("session"),
+                             "mounted": row.get("mounted"), "engine": engine})
+
+    def feed(self, ts, line):
+        def note(event, **data):
+            self.events[event] += 1
+            self.timeline.append(dict(time=ts, event=event, **data))
+
+        if "TrackingFidelityService: Request(s)=" in line:
+            match = re.search(r"\bhands:(\d+)\b[^}]*\}, Mux mode idx=(\d+), name=([^,]*), score=(-?\d+)", line)
+            if match:
+                level, idx, name, score = match.groups()
+                invalid = not name or int(score) == -(1 << 31)
+                note("invalid_mux" if invalid else "mux_selection", level=int(level),
+                     index=int(idx), score=int(score), hand_mode=name == "handTracking")
+        elif "VrxMetaCameraStream:" in line:
+            control = re.search(r"streamControl command=([012]) result=(-?\d+) .*purpose=hand\b", line)
+            recycled = re.search(r"hand recycled=(\d+) outstanding=(\d+)", line)
+            if control:
+                op = ("start", "stop", "release")[int(control[1])]
+                note("stream_error" if int(control[2]) else "stream_" + op,
+                     command=op, result=int(control[2]))
+            elif recycled:
+                note("frame_return", queue_total=int(recycled[1]), outstanding=int(recycled[2]))
+            elif "return worker stopped" in line and re.search(r"\bpurpose=hand\b", line):
+                note("return_error")
+        elif "HandTracker: BinderClientNDK: Connected to oculus.internal.tracking.IHandTrackingService/" in line:
+            note("client_connected")
+        elif "mHandTrackingEnabled?:" in line:
+            match = re.search(r"mHandTrackingEnabled\?: (true|false)", line)
+            if match:
+                note("notification_setting", enabled=match[1] == "true")
+        elif "Hands Pinch while in Controllers_Only mode" in line:
+            note("pinch_during_controller_mode")
+        elif "HANDTRACKING" in line:
+            change = re.search(r"Input preference '(HandTrackingEnabled|HandTrackingOptIn|"
+                               r"HandTrackingAutoTransition)' changed from \S+ to (true|false|1|0)\b",
+                               line, re.IGNORECASE)
+            status = re.search(r"HANDTRACKING hand (\d+) status set to "
+                               r"(Tracked|Disabled|Occluded|OutOfView|TooBright|TooDarkFMM|TooDark)\b", line)
+            if "Input preference 'ManualHandTrackingRequestSignal' was toggled" in line:
+                note("manual_request")
+            elif change:
+                note("preference_change", preference=change[1], enabled=change[2].lower() in ("true", "1"))
+            elif status:
+                note("hand_status", index=int(status[1]), status=status[2])
+            elif "Tracking Service reports hands ENABLED" in line:
+                note("runtime_enabled")
+            elif "Tracking Service reports hands DISABLED" in line:
+                note("runtime_disabled")
+            elif "Switching to Hands only mode" in line:
+                note("hands_selected")
+            elif "Switching to Tracked Remotes only" in line:
+                note("controllers_selected")
+            elif "NaN value present" in line:
+                note("invalid_hand_data")
+
+    def report(self):
+        return {"counts": dict(self.events), "recent": list(self.timeline),
+                "guidebook_at_start": sorted(self.guidebook),
+                "snapshot_counts": dict(self.observations), "snapshots": list(self.samples),
+                "pointing_and_pinch_verified": False, "user_validation_required": True}
+
+
 class PassthroughTrace:
     """Temporal association only. A committed camera pair does not prove scanout."""
 
@@ -247,6 +344,7 @@ class HeadProgress:
 
 def audit(log, snapshots):
     passthrough = PassthroughTrace()
+    hands_trace = HandTrace()
     boundary = BoundaryTrace()
     counts = collections.Counter()
     worst = {"Color": 0, "Grayscale": 0}
@@ -283,6 +381,9 @@ def audit(log, snapshots):
     seen = set()
     for line in log:
         if not any(key in line for key in ("return worker stopped", "color pair frame=",
+                                            "TrackingFidelityService: Request(s)=", "VrxMetaCameraStream:",
+                                            "HandTracker: BinderClientNDK: Connected", "mHandTrackingEnabled?:",
+                                            "HANDTRACKING", "Hands Pinch while in Controllers_Only mode",
                                             "textures are invalid", "reopen=", "WatchdogProbe",
                                             "streamControl command=", "frames=2 native=",
                                             "MR button pressed", "pose_timeout hand=",
@@ -336,6 +437,7 @@ def audit(log, snapshots):
             camera.append({"time": timestamp, "stage": "center_skew", "skew_ns": int(skew[1]),
                            "rejected_so_far": int(skew[2])})
         boundary.feed(timestamp, line)
+        hands_trace.feed(timestamp, line)
         if "SCTRL" in line:
             gap = re.search(r"Image delta time is abnormal: ([0-9]+(?:\.\d+)?)", line)
             if gap:
@@ -453,6 +555,7 @@ def audit(log, snapshots):
         head = row["h"]
         reported = bool(re.search(r"Tracking Level: 6DOF \(PT=1, PV=1, OT=1, OV=1\)\s+Valid: Yes", head))
         progress.feed(row, reported)
+        hands_trace.sample(row)
         if "mWakefulness=Awake" in head and "Tracking Level:" in head:
             samples += 1
             for side, data in row.get("controllers", {}).items():
@@ -504,6 +607,7 @@ def audit(log, snapshots):
             "guardian": guardian[-100:], "boundary_verified": False,
             "boundary_sessions": list(boundary.sessions.values()),
             "localizations": [{"time": t, "success": ok} for t, ok in sorted(localizations.items())],
+            "bare_hands": hands_trace.report(),
             "passthrough_attempts": passthrough.attempts, "passthrough_visible_verified": False,
             "monochrome_sessions": starts, "user_validation_required": True}
 

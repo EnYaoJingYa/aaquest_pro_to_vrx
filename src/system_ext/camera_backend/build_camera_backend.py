@@ -159,8 +159,6 @@ def main(argv=None, *, fresh_links=None):
     source = core.confined(HERE / "sources")
     assembly = source / ASSEMBLY
     links = link_files(core, lock, STOCK_LIBS, GSI_LIBS, fresh_links)
-    for name, sha in lock["ordinary_catalog"].items():
-        verified(core.confined(HERE / "catalog" / name), sha)
     approved = None
     if a.compile_independent:
         out = core.confined(ROOT / "out/camera_backend" / a.run_id)

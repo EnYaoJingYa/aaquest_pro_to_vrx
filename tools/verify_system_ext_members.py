@@ -116,14 +116,15 @@ def private_camera(tag: str) -> dict[str, Path]:
     linked = pair.backend.load(exe.with_name("receipt.json"))
     pair.service.check_executable(exe)
     pair.backend.verified(pair.service.HERE / "vrx_meta_camera_service.cpp", pair.service.SOURCE_SHA256)
-    pair.backend.verified(pair.HERE / "catalog/vrx_meta_camera_mux_catalog.h", pair.service.CATALOG_SHA256)
+    catalog = pair.service.schedule.current_catalog()
+    pair.service.schedule.check_embedded(exe, catalog)
     require(build.get("deployment_eligible") is False and not build.get("historical_binary_used_as_build_input")
             and linked.get("linked_backend_sha256") == pair.backend.digest(lib)
             and linked.get("mode") == "standalone_service" and linked.get("device_operations") == []
             and linked.get("readback_used_as_input") is False and linked.get("deployment_eligible") is False
             and linked.get("service") == data["members"]["bin/" + exe.name]
             and linked.get("source_sha256") == pair.service.SOURCE_SHA256
-            and linked.get("catalog_sha256") == pair.service.CATALOG_SHA256
+            and linked.get("catalog_sha256") == sha256(catalog).hexdigest()
             and linked.get("source_lock_sha256") == build["source_lock_sha256"]
             and linked.get("service_link_exit") == 0,
             "Camera service and backend receipts disagree")
@@ -133,7 +134,7 @@ def private_camera(tag: str) -> dict[str, Path]:
         pair.backend.verified(pair.HERE / "sources" / name, pin)
     staging._owner_acl(root, protected)
     sources = (Path(pair.__file__), Path(pair.backend.__file__), Path(pair.service.__file__),
-               Path(pair.calibration.__file__), Path(pair.pose.__file__),
+               Path(pair.service.schedule.__file__), Path(pair.calibration.__file__), Path(pair.pose.__file__),
                pair.HERE / "build2-ordinary-lock.json", pair.HERE.parent / "controller-local-toolchain-lock.json")
     current = {p.relative_to(ROOT).as_posix(): build_system_ext_native.sha_file(p) for p in sources}
     require(data["sources"] == current, "Camera recipe or source lock changed")

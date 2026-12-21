@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
@@ -18,7 +19,8 @@ ROOT = HERE.parents[2]
 BACKEND = HERE.parent / "camera_backend"
 TARGET = "vrx-meta-camera-service"
 SOURCE_SHA256 = "d229ff320a4e5e6da7d2ac0ebd60bcd50a2706736b57176b846834ae9a858c52"
-CATALOG_SHA256 = "dd4e6c32b9e09ee74ab288c457424e410a2ae381bc5670b1e3c2244ff875139b"
+sys.path.insert(0, str(ROOT / "src/system_recovery/camera_catalog"))
+import generate_camera_catalog as schedule
 STOCK_LIBS = ("liblog.so", "vendor.oculus.hardware.sensors@1.0.so")
 GSI_LIBS = ("libc++.so", "libhidlbase.so", "libutils.so")
 CRT = ("crtbegin_dynamic.o", "crtend_android.o")
@@ -112,8 +114,7 @@ def main(argv=None, *, fresh_links=None):
             if Path(name).name != name:
                 raise ValueError("Invalid pinned source member")
             support.verified(core.confined(includes / name), pin)
-        catalog = support.verified(core.confined(BACKEND / "catalog/vrx_meta_camera_mux_catalog.h"),
-                                   CATALOG_SHA256)
+        catalog = schedule.current_catalog()
         archive = core.confined(ROOT / "toolchain/local/controller-aosp-headers-2df3781.tar.gz")
         libs = support.link_files(core, lock, STOCK_LIBS, GSI_LIBS, fresh_links)
         result = private / ("service-" + a.run_id)
@@ -124,7 +125,7 @@ def main(argv=None, *, fresh_links=None):
             support.stage_private_headers(archive, stage, core)
             for name, lib in libs.items():
                 shutil.copyfile(lib, stage / name)
-            shutil.copyfile(catalog, stage / catalog.name)
+            (stage / "vrx_meta_camera_mux_catalog.h").write_bytes(schedule.header_bytes(catalog))
             env = dict(os.environ) | {key: str(stage) for key in ("TMP", "TEMP", "TMPDIR")}
             command = [
                 str(clang), "--target=aarch64-linux-android32", "-std=c++20", "-O2",
@@ -146,9 +147,10 @@ def main(argv=None, *, fresh_links=None):
                                   "undefined_count":run.stderr.count(b"undefined symbol:")}))
                 return 2
         check_executable(target)
+        schedule.check_embedded(target, catalog)
         actual = support.fmt(target, 3)
         record = {"mode": "standalone_service", "service": actual,
-                  "source_sha256": support.digest(source), "catalog_sha256": support.digest(catalog),
+                  "source_sha256": support.digest(source), "catalog_sha256": hashlib.sha256(catalog).hexdigest(),
                   "source_lock_sha256": support.digest(BACKEND / "build2-ordinary-lock.json"),
                   "service_link_exit": run.returncode,
                   "linked_backend_sha256": support.digest(selected_backend), "readback_used_as_input": False,

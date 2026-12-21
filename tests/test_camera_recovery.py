@@ -1,13 +1,17 @@
 """Execute production camera recovery branches with injected SDK and FMQ failures."""
 from pathlib import Path
+import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 
 from test_controller_registration import NDK, ROOT, IDENTITY, execute
 
 SOURCE = ROOT / "src/system_ext/camera_backend/sources"
+sys.path.insert(0, str(ROOT / "src/system_recovery/camera_catalog"))
+from generate_camera_catalog import current_catalog
 
 
 def body(name, signature, end):
@@ -55,6 +59,39 @@ class CameraRecovery(unittest.TestCase):
     def check_case(self, case):
         code, _, _ = execute(self.elf, [IDENTITY], flags=case)
         self.assertEqual(code, 0, f"failure injection {case}, check {code}")
+
+    def test_hand_camera_catalog_matches_production_for_either_exposure_phase(self):
+        mode, = json.loads(current_catalog())["cameraSystems"]["worldTracking"]["modes"]
+        slots = {p["name"]: p["slots"] for p in mode["purposes"]}
+        self.assertEqual(slots["hand"], slots["iot"])
+        mask = sum(1 << slot for slot in slots["hand"])
+        code = r"""
+#include "vrx_camera_slots.h"
+using namespace vrx;
+static_assert(VrxSlotMask("hand") == HAND_MASK);
+static_assert(VrxSlotMask("iot") == HAND_MASK);
+static_assert(VrxExposureSlot(HAND_MASK, -1, false) == -1);
+static_assert([] {
+    for (int phase : {0, 1}) {
+        unsigned seen = 0;
+        for (int frame = 0; frame < 8; ++frame) {
+            bool ir = (frame & 1) == phase;
+            auto pulse = ir ? VrxFixedPulse(309344, 98) : VrxFixedPulse(2000000, 200);
+            int slot = VrxExposureSlot(HAND_MASK, frame, pulse);
+            if (ir && slot != -1) return false;
+            if (!ir) {
+                if ((slot != 0 && slot != 2) || kVrxFrameTags[slot] != 1) return false;
+                seen |= 1u << slot;
+            }
+        }
+        if (seen != HAND_MASK) return false;
+    }
+    return true;
+}());
+"""
+        subprocess.run([NDK / "bin/clang++.exe", "--target=aarch64-linux-android32",
+                        "-std=c++20", "-fsyntax-only", "-I", SOURCE, "-x", "c++", "-"],
+                       input=code.replace("HAND_MASK", str(mask)), text=True, check=True)
 
     def test_capture_eio_preserves_recycle_and_resumes(self):
         self.check_case(1)

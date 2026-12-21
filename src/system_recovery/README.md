@@ -6,7 +6,7 @@
 
 | 脚本 | 参数或测试范围 |
 | --- | --- |
-| [世界追踪目录](camera_catalog/generate_camera_catalog.py) | `--run-id catalog-01`，输入为 Quest Pro 原厂 ODM 的 `configv2.json`，复核 [751 字节目录证据](../../docs/SYSTEM_EXT_B_CAMERA_USAGE.md) |
+| [世界追踪目录](camera_catalog/generate_camera_catalog.py) | `--run-id catalog-01`，从 Quest Pro 原厂 ODM 的 `configv2.json` 导出[手控与头部追踪配置](../../docs/SYSTEM_EXT_B_CAMERA_USAGE.md)，正式构建无需预先导出 |
 | [双目曝光编码](camera_exposure/build_camera_exposure.py) | `--run-id exposure-01`，加 `--sdk-root` 可运行主机测试 |
 | [曝光流水线](camera_exposure_pipeline_test/run_camera_exposure_test.py) | `--run-id pipeline-01 --sdk-root <主机工具目录>`，检查解码、数值边界与编码 |
 | [双彩色时钟](color_timing/build_camera_color_clock.py) | `--run-id timing-01`，用调用方提供的时钟样本、快门元数据与修正量验证 |

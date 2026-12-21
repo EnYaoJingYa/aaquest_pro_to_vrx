@@ -18,10 +18,34 @@
 | `camera-profile` | 生成通道和方向配置 |
 | `camera-init-rc` | 生成相机启动声明 |
 | `system-ext-vintf` | 生成框架 VINTF 接口清单 |
-| `camera-catalog` | 从 Quest 原厂 ODM 的相机配置生成 751 字节的世界追踪目录 |
+| `camera-catalog` | 从 Quest Pro v74 原厂 ODM 独立导出世界追踪配置，供排查使用。正式服务编译时直接从原厂输入生成 |
 | `camera-core`、`camera-backend-independent` | 诊断独立编译单元，不能代替完成链接的服务和后端 |
 
 相机后端与服务从锁定源码和本机工厂输入编译。服务回执记录本次链接的后端、服务源码、目录和源码锁。装配时核对 ARM64 ELF、私有目录权限和本次回执，最终从镜像读取两个成员逐一核对。
+
+### Quest 裸手追踪
+
+VRX 的两对灰度相机交替使用自动曝光和手柄灯环短曝光。Quest Pro v74 的 `selfTrackedControllerTracking` 和 `handTracking` 使用相同的物理时序，区别在于是否使用手部图像。构建时先核对两者的相机编号、帧标签、用途和曝光槽。在 VRX 的固定时序上，手控关闭时允许等级 0，开启时允许等级 1 到 4。手部和头部都使用自动曝光槽 0、2，灯环短曝光保留给联想手柄。不声明需要额外曝光槽的等级 5。裸手识别、指向、捏合与输入切换由 Quest 服务处理，骁龙演示环境不参与构建。
+
+原先只声明了 1 到 4，v74 在收到 `hands:0` 时剔除了唯一的模式，日志出现 `<invalid>` 和 `score=-2147483648`。[选择器测试](../src/system_recovery/camera_catalog/test_hand_fidelity.py)运行原厂 ARM64 的模式筛选与评分指令，模拟容器查询和运行库调用。测试覆盖两种启动请求和普通手控请求。编译 `camera-from-persist` 后可用项目 Python 运行 `src/system_recovery/camera_catalog/verify_camera_catalog.py --run-id camera-a`，从本次服务核对内嵌配置。
+
+本工程使用 Quest Pro v74 的原生手动切换。由用户在「设置 → 手势追踪和控制器」中按原厂流程启用手势追踪，关闭「自动切换控制器和手势」。在「快速设置」中点击「手势追踪」即可切换。保留原厂偏好、授权和首次使用引导，不在适配层改写设置，不根据手柄静置、失追或断连主动发出切换请求。
+
+原厂 SettingsPanelApp 的 `QuickSettingsViewModel.getHandsButtonVisible` 检查手势追踪授权、账号条件和自动切换设置。`QuickSettingsButtonUtil` 处理点击。从关闭状态手动启用时会先翻转 `manual_hand_tracking_request_signal`，再切换 `hand_tracking_enabled`。切回控制器时不要求再次翻转请求信号。两条路径均由 Quest 自己执行。
+
+实测时先保持控制器模式，坐稳放下仍连接的手柄，确认未自动切换。拿起手柄在快速设置手动进入手控，让双手进入视野。分别指向面板，捏合一次并松开，移出画面再移回。在快速设置切回控制器，确认单手柄可用，检查摘戴后设置是否保留。
+
+获得设备授权后，`tools/capture_vrx_compat.py --serial <USB序列号> --hands --seconds 60` 查询原厂引导入口，读取现有日志和快照，不启动应用、不改手控开关或日志属性。`tools/audit_tracking_sessions.py <device.log> <tracking.jsonl>` 的 `bare_hands` 单独列出各阶段。日志缺失时保留未确认状态。
+
+| 证据 | 可以确认的范围 |
+| --- | --- |
+| `guidebook_at_start` | 查询当前用户能否解析 `com.oculus.guidebook.DirectTouchNuxService`。原厂预置的 Guidebook 版本 1 没有这个服务，需核对已安装的更新版。已授权设备不因该查询失败而判为手控不可用 |
+| `manual_request`、`preference_change` | 原厂运行时记录手动请求、授权或设置变化。通知组件里显示的开关状态仅作旁证 |
+| `mux_selection`、`invalid_mux` | 调度请求等级和模式选择。等级 0 表示该次请求关闭手控 |
+| `stream_start`、`frame_return` | 独立手部流已启动、消费者归还了帧组。共用头部流时可能没有独立手部记录 |
+| `snapshots` | 单独读取手部引擎的状态、模型初始化、取帧和处理帧率、有效姿态计数。头部引擎运行或控制器位姿有效不能代替这些数据 |
+| `runtime_enabled`、`hand_status` | 运行时报告开启、跟踪、遮挡或曝光异常。服务连接成功不能证明识别出双手 |
+| `hands_selected`、`controllers_selected` | 系统输入方式切换。捏合是否触发一次、松开是否停止需观察实际面板 |
 
 ### 追踪和透视故障回归
 

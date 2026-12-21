@@ -479,10 +479,22 @@ private:
     void ReturnFrames(std::shared_ptr<MetaCameraQueue> channel,
                       std::shared_ptr<MetaCameraFmqSource> source) noexcept {
         int result = 0;
+        const bool hand = config_.world_purpose == "hand";
+        uint64_t returned = 0;
         try {
             while (!return_stop_) {
                 const int drained = source->DrainReturned();
                 if (drained < 0) { result = drained; break; }
+                // This endpoint owns one consumer's queue. A matching recycle
+                // proves delivery to that client, never successful joint detection.
+                if (hand && drained > 0) {
+                    const auto previous = returned;
+                    returned += static_cast<uint64_t>(drained);
+                    if (!previous || previous / 120 != returned / 120)
+                        __android_log_print(previous ? ANDROID_LOG_DEBUG : ANDROID_LOG_INFO, tag,
+                            "hand recycled=%llu outstanding=%zu",
+                            static_cast<unsigned long long>(returned), channel->Outstanding());
+                }
                 if (return_stop_) break;
                 const int waited = channel->WaitReturned(20000000);
                 if (waited && waited != -ETIMEDOUT && waited != -EAGAIN && waited != -EINTR) {
@@ -495,7 +507,8 @@ private:
             return_error_ = result;
             source->Stop();
             __android_log_print(ANDROID_LOG_ERROR, tag,
-                "return worker stopped result=%d outstanding=%zu", result, channel->Outstanding());
+                "return worker stopped result=%d outstanding=%zu purpose=%s",
+                result, channel->Outstanding(), config_.world_purpose.c_str());
         }
     }
 

@@ -1,4 +1,4 @@
-"""Rebuild the V365 build2 camera topology catalog from stock Quest ODM only."""
+"""Derive the VRX world camera schedule from Quest Pro v74 ODM."""
 from __future__ import annotations
 
 import argparse
@@ -21,8 +21,6 @@ DONOR_SIZE = 73_330_688
 CONFIG = "/etc/cameramuxmode/configv2.json"
 CONFIG_SHA = "66e29785479ee167e462de94c453412849f5a660bb7f4bf2c89f2af7500761b1"
 CONFIG_SIZE = 24_406
-CATALOG_SHA = "0485faaa89b8cd754e00af867d8c3dc89903d30a456cfc7fcc2ee2eed0c51cdd"
-CATALOG_SIZE = 751
 PURPOSES = ("iot", "hand", "object", "iobt", "mr_monochrome", "active_slots")
 EXPECTED_SLOTS = ([0, 2], [0, 2], [1], [0, 2], [0, 2], [0, 1, 2])
 REPARSE_POINT = 0x400
@@ -36,7 +34,7 @@ def exactly_one(items: list[dict], name: str) -> dict:
 
 
 def transform(config: dict) -> bytes:
-    """Render only the original world-tracking hand mode and intended slot map."""
+    """One physical VRX schedule supports both idle and normal hands requests."""
     require(config["version"] == 3, "Unexpected donor catalog schema")
     tracking = config["cameraSystems"]["worldTracking"]
     mode = exactly_one(tracking["modes"], "handTracking")
@@ -52,10 +50,28 @@ def transform(config: dict) -> bytes:
     require("cameraIds" not in purposes[0] and "streamTypes" not in purposes[0],
             "Unexpected donor IOT stream filter")
     require(purposes[4]["cameraIds"] == [0, 1], "Unexpected monochrome camera pair")
-    # Preserve historical insertion order for exact JSON output.
-    fidelities = [entry for entry in mode["fidelities"] if entry["name"] in ("iot", "hands")]
-    require(sorted(entry["name"] for entry in fidelities) == ["hands", "iot"],
-            "Unexpected donor fidelity map")
+    idle = exactly_one(tracking["modes"], "selfTrackedControllerTracking")
+    require(idle["configuration"] == mode["configuration"] and idle["frameTags"] == mode["frameTags"],
+            "Idle mode requires a different sensor schedule")
+    for purpose in purposes:
+        other = exactly_one(idle["purposes"], purpose["name"])
+        require(other == ({**purpose, "slots": []} if purpose["name"] == "hand" else purpose),
+                "Idle mode changes the physical stream layout")
+    require(purposes[1] == {"name": "hand", "slots": [0, 2]}, "Unexpected hand camera filter")
+    idle_hands = exactly_one(idle["fidelities"], "hands")["levelRange"]
+    hands = exactly_one(mode["fidelities"], "hands")["levelRange"]
+    iot = exactly_one(mode["fidelities"], "iot")
+    require(idle_hands == [0, 0] and hands == [1, 4] and iot["levelRange"] == [2, 5]
+            and iot == exactly_one(idle["fidelities"], "iot"), "Unexpected Quest fidelity ranges")
+    # v74 rejects a mode with minimum hands > 0 before scoring a hands:0
+    # request. A range including zero permits idle without starting a hand
+    # client. TrackingService owns start/stop and the user's opt-in.
+    # Level 5 needs extra automatic exposures. The VRX odd slots are IR pulses.
+    fidelities = [{"name": "hands", "levelRange": [idle_hands[0], hands[1]]}, iot]
+    # An omitted feature costs -1000 even for a request to leave it disabled.
+    # Never advertise active support for these additional v74 startup requests.
+    fidelities.extend({"name": name, "levelRange": [0, 0]}
+                      for name in ("keyboard", "scene_reconstruction", "constellation", "iobt"))
     catalog = {"version": config["version"], "cameraSystems": {"worldTracking": {
         "niceEnabled": tracking["niceEnabled"],
         "configurations": {"default": layout},
@@ -83,6 +99,22 @@ def stock_config() -> bytes:
     return config
 
 
+def current_catalog() -> bytes:
+    return transform(json.loads(stock_config()))
+
+
+def header_bytes(catalog: bytes) -> bytes:
+    return (
+        "#pragma once\ninline constexpr char vrx_meta_camera_mux_catalog[] = "
+        + json.dumps(catalog.decode("ascii")) + ";\n"
+    ).encode("ascii")
+
+
+def check_embedded(service: Path, catalog: bytes) -> None:
+    require(service.read_bytes().count(catalog + b"\0") == 1,
+            "Missing or ambiguous world camera schedule in the built service")
+
+
 def fresh_run(name: str) -> Path:
     """Validate every existing output ancestor before creating a new out directory."""
     require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,44}", name) is not None, "Invalid run identifier")
@@ -101,23 +133,17 @@ def fresh_run(name: str) -> Path:
 def build(name: str) -> dict:
     """Build a diagnostic component, never a deployed or flashable ROM."""
     run = fresh_run(name)
-    catalog = transform(json.loads(stock_config()))
-    digest = hashlib.sha256(catalog).hexdigest()
-    require(len(catalog) == CATALOG_SIZE and digest == CATALOG_SHA,
-            "Rebuilt catalog did not match the pinned historical component digest")
-    header = (
-        "#pragma once\ninline constexpr char vrx_meta_camera_mux_catalog[] = "
-        + json.dumps(catalog.decode("ascii")) + ";\n"
-    ).encode("ascii")
+    catalog = current_catalog()
+    header = header_bytes(catalog)
     files = {"world-tracking-iot-catalog.json": catalog, "vrx_meta_camera_mux_catalog.h": header}
     receipt = {
-        "status": "stock_catalog_rebuilt_exact_historical_component",
+        "status": "vrx_world_schedule_generated",
         "scope": "offline camera topology configuration only",
         "input": {"image": DONOR.relative_to(PROJECT).as_posix(), "sha256": DONOR_SHA,
                   "member": CONFIG, "member_sha256": CONFIG_SHA},
         "outputs": {n: {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
                     for n, data in files.items()},
-        "historical_catalog_digest_match": True,
+        "hand_tracking_levels": [0, 4],
         "matches_live_readback": False,
         "readback_used": False,
         "runtime_verified": False,

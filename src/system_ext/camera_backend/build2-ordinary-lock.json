@@ -17,7 +17,7 @@
     "vrx_meta_camera_fmq_source.h": "2e59ea76637274eb70c10d7a4d08a47c404c695d06a9740f7c55668b859fec6b",
     "vrx_meta_camera_provider.cpp": "94f26e72914ba074452cec458f99fa0d77e669e6ef8bf4f53cec867566274b6e",
     "vrx_meta_camera_provider.h": "3d767f443fc315255169935ca6404427d452c58d92e10a5e2ef82179b2db1f3f",
-    "vrx_meta_camera_endpoint.cpp": "0f9b3f4f451b47cdb2515d6f035123462a5372ac3bf6a099b29fca8ef8ecadab",
+    "vrx_meta_camera_endpoint.cpp": "555b5513d7b54f852933a035fa3c26220681b12189b9e462bf01923f4f3b24d0",
     "vrx_meta_camera_endpoint.h": "a5143c312b0cce3e26db2a5bb480aff8004d2a7d7e44eb40b4ebbbae4df42e4a",
     "vrx_camera_slots.h": "2f3d9ba9fc5cc9717a31c0822d57cd18bcff8b3753941ad21b22c625fe9800bd",
     "vrx_meta_camera_calibration.cpp": "8e3ebf0413577d9adb975e5593e16ae038872a824b37a3b19ccffd7235a49808",
@@ -62,10 +62,6 @@
     "libhidlbase.so": "7bfbd57ee8afbde1c1be2ff7a710a56afad1e7f4e6501660d8074c8e8493aba5",
     "libutils.so": "8a214952c74211d24913257f9f30dac04609d0a42c047c0f2970975a7d54df56",
     "libcutils.so": "0031d87c283735ac3ab2241f5d214d6c460ac9881a02660588b6b912d5537295"
-  },
-  "ordinary_catalog": {
-    "world-tracking-iot-catalog.json": "0485faaa89b8cd754e00af867d8c3dc89903d30a456cfc7fcc2ee2eed0c51cdd",
-    "vrx_meta_camera_mux_catalog.h": "dd4e6c32b9e09ee74ab288c457424e410a2ae381bc5670b1e3c2244ff875139b"
   },
   "driver_runtime": {
     "crtbegin_so.o": "bebf9819c33047a4f32430adb255f278a6dec07269b0a0dd750339fa4dea40d6",

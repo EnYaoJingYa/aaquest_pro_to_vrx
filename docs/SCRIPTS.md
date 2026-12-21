@@ -65,10 +65,10 @@ $py = '.\toolchain\local\python310\python.exe'
 | [build_sources.py](../tools/build_sources.py) | 按依赖编译源码和装配镜像 | `--list 或 --plan --lanes system-b` |
 | [compare_adb_builds.py](../tools/compare_adb_builds.py) | 只读比较 S1188 与候选 SYSTEM 的构建属性和 ADB 组件 | `--system out/firmware/quest01/system.img` |
 | [build_firmware.py](../tools/build_firmware.py) | 组装 super、筛选变更和导出单张镜像 | `由 vrx.ps1 build 调用` |
-| [capture_vrx_compat.py](../tools/capture_vrx_compat.py) | 指定 USB 混合版，临时开启诊断并恢复原开关。输出日志和追踪快照 | `--serial USB序列号 --seconds 30` |
+| [capture_vrx_compat.py](../tools/capture_vrx_compat.py) | 指定 USB 混合版，默认临时开启诊断后恢复。加 `--hands` 只读采集裸手日志和追踪快照 | `--serial USB序列号 --seconds 30 [--hands]` |
 | [replay_acquisition.py](../tools/controller_probe/replay_acquisition.py) | 用原厂 VRX 手柄采样离线回放 ARM64 初始化和重新定位 | `probe-01.log [probe-02.log]` |
 | [audit_timewarp.py](../tools/audit_timewarp.py) | 按线程与 GPU 同步信号配对，统计合成阶段耗时并关联显示事件 | `gfx.trace [--epoch-log logcat.txt]` |
-| [audit_tracking_sessions.py](../tools/audit_tracking_sessions.py) | 关联相机会话、头显降级、房间重定位、锚点和地面回退 | `epoch日志 跟踪快照.jsonl` |
+| [audit_tracking_sessions.py](../tools/audit_tracking_sessions.py) | 分析 Quest 手动切换、裸手引擎状态、相机会话、头显降级、房间重定位和地面回退 | `epoch日志 跟踪快照.jsonl` |
 | [build_controller_probe.py](../tools/controller_probe/build_controller_probe.py) | 编译原厂手柄只读采样 APK，仅供独立诊断 | `无参数，仅构建` |
 | [analyze_controller_motion.py](../tools/controller_probe/analyze_controller_motion.py) | 分左右手比较机身轴和世界轴角速度误差 | `采样日志 [更多日志]` |
 | [verify_controller_alignment.py](../tools/verify_controller_alignment.py) | 回放双手握持点、射线、失追前的灯珠投影和静置期间带环模型的投影 | `日志文件 [--odm 镜像路径] [--stationary-targets 开始纳秒 结束纳秒] [--system-ext 镜像路径] [--hand left或right] [--allow-legacy]` |
@@ -198,7 +198,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | --- | --- | --- |
 | [run_space_contract_test.ps1](../src/system_recovery/run_space_contract_test.ps1) | 验证主机空间接口 | `-SdkRoot <主机工具目录>` |
 | [build_stock_ui_subset.py](../src/system_recovery/build_stock_ui_subset.py) | 提取或复核三份原厂界面 APK | `build 或 verify，配合 --run-name` |
-| [verify_camera_catalog.py](../src/system_recovery/camera_catalog/verify_camera_catalog.py) | 核对相机追踪目录在服务内的内容 | `--run-id` |
+| [verify_camera_catalog.py](../src/system_recovery/camera_catalog/verify_camera_catalog.py) | 核对本次编译服务内的相机时序和手控等级 | `--run-id camera-from-persist运行名` |
 | [build_camera_exposure.py](../src/system_recovery/camera_exposure/build_camera_exposure.py) | 单独编译相机曝光算法 | `--run-id` |
 | [run_camera_exposure_test.py](../src/system_recovery/camera_exposure_pipeline_test/run_camera_exposure_test.py) | 用合成数据测试相机曝光流程 | `--run-id --sdk-root` |
 | [build_camera_color_clock.py](../src/system_recovery/color_timing/build_camera_color_clock.py) | 编译相机彩色帧时钟 | `--run-id` |

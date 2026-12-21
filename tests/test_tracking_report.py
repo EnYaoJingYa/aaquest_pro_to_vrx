@@ -8,10 +8,125 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from audit_tracking_sessions import audit
-from capture_vrx_compat import record, restore_tag, snapshot
+from capture_vrx_compat import guidebook_service, record, restore_tag, snapshot
 
 
 class TrackingReport(unittest.TestCase):
+    def test_engine_dump_is_independent_of_controller_hold_and_cached_poses(self):
+        raw = ("Time: 30.00 Tracking Level: 6DOF (PT=1, PV=1, OT=1, OV=1) Valid: Yes\n"
+               "Controller SharedMemory (ossdk): Left Id: private-id\n"
+               "READ AS POSE Time: 30.00 Tracking Level: 6DOF InHand: Yes Valid: Yes\n"
+               "Controller SharedMemory (ossdk): Right Id: private-id\n"
+               "READ AS POSE Time: 20.00 Tracking Level: 6DOF InHand: Yes Valid: Yes\n"
+               "Using CT In-Hand Status: 0\n"
+               "Device:private-id (Handedness: 1), Controller In Hand: 0, Confident: 1, Last Active Signal: ---\n"
+               "Device:private-id (Handedness: 2), Controller In Hand: 0, Confident: 1, Last Active Signal: ---\n"
+               "HandTrackingState Begin\n"
+               '{"hand_tracking_state":{"camera_fps":0.0,"process_fps":0.0, "state_translator":"CREATED",'
+               '"running_assets_initialized":false,"valid_hand_poses":[0,0],"hand_size":0.091},'
+               '"last_populated_telemetry":{"id":"private-id"}}\n'
+               "HandTrackingState End\nhand Glue Status\n  Power state: Running\n")
+        idle = snapshot(raw, "mWakefulness=Awake")
+        self.assertNotIn("private-id", str(idle))
+        self.assertNotIn("hand_size", str(idle))
+        self.assertEqual(idle["bare_hands"]["state"], "CREATED")
+        live = snapshot(raw.replace("CREATED", "RUNNING").replace("false", "true")
+                        .replace("fps\":0.0", "fps\":29.9").replace("[0,0]", "[4,3]")
+                        .replace("In Hand: 0", "In Hand: 1"), "mWakefulness=Awake")
+        rows = [idle, live, dict(live, mounted=False), dict(live, session=None)]
+        hands = audit([], [json.dumps(row) for row in rows])["bare_hands"]
+        self.assertEqual(hands["snapshot_counts"], {
+            "engine_reports": 2, "assets_not_ready": 1,
+            "camera_rate_positive": 1, "processing_rate_positive": 1,
+            "interrupted": 1, "not_observed_awake": 1})
+        self.assertEqual(hands["snapshots"][-1]["engine"]["valid_hand_poses"], [4, 3])
+        self.assertFalse(hands["pointing_and_pinch_verified"])
+
+    def test_native_manual_request_is_distinct_from_selection_and_controller_presence(self):
+        prefix = "InputSystemSettingsHelper: [HANDTRACKING] Input preference "
+        records = ["1 " + prefix + "'HandTrackingAutoTransition' changed from true to false",
+                   "2 TrackingService: [HANDTRACKING] Controller private-id in hand: N, valid: Y",
+                   "3 " + prefix + "'ManualHandTrackingRequestSignal' was toggled",
+                   "4 " + prefix + "'HandTrackingEnabled' changed from 0 to 1"]
+        first = audit(records, [])["bare_hands"]
+        self.assertEqual(first["counts"], {"preference_change": 2, "manual_request": 1})
+        self.assertFalse(first["recent"][0]["enabled"])
+        self.assertTrue(first["recent"][2]["enabled"])
+        self.assertNotIn("private-id", str(first))
+        records.extend(["5 HANDTRACKING: Switching to Hands only mode",
+                        "6 HANDTRACKING: Switching to Tracked Remotes only",
+                        "7 Hands Pinch while in Controllers_Only mode. This should not be happening!"])
+        result = audit(records, [])["bare_hands"]
+        self.assertEqual(result["counts"]["hands_selected"], 1)
+        self.assertEqual(result["counts"]["controllers_selected"], 1)
+        self.assertEqual(result["counts"]["pinch_during_controller_mode"], 1)
+        self.assertFalse(result["pointing_and_pinch_verified"])
+
+    def test_incomplete_hand_state_is_not_a_negative_observation(self):
+        for payload in ("", "HandTrackingState Begin\n{}", "HandTrackingState Begin\n[]\nHandTrackingState End",
+                        "HandTrackingState Begin\nbad\nHandTrackingState End",
+                        'HandTrackingState Begin\n{"hand_tracking_state":{"camera_fps":NaN,'
+                        '"state_translator":"private-id","process_fps":true,'
+                        '"valid_hand_poses":[-1,0]}}\nHandTrackingState End'):
+            captured = snapshot(payload, "mWakefulness=Awake")
+            self.assertIsNone(captured["bare_hands"])
+            self.assertEqual(audit([], [json.dumps(captured)])["bare_hands"]["snapshots"], [])
+
+    def test_hands_require_separate_stream_input_and_interaction_evidence(self):
+        request = "TrackingFidelityService: Request(s)={iobt:0,hands:0,keyboard:0,scene_reconstruction:0,constellation:0,}"
+        stream = "VrxMetaCameraStream: streamControl command=0 result=0 outstanding=0 purpose="
+        returned = "4 VrxMetaCameraStream: hand recycled=120 outstanding=2"
+        logs = [f"1 {request}, Mux mode idx=1, name=, score=-2147483648",
+                f"2 {request}, Mux mode idx=0, name=handTracking, score=50",
+                f"3 {stream}iot pid=40", f"3.2 {stream}hand pid=40", returned, returned,
+                "4.2 TrackingService: [HANDTRACKING] Controller hidden-id in hand: Y, valid: Y",
+                "4.3 ClientInputSettings: HANDTRACKING: enabled input settings, setting hand mode control settings to ControllersOnly",
+                "4.4 ControllerNotifications: (mHandTrackingEnabled?: false, mMultimodalityEnabled?: false)",
+                "4.5 VrxMetaCameraStream: return worker stopped result=-32 outstanding=2 purpose=hand\n"]
+        result = audit(logs, [])["bare_hands"]
+        self.assertEqual(result["counts"], {"invalid_mux": 1, "mux_selection": 1, "stream_start": 1,
+                                           "frame_return": 1, "notification_setting": 1, "return_error": 1})
+        self.assertNotIn("hidden-id", str(result))
+        self.assertFalse(result["pointing_and_pinch_verified"])
+        status = audit(["5 HANDTRACKING hand 0 status set to Tracked",
+                        "6 HANDTRACKING hand 1 status set to TooDarkFMM",
+                        "7 HANDTRACKING: Switching to Hands only mode",
+                        "8 HANDTRACKING: Switching to Tracked Remotes only"], [])["bare_hands"]
+        self.assertEqual(status["counts"], dict(hand_status=2, hands_selected=1, controllers_selected=1))
+        self.assertEqual(status["recent"][1]["status"], "TooDarkFMM")
+        self.assertFalse(status["pointing_and_pinch_verified"])
+
+    def test_guidebook_query_distinguishes_unresolved_and_unknown(self):
+        full = "com.oculus.guidebook/com.oculus.guidebook.DirectTouchNuxService"
+        for result, expected in [(full, "resolved"), ("com.oculus.guidebook/.DirectTouchNuxService", "resolved"),
+                                 ("No services found", "not_resolved"), ("", "unknown"),
+                                 ("Permission Denial: " + full, "unknown")]:
+            query = Mock(return_value=result)
+            observed = guidebook_service(query)
+            query.assert_called_once_with("cmd", "package", "query-services", "--components",
+                                          "--user", "current", "-n", full)
+            self.assertEqual(observed, expected)
+            row = json.dumps(dict(guidebook_at_start=observed, events=[], h=""))
+            self.assertEqual(audit([], [row, row])["bare_hands"]["guidebook_at_start"], [expected])
+        self.assertEqual(guidebook_service(Mock(side_effect=OSError())), "unknown")
+
+    def test_hands_capture_does_not_write_settings_or_log_tags(self):
+        root = Path(__file__).resolve().parents[1]
+        (root / "out").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=root / "out") as directory, \
+                patch("capture_vrx_compat.subprocess.check_output") as shell, \
+                patch("capture_vrx_compat.subprocess.Popen") as popen:
+            shell.side_effect = ["VRX", "running", "boot", "No services found", RuntimeError("snapshot failed")]
+            popen.return_value.poll.return_value = None
+            with self.assertRaisesRegex(RuntimeError, "snapshot failed"):
+                record(["adb", "-s", "usb"], 1, Path(directory) / "hands", hands=True)
+            self.assertTrue(all(call.args[0][4] in ("getprop", "cat", "dumpsys") or
+                                call.args[0][4:7] == ["cmd", "package", "query-services"]
+                                for call in shell.call_args_list))
+            self.assertIn("TrackingFidelityService:I", popen.call_args.args[0])
+            self.assertIn("VrxMetaCameraStream:D", popen.call_args.args[0])
+            popen.return_value.terminate.assert_called_once()
+
     def test_progress_uses_source_time_and_fences_sessions(self):
         def row(t, pose=74.76, session=1, wake="Awake"):
             data = snapshot(f"Dump Timestamp: {t}\n * Engine State: Running\n"

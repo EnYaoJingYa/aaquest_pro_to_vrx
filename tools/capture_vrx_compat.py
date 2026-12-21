@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -9,6 +10,12 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 TAG = "log.tag.VrxCompat"
+HAND_FILTER = ("TrackingFidelityService:I", "TrackingService:D", "HandTracker:I",
+               "VrxMetaCameraStream:D", "VrxMetaCameraProvider:I", "ControllerNotifications:I",
+               "ClientInputSettings:I", "ClientInputInterface:I", "InputDeviceManager:D",
+               "ServiceInputManager:D", "InputSystemSettingsHelper:D", "XRINPUT:D",
+               "ModalityTransitionsPolicyManager:D", "ControllerHandsTransitionObserver:D",
+               "PinchObserver:I", "OpenXR_Hands:I", "Tracking:I", "AndroidRuntime:E", "*:S")
 FILTER = ("VrxCompat:D", "SCTRL_CLIENT:D",
           "vrx-controller-scaffold:I", "ControllerPoseGateway:I", "VrxControllerHeads:I",
           "VrxControllerPrediction:I", "QVRServiceTrackerNative:E", "VrxControllerQvrHead:I",
@@ -22,6 +29,38 @@ FILTER = ("VrxCompat:D", "SCTRL_CLIENT:D",
           "VrxMetaColorStream:I", "VrxQvrCamera:W", "VrxMetaImu:I", "VrxDirectImu:W", "VrApi:I", "SurfaceFlinger:E",
           "GuardianPassthroughMgr:I", "GuardianRender:I", "VrGuardianService:I",
           "VrSensors-HidlWrapper:W", "libsensortelemetry:E", "AndroidRuntime:E", "libc:F", "*:S")
+
+
+def optical_hand_state(raw):
+    """Read the v74 hand engine, never export hand size, landmarks or telemetry."""
+    start, end = "HandTrackingState Begin", "HandTrackingState End"
+    if raw.count(start) != 1 or raw.count(end) != 1:
+        return None
+    payload, marker, _ = raw.partition(start)[2].partition(end)
+    if not marker:
+        return None
+    try:
+        data = json.loads(payload)
+    except (ValueError, RecursionError):
+        return None
+    state = data.get("hand_tracking_state") if isinstance(data, dict) else None
+    if not isinstance(state, dict):
+        return None
+    result = {}
+    stage = state.get("state_translator")
+    if stage in ("CREATED", "INITIALIZED", "STARTED", "RUNNING", "STOPPED", "SUSPENDED", "PAUSED"):
+        result["state"] = stage
+    if type(state.get("running_assets_initialized")) is bool:
+        result["assets_ready"] = state["running_assets_initialized"]
+    for name in ("camera_fps", "process_fps"):
+        value = state.get(name)
+        if type(value) in (int, float) and 0 <= value <= 1000 and math.isfinite(value):
+            result[name] = value
+    poses = state.get("valid_hand_poses")
+    if (isinstance(poses, list) and len(poses) == 2
+            and all(type(n) is int and n >= 0 for n in poses)):
+        result["valid_hand_poses"] = poses
+    return result or None
 
 
 def snapshot(raw, power):
@@ -75,6 +114,7 @@ def snapshot(raw, power):
         "engine": value(r"^\s*\* Engine State:\s*(\w+)", str),
     }
     return {"h": wake + "\n" + head, "events": events, "controllers": hands,
+            "bare_hands": optical_hand_state(raw),
             "sample_time": time.time(), "progress": progress}
 
 
@@ -103,7 +143,23 @@ def restore_tag(shell, session, original):
     raise RuntimeError("USB unavailable or log tag restore failed. Check log.tag.VrxCompat.")
 
 
-def record(adb, seconds, folder):
+def guidebook_service(shell):
+    """Query the exact component named by v74 Settings without launching it."""
+    package = "com.oculus.guidebook"
+    short = package + "/.DirectTouchNuxService"
+    full = package + "/" + package + ".DirectTouchNuxService"
+    try:
+        result = shell("cmd", "package", "query-services", "--components", "--user", "current", "-n", full)
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    if any(line.strip() in (short, full) for line in result.splitlines()):
+        return "resolved"
+    if result.strip() == "No services found":
+        return "not_resolved"
+    return "unknown"
+
+
+def record(adb, seconds, folder, *, hands=False):
     def shell(*args):
         return subprocess.check_output([*adb, "shell", *args], text=True, encoding="utf8",
                                        errors="replace", timeout=12).strip()
@@ -114,7 +170,8 @@ def record(adb, seconds, folder):
     session = shell("cat", BOOT)
     if not session:
         raise RuntimeError("Cannot identify boot session")
-    original = shell("getprop", TAG)
+    guidebook = guidebook_service(shell) if hands else None
+    original = "" if hands else shell("getprop", TAG)
     if not re.fullmatch(r"[a-zA-Z0-9_.-]*", original):
         raise ValueError("Unexpected original log tag")
     folder.mkdir(parents=True, exist_ok=False)
@@ -122,7 +179,8 @@ def record(adb, seconds, folder):
             "x", encoding="utf8") as rows:
         def follow():
             return subprocess.Popen([*adb, "logcat", "-b", "main,system,crash,tracking",
-                                     "-T", "1", "-v", "epoch", *FILTER], stdout=output)
+                                     "-T", "1", "-v", "epoch", *(HAND_FILTER if hands else FILTER)],
+                                    stdout=output)
 
         def sample_once():
             before = shell("dumpsys", "--pid", "TrackingService")
@@ -131,6 +189,8 @@ def record(adb, seconds, folder):
             after = shell("dumpsys", "--pid", "TrackingService")
             if shell("cat", BOOT) != session:
                 raise RuntimeError("Boot changed during tracking capture")
+            if hands:
+                sample["guidebook_at_start"] = guidebook
             if worn in ("0", "1"):
                 sample["mounted"] = worn == "1"
             sample["session"] = before if before.isdecimal() and before == after else None
@@ -138,9 +198,10 @@ def record(adb, seconds, folder):
 
         process = follow()
         try:
-            shell("setprop", TAG, "D")
-            if shell("getprop", TAG) != "D":
-                raise RuntimeError("Cannot enable VRX diagnostics")
+            if not hands:
+                shell("setprop", TAG, "D")
+                if shell("getprop", TAG) != "D":
+                    raise RuntimeError("Cannot enable VRX diagnostics")
             end = time.monotonic() + seconds
             while time.monotonic() < end:
                 try:
@@ -163,7 +224,8 @@ def record(adb, seconds, folder):
                 time.sleep(max(0, min(2, end - time.monotonic())))
         finally:
             try:
-                restore_tag(shell, session, original)
+                if not hands:
+                    restore_tag(shell, session, original)
             finally:
                 process.terminate()
                 process.wait(timeout=5)
@@ -173,9 +235,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True, help="USB hybrid VRX serial")
     parser.add_argument("--seconds", type=int, default=30)
+    parser.add_argument("--hands", action="store_true",
+                        help="Read existing Quest hands and camera logs without changing log tags")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", args.serial) or not 1 <= args.seconds <= 300:
         parser.error("Use a USB serial and a duration of 1 to 300 seconds")
     target = ROOT / "out" / "diagnostics" / ("compat-" + str(time.time_ns()))
     print(target, flush=True)
-    record(["adb", "-s", args.serial], args.seconds, target)
+    record(["adb", "-s", args.serial], args.seconds, target, hands=args.hands)

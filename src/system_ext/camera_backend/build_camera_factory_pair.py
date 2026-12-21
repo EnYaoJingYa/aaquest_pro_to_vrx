@@ -27,6 +27,7 @@ from ext4 import Volume
 
 BLOBS = ROOT / "inputs"
 SOURCES = {
+    "odm": ("quest_pro_v74/partitions/quest_odm.img", service.schedule.DONOR_SHA),
     "system": ("quest_pro_v74/partitions/quest_system.img", "9ccf2ad1f838e950c539c60f9a520f326d2d44f66fec2bf8628fd023251923bf"),
     "ext": ("quest_pro_v74/partitions/quest_system_ext.img", "ff249729db14b2014688ee3431df3289028ffaef16ed1a74d557926cb80eea4b"),
     "persist": ("device/vrx_1154/vrx_persist.img", "163d60cc37470d5d2a8969fd17f8e7a06a0fb9c74b48863a9e3f42d87ee49c5b"),
@@ -174,7 +175,8 @@ def build(tag: str) -> None:
         "readback_used_as_input": False, "device_operations": [],
         "historical_binary_used_as_build_input": False, "deployable": False,
         "sources": {s.relative_to(ROOT).as_posix(): backend.digest(s) for s in (
-            Path(__file__), Path(backend.__file__), Path(service.__file__), Path(calibration.__file__),
+            Path(__file__), Path(backend.__file__), Path(service.__file__), Path(service.schedule.__file__),
+            Path(calibration.__file__),
             Path(pose.__file__), HERE / "build2-ordinary-lock.json", HERE.parent / "controller-local-toolchain-lock.json",
         )},
     }

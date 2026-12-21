@@ -11,12 +11,17 @@ def fixture() -> dict:
     mode = {"name": "handTracking", "configuration": "default", "purposes": [
         {"name": name, "slots": slots.copy()} for name, slots in zip(PURPOSES, EXPECTED_SLOTS, strict=True)
     ], "controlPurposes": ["unrelated"], "frameTags": [1, 0, 1, 0],
-        "fidelities": [{"name": label} for label in ("hands", "other", "iot")]}
+        "fidelities": [{"name": "hands", "levelRange": [1, 4]}, {"name": "other"},
+                       {"name": "iot", "levelRange": [2, 5]}]}
     mode["purposes"][4]["cameraIds"] = [0, 1]
+    idle = copy.deepcopy(mode)
+    idle["name"] = "selfTrackedControllerTracking"
+    idle["purposes"][1]["slots"] = []
+    idle["fidelities"][0]["levelRange"] = [0, 0]
     return {"version": 3, "cameraSystems": {"worldTracking": {
         "niceEnabled": True, "configurations": {"default": {"slots": [
             {"label": f"{index}:0", "cameraIds": [0, 1, 2, 3]} for index in range(4)
-        ]}, "other": {}}, "modes": [mode, {"name": "other"}],
+        ]}, "other": {}}, "modes": [mode, idle, {"name": "other"}],
     }, "unrelated": {}}}
 
 
@@ -38,7 +43,28 @@ class CatalogTests(unittest.TestCase):
         mode = mode_of(rendered)
         self.assertEqual([item["name"] for item in mode["purposes"]], list(PURPOSES))
         self.assertEqual(mode["controlPurposes"], [])
-        self.assertEqual([item["name"] for item in mode["fidelities"]], ["hands", "iot"])
+        self.assertEqual({f["name"]: f["levelRange"] for f in mode["fidelities"]},
+                         {"hands": [0, 4], "iot": [2, 5], "keyboard": [0, 0],
+                          "scene_reconstruction": [0, 0], "constellation": [0, 0], "iobt": [0, 0]})
+        self.assertEqual(mode["purposes"][1], {"name": "hand", "slots": [0, 2]})
+        self.assertEqual(raw, fixture())
+
+    def test_require_matching_idle_and_active_schedules(self) -> None:
+        for change in ("idle", "tags", "slots", "sensor", "extra"):
+            raw = fixture()
+            active, idle, _ = raw["cameraSystems"]["worldTracking"]["modes"]
+            if change == "idle":
+                idle["fidelities"][0]["levelRange"] = [1, 1]
+            elif change == "tags":
+                idle["frameTags"][1] = 2
+            elif change == "slots":
+                idle["purposes"][0]["slots"] = [0]
+            elif change == "sensor":
+                active["purposes"][1]["cameraIds"] = [2, 3]
+            else:
+                active["fidelities"][0]["levelRange"] = [1, 5]
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                transform(raw)
 
     def test_missing_or_duplicate_purpose_refused(self) -> None:
         for duplicate in (False, True):
