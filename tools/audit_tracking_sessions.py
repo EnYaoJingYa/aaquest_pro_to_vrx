@@ -8,6 +8,49 @@ from pathlib import Path
 import re
 
 
+class ControllerTravel:
+    """Keep FMQ changes separate from slower TrackingService snapshots."""
+
+    def __init__(self):
+        self.fmq = {"left": [], "right": []}
+        self.tracking = {"left": [], "right": []}
+
+    def feed(self, line):
+        if "VrxCompat input hand=" not in line:
+            return
+        match = re.search(r"VrxCompat input hand=([01])\b.*? trigger=(\d+(?:\.\d+)?) "
+                          r"squeeze=(\d+(?:\.\d+)?) wake=0\b", line)
+        if match:
+            trigger, squeeze = float(match[2]), float(match[3])
+            if 0 <= trigger <= 1 and 0 <= squeeze <= 1:
+                self.fmq[("left", "right")[int(match[1])]].append((trigger, squeeze))
+
+    def sample(self, row):
+        if (row.get("transport_gap") or not row.get("session") or row.get("mounted") is not True
+                or "mWakefulness=Awake" not in row.get("h", "")):
+            return
+        for side, data in row.get("controllers", {}).items():
+            if side not in self.tracking or not data.get("reported_valid"):
+                continue
+            age = data.get("relative_age_ms")
+            pair = data.get("trigger"), data.get("squeeze")
+            if (type(age) in (int, float) and abs(age) <= 250
+                    and all(type(x) in (int, float) and 0 <= x <= 1 for x in pair)):
+                self.tracking[side].append(pair)
+
+    def report(self):
+        def summarize(pairs):
+            return {"observations": len(pairs),
+                    "peak_trigger": max((t for t, _ in pairs), default=None),
+                    "peak_squeeze": max((s for _, s in pairs), default=None),
+                    "trigger_full_without_squeeze": sum(t >= .99 and s <= .1 for t, s in pairs),
+                    "squeeze_full_without_trigger": sum(s >= .99 and t <= .1 for t, s in pairs)}
+
+        return {"fmq_changes": {k: summarize(v) for k, v in self.fmq.items()},
+                "mounted_tracking_snapshots": {k: summarize(v) for k, v in self.tracking.items()},
+                "rendered_finger_verified": False}
+
+
 class HandTrace:
     """Separate bare-hand inference from controller poses and camera availability."""
 
@@ -345,6 +388,7 @@ class HeadProgress:
 def audit(log, snapshots):
     passthrough = PassthroughTrace()
     hands_trace = HandTrace()
+    travel = ControllerTravel()
     boundary = BoundaryTrace()
     counts = collections.Counter()
     worst = {"Color": 0, "Grayscale": 0}
@@ -437,6 +481,7 @@ def audit(log, snapshots):
             camera.append({"time": timestamp, "stage": "center_skew", "skew_ns": int(skew[1]),
                            "rejected_so_far": int(skew[2])})
         boundary.feed(timestamp, line)
+        travel.feed(line)
         hands_trace.feed(timestamp, line)
         if "SCTRL" in line:
             gap = re.search(r"Image delta time is abnormal: ([0-9]+(?:\.\d+)?)", line)
@@ -556,6 +601,7 @@ def audit(log, snapshots):
         reported = bool(re.search(r"Tracking Level: 6DOF \(PT=1, PV=1, OT=1, OV=1\)\s+Valid: Yes", head))
         progress.feed(row, reported)
         hands_trace.sample(row)
+        travel.sample(row)
         if "mWakefulness=Awake" in head and "Tracking Level:" in head:
             samples += 1
             for side, data in row.get("controllers", {}).items():
@@ -607,7 +653,7 @@ def audit(log, snapshots):
             "guardian": guardian[-100:], "boundary_verified": False,
             "boundary_sessions": list(boundary.sessions.values()),
             "localizations": [{"time": t, "success": ok} for t, ok in sorted(localizations.items())],
-            "bare_hands": hands_trace.report(),
+            "bare_hands": hands_trace.report(), "controller_travel": travel.report(),
             "passthrough_attempts": passthrough.attempts, "passthrough_visible_verified": False,
             "monochrome_sessions": starts, "user_validation_required": True}
 

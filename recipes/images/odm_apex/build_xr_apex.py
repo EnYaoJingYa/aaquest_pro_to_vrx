@@ -877,7 +877,7 @@ def main() -> int:
         timed = modules["timing"].adapt(server, modules["performance"].NDK, work, panel)
         client_path = modules["guardian"].CLIENT_PATH
         client_metadata = existing_attrs(client_path)
-        client, anchors = modules["guardian"].adapt_controller_frames(read_payload_file(client_path))
+        client, anchors = modules["guardian"].adapt_controller_frames(read_payload_file(client_path), work)
         install_replacements(payload, work, modules, {
                                  library: (timed, metadata, None),
                                  client_path: (client, client_metadata, None),
@@ -886,6 +886,7 @@ def main() -> int:
         require(read_payload_file(client_path) == client and existing_attrs(client_path) == client_metadata,
                 "Controller anchor installation failed")
         report["controller_frames"] = {"runtime_validated": False, "anchors": anchors, "vrx_model": "jedi",
+                                       "index_pose": "legacy_touch_trigger_travel",
                                        "client_sha256": sha256_bytes(client)}
         require(read_payload_file(library) == timed and existing_attrs(library) == metadata,
                 "Compositor timing installation failed")

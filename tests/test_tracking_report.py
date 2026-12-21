@@ -12,6 +12,53 @@ from capture_vrx_compat import guidebook_service, record, restore_tag, snapshot
 
 
 class TrackingReport(unittest.TestCase):
+    def test_controller_travel_is_not_click_count_or_rendered_curl(self):
+        raw = ("Time: 5.00 Tracking Level: 6DOF Valid: Yes\n"
+               "Controller SharedMemory (ossdk): Left Id: private-id\n"
+               "Buttons: tr(00036)\nTouch: tr(00000)\nProximity: tr(00000)\n"
+               "Triggers:  fore 0.00  grip: 1.00 \n"
+               "READ AS POSE Time: 5.00 Tracking Level: 6DOF Valid: Yes\n"
+               "Controller SharedMemory (ossdk): Right Id: private-id\n"
+               "Triggers:  fore 1.00  grip: 0.00 \n"
+               "READ AS POSE Time: 5.01 Tracking Level: 6DOF Valid: Yes")
+        data = dict(snapshot(raw, "mWakefulness=Awake"), session="1", mounted=True)
+        self.assertNotIn("private-id", str(data))
+        self.assertEqual(data["controllers"]["left"]["trigger"], 0)
+        self.assertEqual(data["controllers"]["right"]["trigger"], 1)
+        rows = [json.dumps(dict(data, **extra)) for extra in (
+            {}, {"mounted": False}, {"session": None}, {"transport_gap": True}, {"h": "mWakefulness=Dozing"})]
+        for replacement in ("", "Triggers: fore nan grip: 0.00", "Triggers: fore 1.50 grip: 0.00"):
+            broken = snapshot(raw.replace("Triggers:  fore 1.00  grip: 0.00", replacement), "")
+            self.assertNotIn("trigger", broken["controllers"]["right"])
+        stale = snapshot(raw.replace("Time: 5.01", "Time: 3.01"), "mWakefulness=Awake")
+        rows.append(json.dumps(dict(stale, session="1", mounted=True)))
+        line = "1.00 VrxCompat input hand=1 pid=1 ns=20 clicks=0 trigger=0.500 squeeze=0.000 wake=0"
+        report = audit([line, line, line.replace("wake=0", "wake=-1")], rows)["controller_travel"]
+        self.assertFalse(report["rendered_finger_verified"])
+        self.assertEqual(report["fmq_changes"]["right"]["observations"], 1)
+        self.assertEqual(report["fmq_changes"]["right"]["peak_trigger"], 0.5)
+        self.assertIsNone(report["fmq_changes"]["left"]["peak_trigger"])
+        tracking = report["mounted_tracking_snapshots"]
+        self.assertEqual(tracking["right"]["trigger_full_without_squeeze"], 1)
+        self.assertEqual(tracking["left"]["squeeze_full_without_trigger"], 2)
+        self.assertEqual(tracking["left"]["peak_trigger"], 0)
+
+    def test_controller_input_snapshot_does_not_write_settings(self):
+        root = Path(__file__).resolve().parents[1] / "out"
+        root.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=root) as tmp, \
+                patch("capture_vrx_compat.subprocess.check_output") as shell, \
+                patch("capture_vrx_compat.subprocess.Popen") as popen, \
+                patch("capture_vrx_compat.time.monotonic", side_effect=[0, 0, 2, 2]):
+            shell.side_effect = ["VRX", "running", "boot", "42", "1", "", "mWakefulness=Awake", "42", "boot"]
+            popen.return_value.poll.return_value = None
+            record(["adb", "-s", "usb"], 1, Path(tmp) / "input", controller_input=True)
+            self.assertTrue(all(call.args[0][4] in ("getprop", "cat", "dumpsys")
+                                for call in shell.call_args_list))
+            self.assertIn("vrx-controller-scaffold:I", popen.call_args.args[0])
+            self.assertTrue(json.loads((Path(tmp) / "input/tracking.jsonl").read_text())["mounted"])
+            popen.return_value.terminate.assert_called_once()
+
     def test_engine_dump_is_independent_of_controller_hold_and_cached_poses(self):
         raw = ("Time: 30.00 Tracking Level: 6DOF (PT=1, PV=1, OT=1, OV=1) Valid: Yes\n"
                "Controller SharedMemory (ossdk): Left Id: private-id\n"

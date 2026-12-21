@@ -67,7 +67,7 @@ def installed_frames(client):
     return result
 
 
-def frames_from_image(path):
+def client_from_image(path):
     sys.path.insert(0, str(ROOT / "toolchain/local/python-ext4"))
     try:
         from ext4 import Volume
@@ -80,7 +80,11 @@ def frames_from_image(path):
         if info.file_size != 69 * 1024 * 1024:
             raise ValueError("Unexpected XR APEX payload")
         payload = Volume(io.BufferedReader(io.BytesIO(archive.read(info))))
-        return installed_frames(payload.inode_at(CLIENT).open().read())
+        return payload.inode_at(CLIENT).open().read()
+
+
+def frames_from_image(path):
+    return installed_frames(client_from_image(path))
 
 
 def _multiply(q, r):

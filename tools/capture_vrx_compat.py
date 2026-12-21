@@ -10,6 +10,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 TAG = "log.tag.VrxCompat"
+INPUT_FILTER = ("VrxCompat:D", "vrx-controller-scaffold:I", "ControllerPoseGateway:I", "*:S")
 HAND_FILTER = ("TrackingFidelityService:I", "TrackingService:D", "HandTracker:I",
                "VrxMetaCameraStream:D", "VrxMetaCameraProvider:I", "ControllerNotifications:I",
                "ClientInputSettings:I", "ClientInputInterface:I", "InputDeviceManager:D",
@@ -73,15 +74,23 @@ def snapshot(raw, power):
     head_time = re.search(r"Time:\s*(\d+(?:\.\d+)?)", head)
     hands = {}
     side = None
+    levels = {}
     for line in raw.splitlines():
         if "Controller SharedMemory" in line:
             match = re.search(r":\s+(Left|Right)\b", line)
             side = match[1].lower() if match else None
+            levels = {}
+        elif side and "Triggers:" in line:
+            # The tr(...) fields above this line are counters, not travel.
+            pair = re.fullmatch(r"\s*Triggers:\s+fore\s+(\d+\.\d+)\s+grip:\s+(\d+\.\d+)\s*", line)
+            levels = {}
+            if pair and all(0 <= float(v) <= 1 for v in pair.groups()):
+                levels = {"trigger": float(pair[1]), "squeeze": float(pair[2])}
         elif side and "READ AS POSE" in line:
             stamp = re.search(r"Time:\s*(\d+(?:\.\d+)?)", line)
             if stamp and head_time:
                 hands[side] = {"relative_age_ms": round(1000*(float(head_time[1])-float(stamp[1]))),
-                               "reported_valid": bool(re.search(r"\bValid:\s*Yes\b", line))}
+                               "reported_valid": bool(re.search(r"\bValid:\s*Yes\b", line)), **levels}
             side = None
     wake = next((line.strip() for line in power.splitlines() if "mWakefulness=" in line), "")
     events = []
@@ -159,7 +168,12 @@ def guidebook_service(shell):
     return "unknown"
 
 
-def record(adb, seconds, folder, *, hands=False):
+def record(adb, seconds, folder, *, hands=False, controller_input=False):
+    if hands and controller_input:
+        raise ValueError("Select one capture mode")
+    read_only = hands or controller_input
+    tags = INPUT_FILTER if controller_input else HAND_FILTER if hands else FILTER
+
     def shell(*args):
         return subprocess.check_output([*adb, "shell", *args], text=True, encoding="utf8",
                                        errors="replace", timeout=12).strip()
@@ -171,7 +185,7 @@ def record(adb, seconds, folder, *, hands=False):
     if not session:
         raise RuntimeError("Cannot identify boot session")
     guidebook = guidebook_service(shell) if hands else None
-    original = "" if hands else shell("getprop", TAG)
+    original = "" if read_only else shell("getprop", TAG)
     if not re.fullmatch(r"[a-zA-Z0-9_.-]*", original):
         raise ValueError("Unexpected original log tag")
     folder.mkdir(parents=True, exist_ok=False)
@@ -179,7 +193,7 @@ def record(adb, seconds, folder, *, hands=False):
             "x", encoding="utf8") as rows:
         def follow():
             return subprocess.Popen([*adb, "logcat", "-b", "main,system,crash,tracking",
-                                     "-T", "1", "-v", "epoch", *(HAND_FILTER if hands else FILTER)],
+                                     "-T", "1", "-v", "epoch", *tags],
                                     stdout=output)
 
         def sample_once():
@@ -198,7 +212,7 @@ def record(adb, seconds, folder, *, hands=False):
 
         process = follow()
         try:
-            if not hands:
+            if not read_only:
                 shell("setprop", TAG, "D")
                 if shell("getprop", TAG) != "D":
                     raise RuntimeError("Cannot enable VRX diagnostics")
@@ -221,10 +235,10 @@ def record(adb, seconds, folder, *, hands=False):
                 sample["boot_id"] = hashlib.sha256(session.encode()).hexdigest()[:16]
                 rows.write(json.dumps(sample) + "\n")
                 rows.flush()
-                time.sleep(max(0, min(2, end - time.monotonic())))
+                time.sleep(max(0, min(0.25 if controller_input else 2, end - time.monotonic())))
         finally:
             try:
-                if not hands:
+                if not read_only:
                     restore_tag(shell, session, original)
             finally:
                 process.terminate()
@@ -235,11 +249,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True, help="USB hybrid VRX serial")
     parser.add_argument("--seconds", type=int, default=30)
-    parser.add_argument("--hands", action="store_true",
-                        help="Read existing Quest hands and camera logs without changing log tags")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--hands", action="store_true",
+                      help="Read existing Quest hands and camera logs without changing log tags")
+    mode.add_argument("--controller-input", action="store_true",
+                      help="Read trigger and squeeze levels without changing log tags")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", args.serial) or not 1 <= args.seconds <= 300:
         parser.error("Use a USB serial and a duration of 1 to 300 seconds")
     target = ROOT / "out" / "diagnostics" / ("compat-" + str(time.time_ns()))
     print(target, flush=True)
-    record(["adb", "-s", args.serial], args.seconds, target, hands=args.hands)
+    record(["adb", "-s", args.serial], args.seconds, target, hands=args.hands,
+           controller_input=args.controller_input)

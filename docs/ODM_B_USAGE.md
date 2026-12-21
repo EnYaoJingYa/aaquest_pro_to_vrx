@@ -28,6 +28,16 @@
 
 XR APEX 内的 OpenXR 客户端从[联想工厂记录](../src/system_ext/config/vrx_controller_geometry.py)读取握持点和射线。VRX 头显未识别且无已记录手柄型号时，选用 Quest 2 的 JEDI 资源。已记录的型号保持原值。部署时与含带环模型和相同射线原点的 SYSTEM_EXT 成对使用。开发验收从成图读取六个绑定位置，并核对每个位置实际引用的坐标。可用[手柄日志回放](architecture/03-controllers.md)对照同一时刻的原厂预测。此检查不能证明透视画面中模型与实体已经重合。
 
+### 透明手的食指弯曲
+
+用本次 ODM 成图和项目内的 Quest Pro v74 原件[回放控制器关节](architecture/03-controllers.md#扳机输入与虚拟食指)。将 `<运行名>` 换成本次构建名。
+
+```powershell
+& .\toolchain\local\python310\python.exe -I -B tools\controller_probe\replay_index.py "out\odm_b\source-<运行名>\odm.img"
+```
+
+回放比较两手在不同初始姿势和行程下的全部关节。输出的角度为食指近端指间关节弯曲角。`runtime_validated=false` 表示仍需在大厅确认实际显示。
+
 <a id="xr-apex"></a>
 ## XR APEX 与 ext4 布局
 

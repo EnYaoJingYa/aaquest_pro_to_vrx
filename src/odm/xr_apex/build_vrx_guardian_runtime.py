@@ -19,7 +19,7 @@ from build_vrx_performance_profile import NDK, PAGE, PF_R, PF_X, PHDR, PROPERTY_
 from build_vrx_quest_mesh import (
     APEX_MESH_LOCATION, APEX_MESH_PATH, CLIENT_FOV_DEFAULT, CLIENT_OPTICAL_INIT, HEADER,
     SERVER_FOV_DEFAULT, SERVER_OPTICAL_INIT, adapt_quest_default_fov, adapt_quest_mesh_positions,
-    adapt_vrx_display_profile, calibrated_default_fov, factory_eye_texture_mesh, verified_mesh_offsets,
+    adapt_vrx_display_profile, calibrated_default_fov, factory_eye_texture_mesh, verified_mesh_offsets, write_branch,
 )
 from build_xr_odm_probe import APEX, _tree
 from build_xr_runtime_rom import APK, AVB_TOOL, AVB_TOOL_SHA256, MIB, ROM_LIBRARY, grow_image, sign_apex, write_files
@@ -122,7 +122,30 @@ def use_external_client(server: bytes) -> bytes:
     return bytes(updated)
 
 
-def adapt_controller_frames(client: bytes):
+INDEX_SELECT = 0x34014C
+INDEX_ON_TRIGGER = 0x3404BC
+
+
+def assemble_controller_index(client: bytes, address: int, work: Path) -> bytes:
+    """Check the input layout, model dispatch and both original destinations."""
+    block = client[0x34000c:0x340160] + client[INDEX_ON_TRIGGER:INDEX_ON_TRIGGER + 12]
+    if hash_bytes(block).hexdigest() != "c8b1bdc741cae2c47b6f08b455659bad8f1e0efa38a1c170b2dad8b00f3f8966":
+        raise ValueError("Unexpected v74 controller finger solver input")
+    run(NDK / "clang.exe", work, "--target=aarch64-linux-android32", "-c",
+        str(HERE / "vrx_controller_index.S"), "-o", "controller_index.o")
+    run(NDK / "ld.lld.exe", work, f"--Ttext={address:#x}", "--entry=vrx_controller_index",
+        "--no-relax", f"--defsym=quest_index_state={INDEX_SELECT + 4:#x}",
+        f"--defsym=quest_index_on_trigger={INDEX_ON_TRIGGER:#x}",
+        "-o", "controller_index.elf", "controller_index.o")
+    run(NDK / "llvm-objcopy.exe", work, "-O", "binary", "--only-section=.text",
+        "controller_index.elf", "controller_index.bin")
+    code = (work / "controller_index.bin").read_bytes()
+    if not code or len(code) % 4:
+        raise ValueError("Invalid VRX controller finger adapter")
+    return code
+
+
+def adapt_controller_frames(client: bytes, work: Path):
     """Set local grip and aim in the v74 Touch profile constructors on VRX.
 
     The provider supplies the tracked S1154 body. At 0x4bb398 OATS copies
@@ -137,12 +160,16 @@ def adapt_controller_frames(client: bytes):
     table, = unpack_from("<Q", client, 32)
     segment = table + 4 * PHDR.size
     header = ProgramHeader(*PHDR.unpack_from(client, segment))
-    size = header.size + len(blob)
+    entry = header.address + header.size
+    index = assemble_controller_index(client, entry, work)
+    size = header.size + len(index) + len(blob)
     if (header.kind != PT_LOAD or header.flags != PF_R | PF_X or header.address % PAGE
             or header.offset != table or header.size != header.memory or header.size % 4
             or header.offset + header.size != len(client) or size > PAGE):
         raise ValueError("Unexpected v74 VRX client optical segment")
     output = bytearray(client)
+    write_branch(output, INDEX_SELECT, 0x2F00E400, entry)
+    output.extend(index)
     output.extend(blob)
     PHDR.pack_into(output, segment, *header._replace(size=size, memory=size))
     # Replace only the two instructions selecting the identical left/right
@@ -155,7 +182,7 @@ def adapt_controller_frames(client: bytes):
         for i, (pc, expected) in enumerate(((grip, first), (aim, second))):
             if client[pc:pc+8] != bytes.fromhex(expected):
                 raise ValueError(f"Unknown v74 controller selector at {pc:#x}")
-            target = header.address + header.size + 28 * i
+            target = entry + len(index) + 28 * i
             pages = (target >> 12) - (pc >> 12)
             if not 0 <= pages < 1 << 20:
                 raise ValueError("Controller frame outside client ADRP range")

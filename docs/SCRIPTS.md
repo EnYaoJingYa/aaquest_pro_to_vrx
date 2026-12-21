@@ -65,10 +65,11 @@ $py = '.\toolchain\local\python310\python.exe'
 | [build_sources.py](../tools/build_sources.py) | 按依赖编译源码和装配镜像 | `--list 或 --plan --lanes system-b` |
 | [compare_adb_builds.py](../tools/compare_adb_builds.py) | 只读比较 S1188 与候选 SYSTEM 的构建属性和 ADB 组件 | `--system out/firmware/quest01/system.img` |
 | [build_firmware.py](../tools/build_firmware.py) | 组装 super、筛选变更和导出单张镜像 | `由 vrx.ps1 build 调用` |
-| [capture_vrx_compat.py](../tools/capture_vrx_compat.py) | 指定 USB 混合版，默认临时开启诊断后恢复。加 `--hands` 只读采集裸手日志和追踪快照 | `--serial USB序列号 --seconds 30 [--hands]` |
+| [capture_vrx_compat.py](../tools/capture_vrx_compat.py) | 指定 USB 混合版，默认临时开启诊断后恢复。只读模式二选一，`--hands` 采集裸手日志，`--controller-input` 采集手柄扳机和侧握行程 | `--serial USB序列号 --seconds 30 [--hands 或 --controller-input]` |
+| [replay_index.py](../tools/controller_probe/replay_index.py) | 从 ODM 成图回放左右手食指关节，核对前扳机行程与原厂姿势 | `out/odm_b/source-运行名/odm.img` |
 | [replay_acquisition.py](../tools/controller_probe/replay_acquisition.py) | 用原厂 VRX 手柄采样离线回放 ARM64 初始化和重新定位 | `probe-01.log [probe-02.log]` |
 | [audit_timewarp.py](../tools/audit_timewarp.py) | 按线程与 GPU 同步信号配对，统计合成阶段耗时并关联显示事件 | `gfx.trace [--epoch-log logcat.txt]` |
-| [audit_tracking_sessions.py](../tools/audit_tracking_sessions.py) | 分析 Quest 手动切换、裸手引擎状态、相机会话、头显降级、房间重定位和地面回退 | `epoch日志 跟踪快照.jsonl` |
+| [audit_tracking_sessions.py](../tools/audit_tracking_sessions.py) | 分析 Quest 手动切换、裸手引擎状态、手柄行程、相机会话、头显降级、房间重定位和地面回退 | `epoch日志 跟踪快照.jsonl` |
 | [build_controller_probe.py](../tools/controller_probe/build_controller_probe.py) | 编译原厂手柄只读采样 APK，仅供独立诊断 | `无参数，仅构建` |
 | [analyze_controller_motion.py](../tools/controller_probe/analyze_controller_motion.py) | 分左右手比较机身轴和世界轴角速度误差 | `采样日志 [更多日志]` |
 | [verify_controller_alignment.py](../tools/verify_controller_alignment.py) | 回放双手握持点、射线、失追前的灯珠投影和静置期间带环模型的投影 | `日志文件 [--odm 镜像路径] [--stationary-targets 开始纳秒 结束纳秒] [--system-ext 镜像路径] [--hand left或right] [--allow-legacy]` |

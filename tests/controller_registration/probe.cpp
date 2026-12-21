@@ -198,6 +198,48 @@ extern "C" int probe(HeadPose3D* poses, uint64_t t0, uint64_t t1, uint64_t targe
         if (gate.Observe(2, 928*ms, 898*ms, poses[1], {}, {0, 0, -22}) != Gate::Accept) return 11;
         return 0;
     }
+    if (flags & (1ULL << 45)) {
+        // Raw S1154 levels 10..0. Compare the cold radio path, event
+        // path and explicit release on both hands, with/without capacitance.
+        static_assert(offsetof(vrx::ControllerButtons, squeeze) == 28 &&
+                      offsetof(vrx::ControllerButtons, trigger) == 32);
+        unsigned hand = flags & 1;
+        if (t0 > 10 || t1 > 1) return 1;
+        vrx::NordicImuSample raw{};
+        raw.touches = t1 ? 4 : 0;
+        raw.trigger = float(t0);
+        raw.squeeze = 5;
+        raw.stick_x = raw.stick_y = 8;
+        vrx::ControllerButtonPacket radio{};
+        if (vrx::EncodeButtons(raw, hand, {}, radio)) return 2;
+        vrx::GatewayButtonState state{};
+        vrx::ControllerGatewayEvent e{hand, 1, 100, 33, 4, 0.5f, 0};
+        if (vrx::ApplyControllerGatewayEvent(e, state)) return 3;
+        e.identifier = 4;
+        e.component = 2;
+        e.value = float(t1);
+        if (vrx::ApplyControllerGatewayEvent(e, state)) return 4;
+        e.component = 4;
+        e.value = (10.f - float(t0)) / 10.f;
+        if (vrx::ApplyControllerGatewayEvent(e, state)) return 5;
+        const auto sent = state.controls;
+        if (sent != radio.controls || sent.clicks ||
+                sent.trigger != (t0 >= 9 ? 0.f : e.value) || sent.squeeze != 0.5f) return 6;
+        *anchor = sent.touches | (uint64_t(sent.proximity) << 8) |
+                  (uint64_t(sent.touches_alt) << 16) | (uint64_t(sent.proximity_alt) << 24) |
+                  (uint64_t(__builtin_bit_cast(uint32_t, sent.trigger)) << 32);
+        e.factory_timestamp++;
+        e.value = 0;
+        if (vrx::ApplyControllerGatewayEvent(e, state)) return 7;
+        const auto& released = state.controls;
+        if (released.touches != (t1 ? 16u : 0u) || released.proximity ||
+                released.trigger || released.clicks || released.squeeze != 0.5f) return 8;
+        e.component = 2;
+        if (vrx::ApplyControllerGatewayEvent(e, state)) return 9;
+        if (released.touches || released.proximity || released.touches_alt ||
+                released.proximity_alt || released.trigger || released.clicks) return 10;
+        return 0;
+    }
     if (flags & (1ULL << 35)) {
         unsigned hand = flags & 1;
         vrx::GatewayButtonState state[2]{};

@@ -26,6 +26,64 @@ MS = 1_000_000
 NOW = 2000 * MS
 
 
+def quest_trigger_levels(binary, start, stop, travel, grip, contact):
+    """Run v74 SyncBoss -> controller input conversion before HIDL narrowing.
+
+    Replay independent mechanical travel and touch, with no proximity sensor.
+    """
+    vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    vm.mem_map(0x1000, 0x4000)
+    vm.mem_write(0x1000, binary[start:stop])
+    vm.reg_write(reg.UC_ARM64_REG_X19, 0x2000)
+    vm.reg_write(reg.UC_ARM64_REG_SP, 0x3000)
+    for offset in (0x26, 0x29):
+        vm.mem_write(0x2000 + offset, bytes([int(contact)]))
+    vm.mem_write(0x2044, struct.pack("<ff", 1 - grip, 1 - travel))
+    vm.emu_start(0x1000, 0x1000 + stop - start, count=100)
+    if vm.reg_read(reg.UC_ARM64_REG_PC) != 0x1000 + stop - start:
+        raise RuntimeError("Unexpected Quest HID conversion path")
+    return struct.unpack("<5Q4f", vm.mem_read(0x3048, 56))
+
+
+def avatar_index_action(binary, model, side, travel, touch):
+    """Replay the v74 avatar selector given an input context, not a rendered hand.
+
+    Use the original name table and branching code. Each input hand is 24 bytes
+    after a 4-byte header. Stop at the weight setter or the next (grip) branch.
+    This does not assume VrShell delivered the FMQ level to the input context.
+    """
+    vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    vm.mem_map(0x1000, 0x3000)
+    vm.mem_map(0x2af000, 0x1000)
+    vm.mem_write(0x2af000, binary[0x2af000:0x2b0000])
+    # The pointer table lives in the second ELF segment, VA = file offset + 4096.
+    vm.mem_map(0x765000, 0x2000)
+    vm.mem_write(0x765000, binary[0x764000:0x766000])
+    vm.mem_write(0x1000 + side * 24 + 8, struct.pack("<I", touch))
+    vm.mem_write(0x1000 + side * 24 + 20, struct.pack("<f", travel))
+    vm.reg_write(reg.UC_ARM64_REG_X20, 0x1000)
+    vm.reg_write(reg.UC_ARM64_REG_X21, 0x2000)
+    vm.reg_write(reg.UC_ARM64_REG_W24, side)
+    pc = 0x2afd04
+    for _ in range(20):
+        vm.emu_start(pc, 0x2afd5c, count=1)
+        pc = vm.reg_read(reg.UC_ARM64_REG_PC)
+        if pc == 0x2afd5c:
+            return None, 0.
+        if pc == 0x2afd58:
+            break
+    else:
+        raise RuntimeError("Unexpected avatar trigger branch")
+    weight, = struct.unpack("<f", struct.pack("<I", vm.reg_read(reg.UC_ARM64_REG_S0)))
+    vm.reg_write(reg.UC_ARM64_REG_X0, vm.reg_read(reg.UC_ARM64_REG_X8) // 16)
+    vm.reg_write(reg.UC_ARM64_REG_X1, model)
+    vm.reg_write(reg.UC_ARM64_REG_X2, side)
+    vm.emu_start(0x2af524, 0x2af544, count=12)
+    name = vm.reg_read(reg.UC_ARM64_REG_X0)
+    size = vm.reg_read(reg.UC_ARM64_REG_X1)
+    return binary[name:name + size].decode("ascii"), weight
+
+
 def factory_matrices(sensor):
     """Execute S1154 ComputePoseTransformations with the 0.1.7 configuration ABI."""
     data = OEM.read_bytes()
@@ -284,6 +342,45 @@ class Registration(unittest.TestCase):
     def test_independent_hands_and_release(self):
         for side in (0, 1):
             self.assertEqual(execute(self.ext, (), flags=(1 << 35) | side)[0], 0)
+
+    def test_trigger_contact_and_pressure_against_stock_v74(self):
+        # The Pro and Quest 2 share this packing sequence. Quest 3 schedules
+        # the instructions differently. No Quest 2 image is a build input.
+        references = []
+        for name, start, stop, pin in (
+                ("quest_pro_v74", 0x9d1ac, 0x9d288,
+                 "b961e66640cbf105329787e2ca5cbf378ec9a9a239ee24d4658654b42c345fb2"),
+                ("quest3_v74", 0xaf62c, 0xaf73c,
+                 "9fbe7c4fb328635b391ba249861d00d81e230f2ad7d4e851ec4dadc7e76e184a")):
+            service = ROOT / "inputs" / name / "filesystem/odm/bin/hw/vendor.oculus.hardware.sensors@1.0-service"
+            binary = service.read_bytes()
+            self.assertEqual(hashlib.sha256(binary).hexdigest(), pin)
+            references.append((binary, start, stop))
+        with ZipFile(ROOT / "inputs/quest_pro_v74/filesystem/system_ext/priv-app/VrShell/VrShell.apk") as apk:
+            avatar = apk.read("lib/arm64-v8a/libovravatar2p.so")
+        self.assertEqual(hashlib.sha256(avatar).hexdigest(),
+                         "98f3e334e44455d51d7186d4b79bea16cc88362669bbd16bde43b22a0064d579")
+        for raw in range(11):
+            for touch in (0, 1):
+                travel = 0 if raw >= 9 else (10 - raw) / 10
+                for side in (0, 1):
+                    with self.subTest(side=side, raw=raw, touch=touch):
+                        rc, _, sent = execute(self.ext, (), t0=raw, t1=touch, flags=(1 << 45) | side)
+                        self.assertEqual(rc, 0)
+                        masks = tuple((sent & 0xffffffff).to_bytes(4, "little"))
+                        level, = struct.unpack("<f", struct.pack("<I", sent >> 32))
+                        self.assertAlmostEqual(level, travel, places=6)
+                        for ref in references:
+                            values = quest_trigger_levels(*ref, travel, 0.5, touch)
+                            self.assertEqual(values[0], 0)
+                            self.assertEqual(values[1:5], masks)
+                            self.assertEqual(values[7], 0.5)
+                            self.assertAlmostEqual(values[8], travel, places=6)
+                        for model, generation in ((2, 2), (4, 3)):
+                            name, weight = avatar_index_action(avatar, model, side, level, masks[0])
+                            prefix = f"hands_quest{generation}Controller_{'lr'[side]}_trigger"
+                            self.assertEqual(name, prefix if travel else prefix + "_rest" if touch else None)
+                            self.assertAlmostEqual(weight, travel or float(touch), places=6)
 
     def test_gateway_classifies_each_hand_without_rebinding(self):
         jdk = ROOT / "toolchain/local/android-sdk/jdk17tmp/jdk-17.0.20.1+1/bin"
@@ -750,6 +847,7 @@ class ControllerProfiles(unittest.TestCase):
             sys.path[:0] = [str(ROOT / "recipes/images/odm_apex"), str(ROOT / "tools")]
             from build_xr_apex import load_modules
             from verify_controller_alignment import installed_frames
+            from controller_probe.replay_index import ControllerHand, POINT, TOUCH, replay
             modules = load_modules(ROOT / "toolchain/local/android-sdk")
             apex = ROOT / "inputs/quest_pro_v74/filesystem/odm/apex/com.meta.xr.apex"
             with ZipFile(apex) as archive:
@@ -759,14 +857,21 @@ class ControllerProfiles(unittest.TestCase):
                 code = bytearray(apk.read("lib/arm64-v8a/libvrapiimpl.so"))
             self.assertEqual(hashlib.sha256(code).hexdigest(),
                              "600e0e01ac844e4981537cd72577af84046793e986f8f3a1e5345986c202f681")
+            original = bytes(code)
             # Stand in for the unrelated optical code in the last LOAD.
             table, address = (len(code) + 4095) & ~4095, 0x7ad000
             code.extend(bytes(table + 1732 - len(code)))
+            code[table:table + 10*56] = original[64:64 + 10*56]
             struct.pack_into("<Q", code, 32, table)
             struct.pack_into("<II6Q", code, table+4*56, 1, 5, table, address, address,
                              1732, 1732, 4096)
             registered = modules["guardian"].select_vrx_ring_model(bytes(code))
-            client, _ = modules["guardian"].adapt_controller_frames(registered)
+            with tempfile.TemporaryDirectory(dir=ROOT / "out") as tmp:
+                client, _ = modules["guardian"].adapt_controller_frames(registered, Path(tmp))
+                altered = bytearray(registered)
+                altered[0x340094] ^= 1
+                with self.assertRaisesRegex(ValueError, "finger solver"):
+                    modules["guardian"].adapt_controller_frames(altered, Path(tmp))
         finally:
             sys.path[:] = before
             if sdk is None:
@@ -777,6 +882,28 @@ class ControllerProfiles(unittest.TestCase):
         grip = struct.pack("<7f", math.sin(a), 0, 0, math.cos(a), 0, -.012, .008)
         aim = struct.pack("<7f", 0, 0, 0, 1, .005, 0, 0)
         self.assertEqual(struct.pack("<7f", *installed_frames(client)["grip"]), grip)
+        # Replay the actual OpenXR joints, independently of avatar animation.
+        rows = replay(original, client)["controller_source_replay"]
+        for row in rows:
+            if row["state"] == hex(POINT) and row["travel"] == 1:
+                self.assertLess(row["stock_pip_deg"], 15)
+                self.assertGreater(row["candidate_pip_deg"], 45)
+        stock, adapted = ControllerHand(original), ControllerHand(client)
+        for side in (0, 1):
+            for state in (0, POINT, TOUCH):
+                for level in (0., .01, .5, 1.):
+                    # A grip alone cannot force index contact. A pressed
+                    # trigger must keep the native grip and all other joints.
+                    expected = TOUCH if level > .01 else state
+                    self.assertEqual(adapted.solve(side, level, state, grip=1.),
+                                     stock.solve(side, level, expected, grip=1.))
+                    for model in (2, 3, 4, 5, 6):
+                        self.assertEqual(adapted.solve(side, level, state, family=model, curl=.6),
+                                         stock.solve(side, level, state, family=model, curl=.6))
+                    self.assertEqual(adapted.solve(side, level, state, family=0),
+                                     stock.solve(side, level, expected, family=0))
+                self.assertEqual(adapted.solve(side, 1., state, unrestricted=True),
+                                 stock.solve(side, 1., TOUCH, unrestricted=True))
         vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
         for pc, size in ((0x4c5000, 0x3000), (0x4bb000, 4096), (0x3c2000, 4096), (0x2b1000, 4096)):
             vm.mem_map(pc, size)
