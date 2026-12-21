@@ -50,9 +50,18 @@ class BoundaryTrace:
 
     def __init__(self):
         self.sessions = {}
-        self.pressed = [False, False]
+        self.pressed = [None, None]
         self.active = None
         self.ray = None
+        self.last_ray = [None, None]
+        self.confirmed_m = None
+
+    def record_floor(self, event):
+        if self.active is None:
+            return
+        self.sessions[self.active]["floor_events"].append(event)
+        self.confirmed_m = event.get("floor_m") if event["event"] == "manual_floor" else None
+        self.pressed = [None, None]
         self.last_ray = [None, None]
 
     def feed(self, ts, line):
@@ -60,9 +69,14 @@ class BoundaryTrace:
                           r".*?boundary_set_up_session_id\[(-?\d+)\]", line)
         if match:
             action, key = match.groups()
-            if key != self.active:
+            if key != self.active or action == "start_setup":
                 self.ray = None
-                self.pressed = [False, False]
+            # v74 can return to measuring the floor without changing its
+            # session ID. A draw window may outlive this transition.
+            if key != self.active or action in ("start_setup", "set_floor_height"):
+                self.confirmed_m = None
+                self.pressed = [None, None]
+                self.last_ray = [None, None]
             self.active = key
             row = self.sessions.setdefault(key, {"steps": [], "ray_windows": [], "timeouts": [0, 0],
                                                        "floor_events": [], "mode": "unknown"})
@@ -74,12 +88,28 @@ class BoundaryTrace:
                 row["mode"] = "stationary_preset"
             elif action in ("enter_draw_step", "complete_roomscale"):
                 row["mode"] = "roomscale"
-            if action in ("complete_stationary", "complete_roomscale", "cancel_setup"):
+            if action in ("complete_stationary", "complete_roomscale", "cancel_setup",
+                          "system_doff_or_suspend", "system_failure"):
                 self.active = self.ray = None
             return
         if self.active is None:
             return
         row = self.sessions[self.active]
+        brush = re.search(r"VrxCompat boundary event=(\w+) slot=(0|1|57) ink=([01]) "
+                          r"plane_mm=(-?\d+) hit_mm=(-?\d+)\b", line)
+        if brush:
+            event, slot, ink, plane, hit = brush.groups()
+            sample = {"time": ts, "event": event, "hand": {"1": 0, "57": 1}.get(slot)}
+            if ink == "1":
+                sample["plane_mm"] = int(plane)
+                if self.confirmed_m is not None:
+                    sample["minus_confirmed_mm"] = int(plane) - round(self.confirmed_m*1000)
+            if event in ("stroke_start", "rejoin", "plane_conflict"):
+                sample["hit_mm"] = int(hit)
+                if event == "plane_conflict" and self.confirmed_m is not None:
+                    sample["hit_minus_confirmed_mm"] = int(hit) - round(self.confirmed_m*1000)
+            row.setdefault("brush_events", []).append(sample)
+            return
         lost = re.search(r"pose_timeout hand=([01])\b", line)
         if lost:
             hand = int(lost[1])
@@ -94,7 +124,7 @@ class BoundaryTrace:
             row.setdefault("floor_preference_updates", []).append({
                 "time": ts, "present": not line.strip().endswith(" to NONE")})
             if line.strip().endswith(" to NONE"):
-                row["floor_events"].append({"event": "floor_cleared", "time": ts})
+                self.record_floor({"event": "floor_cleared", "time": ts})
         flag = "SYSTEM_SHOULD_USE_GUARDIAN_RAY"
         if "Flags changed:" in line and " to " in line and flag in line:
             enabled = flag in line.rsplit(" to ", 1)[1]
@@ -114,7 +144,7 @@ class BoundaryTrace:
             # Diagnostic projection only. Never connect samples across loss,
             # infer a hit in Guardian, or use a previous setup's floor height.
             if "VrxCompat floor_ray " in line:
-                self.project_ray(row, ts, line)
+                self.project_ray(ts, line)
             sample = re.search(r"VrxCompat input hand=([01])\b.*?trigger=(\d+(?:\.\d+)?)", line)
             if sample:
                 hand, value = int(sample[1]), float(sample[2])
@@ -123,9 +153,8 @@ class BoundaryTrace:
                 peaks = self.ray["peak_trigger"]
                 peaks[hand] = max(peaks[hand] or 0, value)
 
-    def project_ray(self, row, ts, line):
-        floors = row["floor_events"]
-        if not floors or floors[-1]["event"] != "manual_floor" or "floor_m" not in floors[-1]:
+    def project_ray(self, ts, line):
+        if self.confirmed_m is None:
             return
         fields = dict(re.findall(r"(\w+)=(\S+)", line))
         try:
@@ -149,7 +178,7 @@ class BoundaryTrace:
         self.last_ray[hand] = target, capture, epoch
         if not self.pressed[hand] or dy >= -0.01:
             return
-        distance = (floors[-1]["floor_m"] - y) / dy
+        distance = (self.confirmed_m - y) / dy
         if distance <= 0:
             return
         point = [round(x + distance*dx, 4), round(z + distance*dz, 4)]
@@ -262,7 +291,8 @@ def audit(log, snapshots):
                                             "component enabled cannot be changed;",
                                             "Kicked off bulk re-registration",
                                             "oculus_boundary_set_up_events_", "VrxCompat input hand=",
-                                            "VrxCompat floor_ray ", "Failed to send ", "OEM first pose hand=",
+                                            "VrxCompat floor_ray ", "VrxCompat boundary event=",
+                                            "Failed to send ", "OEM first pose hand=",
                                             "OEM pose fault hand=", "QVR no 6DoF progress while requested",
                                             "Image delta time is abnormal:", "OEM pose resumed hand=",
                                             "started color=rgb", "ctrlr det: no ctrlr", "HandShank client active=",
@@ -366,8 +396,8 @@ def audit(log, snapshots):
                 if height:
                     row.update(floor_m=float(height[1]))
                 guardian.append(row)
-                if boundary.active is not None and "floor" in label:
-                    boundary.sessions[boundary.active]["floor_events"].append(row)
+                if "floor" in label:
+                    boundary.record_floor(row)
         if "MR button pressed, but currently not allowed" in line:
             counts["mr_button_denied"] += 1
         if "MR button pressed to " in line:

@@ -27,9 +27,8 @@ CHECK = 0x23FAEC
 FLOOR = 0x19CD14
 CONTACT = 0x4E6DEC
 RAW = 0x4E68B4
-RING = 0x19CA2C
 CONTACT_ASM = Path(__file__).with_name("guardian_contact.S")
-CHANGED = (FLOOR // PAGE, 0x1DE, 0x1E1, CHECK // PAGE, CONTACT // PAGE)
+CHANGED = (0, FLOOR // PAGE, 0x1DE, 0x1E1, CHECK // PAGE, 0x40F, 0x410, 0x411, 0x4E6, 0x5D4)
 PRIVATE_BLOCKS = len(CHANGED) + 2  # Tail and extent leaf
 HEADER = 0x112000
 PANTHER, SEACLIFF = 6, 3
@@ -55,14 +54,14 @@ def ring_vertices(raw: bytes) -> tuple[tuple[tuple[float, ...], ...], ...]:
 
 @functools.lru_cache(maxsize=1)
 def contact_code(source: bytes) -> bytes:
-    """Assemble the two fixed v74 regions in memory with the project NDK."""
+    """Assemble the v74 boundary adapter in memory with the project NDK."""
     root = Path(__file__).resolve().parents[3]
     clang = root / "toolchain/local/android-sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe"
     pins = json.loads((Path(__file__).parent.parent / "mrengine/source-lock.json").read_bytes())
     require(sha256(clang.read_bytes()).hexdigest() == pins["tool_pins"]["clang.exe"],
             "unexpected AArch64 assembler")
     obj = subprocess.run([str(clang), "-cc1as", "-triple", "aarch64-linux-android",
-                          "-filetype", "obj", "-o", "-", "-"], input=source,
+                          "-filetype", "obj", "-o", "-", "-"], input=f".equ BASE, {ENTRY}\n".encode() + source,
                          stdout=subprocess.PIPE, check=True).stdout
     require(obj[:6] == b"\x7fELF\x02\x01" and obj[18:20] == b"\xb7\0", "expected ARM64 ELF")
     table, = struct.unpack_from("<Q", obj, 40)
@@ -71,27 +70,78 @@ def contact_code(source: bytes) -> bytes:
     names = sections[strings][4]
     require(not any(s[1] in (4, 9) and s[5] for s in sections), "unresolved contact relocation")
     text, = [obj[s[4]:s[4]+s[5]] for s in sections if obj[names+s[0]:].startswith(b".text\0")]
-    require(len(text) == 244 and text[-56:] == bytes(56), "contact code exceeds private regions")
+    require(text[-168:] == bytes(168), "missing contact geometry slots")
     return text
 
 
-def ring_contact(data: bytearray) -> None:
-    """InputSourceView reads grd_aim_pose. Express the LED points in that frame."""
+# Branch targets correspond to the offset table in guardian_contact.S.
+# Each site replaces one instruction and is checked against the locked donor.
+SITES = (
+    (RAW, "e10f803d"), (CONTACT, "e8734039"), (0x19cd04, "681240f9"),
+    (0x4100a4, "a8c35e38"), (0x411adc, "20013fd6"), (0x410178, "e00742ad"),
+    (0x4101c0, "e00742ad"), (0x410440, "ba890394"), (0x4109b4, "c1027b2d"),
+    (0x4108a8, "68110034"), (0x410b70, "160600b4"),
+)
+# Initialize the extra per-canvas bytes everywhere v74 allocates its grid.
+ALLOCATIONS = (0x40fd54, 0x410288, 0x410624, 0x4107e0)
+PHDR = struct.Struct("<II6Q")
+ORIGINAL_SIZE = 0x5d4b20
+EXTRA = (ORIGINAL_SIZE + PAGE - 1) // PAGE * PAGE
+ADDRESS = 0x64d000
+ENTRY = ADDRESS + 0x270
+
+
+def boundary_adapter(data: bytearray) -> None:
+    """Keep the v74 painter, with an isolated read-only executable adapter."""
+    require(len(data) == ORIGINAL_SIZE and struct.unpack_from("<Q", data, 32)[0] == 64
+            and struct.unpack_from("<HH", data, 54) == (PHDR.size, 10),
+            "unexpected Guardian ELF")
+    headers = [PHDR.unpack_from(data, 64 + PHDR.size*i) for i in range(10)]
+    require(headers[0][0] == 6 and [i for i,h in enumerate(headers) if h[0] == 1] == [1, 2, 3]
+            and max(h[3] + h[6] for h in headers[1:4]) <= ADDRESS
+            and headers[1][1:4] == (5, 0, 0), "unexpected Guardian mappings")
     require(struct.unpack_from("<Q", data, 0x5cdd08 + 0x38)[0] == 0x4e6684
             and struct.unpack_from("<Q", data, 0x5cdd08 + 0x58)[0] == 0x4e6d88
-            and data[0x4e68b4:0x4e68c4].hex() == "e10f803de02300fde24b00bd08fddf08"
-            and data[0x4e6de8:0x4e6df4].hex() == "20013fd6e8734039081b0034"
-            and data[0x19ca04:0x19ca08] == struct.pack("<I", 0x14000010),
-            "unexpected controller pose or floor dispatch")
+            and struct.unpack_from("<5Q", data, 0x5c3af0) == (
+                0x40fcf4, 0x40ff74, 0x410258, 0x4107ac, 0x410b04)
+            and struct.unpack_from("<QQ", data, 0x5c3ba8) == (0x411a28, 0x411a80)
+            and struct.unpack_from("<Q", data, 0x5b5ba0 + 0x1d8)[0] == 0x28a528
+            and struct.unpack_from("<Q", data, 0x5b6650 + 0x50)[0] == 0x2933e8
+            and data[0x2933e8:0x2933f0].hex() == "003440f9c0035fd6"
+            and data[0x411a7c:0x411a80].hex() == "80001fd6"
+            and data[0x410174:0x410178].hex() == "00013fd6",
+            "unexpected floor or roomscale dispatch")
     code = contact_code(CONTACT_ASM.read_bytes())
     rings = ring_vertices(SCTRL_CONFIG.read_bytes())
     aim = controller_frames()["aim"][4:]
-    vertices = b"".join(struct.pack("<3bx", *(round((x - a) * 1024) for x, a in zip(p, aim)))
+    vertices = b"".join(struct.pack("<3f", *(x - a for x, a in zip(p, aim)))
                         for ring in rings for p in ring)
-    require(len(vertices) == 56, "expected two rows of seven contact points")
-    data[RING:RING+24] = code[:24]
-    data[CONTACT:CONTACT+220] = code[24:-56] + vertices
-    struct.pack_into("<I", data, RAW, 0x14000000 | ((CONTACT+12-RAW) // 4))
+    require(len(vertices) == 168, "expected two rows of seven contact points")
+    for index, (pc, expected) in enumerate(SITES):
+        offset, = struct.unpack_from("<I", code, index*4)
+        require(len(SITES)*4 <= offset < len(code)-len(vertices) and not offset % 4
+                and data[pc:pc+4].hex() == expected, f"unexpected Guardian call at {pc:#x}")
+        opcode = 0x94000000 if pc in (0x411adc, 0x410440) else 0x14000000
+        struct.pack_into("<I", data, pc, opcode | ((ENTRY + offset - pc) // 4))
+    for pc in ALLOCATIONS:
+        require(data[pc:pc+8].hex() == "800280524001a072"
+                and data[pc+12:pc+16].hex() == "82028052", "unexpected grid allocation")
+        struct.pack_into("<I", data, pc, 0x52800400)       # mov w0, #32
+        struct.pack_into("<I", data, pc+12, 0x52800402)    # mov w2, #32
+
+    # Map the relocated table and code after BSS. No change to the existing
+    # loads, dynamic table, TLS, RELRO, notes, or the signed APK.
+    table_size = 11*PHDR.size
+    size = ENTRY - ADDRESS + len(code)
+    require(table_size <= ENTRY - ADDRESS and size < PAGE, "adapter exceeds one RX page")
+    headers[0] = (6, 4, EXTRA, ADDRESS, ADDRESS, table_size, table_size, 8)
+    headers.insert(4, (1, 5, EXTRA, ADDRESS, ADDRESS, size, size, PAGE))
+    struct.pack_into("<Q", data, 32, EXTRA)
+    struct.pack_into("<H", data, 56, len(headers))
+    data.extend(bytes(EXTRA-len(data)))
+    data.extend(b"".join(PHDR.pack(*header) for header in headers))
+    data.extend(bytes(ENTRY-ADDRESS-table_size))
+    data.extend(code[:-len(vertices)] + vertices)
 
 
 def stationary_floor(data: bytearray) -> None:
@@ -221,7 +271,7 @@ def build(apk: bytes) -> bytes:
     struct.pack_into("<I", adapted, CHECK, cmp_w0(SEACLIFF))
     manual_floor(adapted)
     stationary_floor(adapted)
-    ring_contact(adapted)
+    boundary_adapter(adapted)
     return bytes(adapted)
 
 
@@ -273,8 +323,10 @@ def link_pages(stream, volume):
     # debugfs. This filesystem has no metadata checksums (checked above).
     runs, start = [], 0
     for index, physical in zip((*CHANGED, last), (*private[:-2], private[-1])):
-        require(start < index, "unexpected patch page order")
-        runs.extend([(start, index - start, first + start), (index, 1, physical)])
+        require(start <= index, "unexpected patch page order")
+        if start < index:
+            runs.append((start, index - start, first + start))
+        runs.append((index, 1, physical))
         start = index + 1
     leaf = bytearray(PAGE)
     struct.pack_into("<HHHHI", leaf, 0, 0xf30a, len(runs), (PAGE - 12)//12, 0, 0)
@@ -297,7 +349,8 @@ def verify(volume):
     return {"apk_sha256": APK_PIN, "library_sha256": sha256(data).hexdigest(),
             "sctrl_geometry_sha256": SCTRL_PIN, "contact_points_per_hand": 7,
             "contact_source": sha256(CONTACT_ASM.read_bytes()).hexdigest(),
-            "stationary_floor_confirmation": True,
+            "stationary_floor_confirmation": True, "controller_aim_snapshot": True,
+            "connected_strokes": True, "guard_floor_plane": True, "check_first_plane": True,
             "shared_pages": len(data) // PAGE - len(CHANGED),
             "private_pages": len(CHANGED) + 1, "extent_pages": 1,
             "recipe_sha256": sha256(Path(__file__).read_bytes()).hexdigest()}

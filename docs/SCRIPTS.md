@@ -181,7 +181,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | [run_space_bridge_synthetic_test.ps1](../src/system/run_space_bridge_synthetic_test.ps1) | 合成数据验证空间桥 | `-SdkRoot <主机工具目录>` |
 | [run_space_bridge_host_test.ps1](../src/system/run_space_bridge_host_test.ps1) | 运行空间桥主机测试 | `-SdkRoot <主机工具目录>` |
 | [relink_camera_qvr.py](../src/system_ext/camera_qvr_pure/relink_camera_qvr.py) | 重编相机 QVR 纯函数并重新链接 | `--base-run --run-id` |
-| [guardian_mr_button.py](../src/system_ext/config/guardian_mr_button.py) | 适配 VRX 机身透视键、手动测地和灯环触地计算 | 由 SYSTEM_EXT 配方与核验器导入 |
+| [guardian_mr_button.py](../src/system_ext/config/guardian_mr_button.py) | 适配 VRX 机身透视键、灯环测地、绘制射线和笔迹连续性 | 由 SYSTEM_EXT 配方与核验器导入 |
 | [vrx_controller_geometry.py](../src/system_ext/config/vrx_controller_geometry.py) | 从锁定的 S1154 手柄参数读取握持点和射线变换，生成左右手灯珠标定并核对成图内的手柄服务 | 由 ODM 和 SYSTEM_EXT 配方导入 |
 | [controller_ring.py](../src/system_ext/config/controller_ring.py) | 根据 VRX 外圈灯珠与 Quest 模型顶点计算握持坐标中的安装姿态 | 由模型资源配方导入 |
 | [controller_models.py](../src/system_ext/config/controller_models.py) | 编译、签名并验证左右手带环模型的资源覆盖包 | 由 SYSTEM_EXT 配方与核验器导入 |

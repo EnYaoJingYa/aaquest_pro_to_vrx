@@ -46,13 +46,15 @@ VRX 的 GPIO 扫描码 249 映射到 `TV_INPUT`。Quest Pro v74 的 `OnMRButtonP
 
 ## 手动地面与边界
 
-Quest Pro 和 Quest 3 v74 的 Guardian 使用相同的 `SetFloorHeightChildStateMachine`。手动设置时，如果继承的地面低于手柄实际能到达的高度，原有的取低值逻辑会保留过低的地面。VRX 在每次新建该状态机时用首个有效且有限的手动高度初始化预览，之后继续用原厂下压和微调逻辑。无样本时不写入手柄高度。抬手、掉线重连不会重新初始化同一次预览。保留重置、取消和确认，未经实机验证不要依赖预览高度或边界走动。
+新建或重置地面时，VRX 使用首次有效的灯环向下样本更新预览。将灯环朝下贴地，再抬手微调、确认。普通持握指向菜单不能作为初次测地。向下的姿态无法证明已经碰到地板，请核对网格高度。未完成实机验证前请勿依赖预览或边界走动。
 
-确认地面后，在“游戏区移动边界”中使用手柄指向地面并按住扳机绘制。选择“原地边界”会切换成预设圆形，结束自由绘制。适配层保留两种选择。地面确认、绘制射线启用、实际绘制完成、再次佩戴后定位到同一边界需要分别验证。
+“原地边界”沿用预设圆形。自定义范围需选择“游戏区移动边界”，指向地面按住扳机画回起点。断笔后请从上一笔末端接回，在别处重新扣下会拒绝该笔。需要更换起点或地面高度时请重画。轮廓检查和保存沿用 Quest 原厂流程。
 
-`tools/capture_vrx_compat.py` 采集原厂地面设置日志。`tools/audit_tracking_sessions.py` 的 `boundary_sessions` 按会话记录设置步骤、绘制射线生效时间、左右手超时和桥接层扳机采样。未启用输入诊断时峰值可为空。扳机记录不能证明 Guardian 已将轨迹画到地面。
+`tools/capture_vrx_compat.py` 采集原厂地面设置日志。`tools/audit_tracking_sessions.py` 的 `boundary_sessions` 按会话记录设置步骤、绘制射线生效时间、左右手超时和桥接层扳机采样。未启用输入诊断时峰值可为空。扳机记录不能证明 Guardian 已将轨迹画到地面。开启诊断后，`brush_events` 记录 Guardian 实际落笔和断笔，`minus_confirmed_mm` 对照画布与本次确认的高度。
 
-构建时从锁定的 Quest Pro 分区读取原始 APK。原 APK、证书和权限不变。适配库安装在 `/system_ext/priv-app/Guardian/lib/arm64/libguardian.so`。地面预览、原地边界入口与确认、机身键、手柄触地计算合计修改五页，另分配末尾不足一页的数据块和一个 ext4 extent 叶节点。其余 1487 个完整数据页与 APK 共享。此机制只适用于当前只读共享块文件系统。更换 APK 或文件系统布局时构建会停止。
+若首次扣下扳机记录 `plane_conflict`，表示投影落点与 Guardian 当前保存的地面偏好冲突，尚未起笔。若本轮日志里有手动确认值，`hit_minus_confirmed_mm` 给出落点相对确认值的高度差，正值代表落点偏高。松开扳机后可以再试，持续冲突请返回重新确认地面。
+
+构建时从锁定的 Quest Pro 分区读取原始 APK。原 APK、证书和权限不变。适配库安装在 `/system_ext/priv-app/Guardian/lib/arm64/libguardian.so`。原有 1483 个完整页与 APK 共享，另外使用 11 个私有数据块和一个 ext4 extent 叶节点。附加的只读可执行页容纳新段表和边界适配代码。更换 APK 或文件系统布局时构建会停止。
 
 [手柄触地计算](architecture/05-guardian.md#手柄触地)读取项目内 `inputs/vrx_1154/filesystem/vendor/etc/qvr/ivctrl.yaml`。在 `result.json` 的 `guardian_mr_button` 下核对配置摘要和每只手的七个测地点。原厂坐标转换及测地回放用 `python -B -m unittest discover -s recipes/images/system_ext_b -p test_build_system_ext_b.py` 检查，需使用工程附带的 Python、NDK 和原厂 S1154 手柄插件。
 

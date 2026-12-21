@@ -220,6 +220,50 @@ class TrackingReport(unittest.TestCase):
         self.assertEqual(report["events"]["sctrl_no_detection_reports"], 1)
         self.assertEqual(report["events"]["handshank_registered"], 1)
 
+    def test_guardian_canvas_is_measured_separately_from_bridge_rays(self):
+        step = "eventName[oculus_boundary_set_up_events_{}] boundary_set_up_session_id[4]"
+        brush = " VrxCompat boundary event={} slot=57 ink=1 plane_mm=-1077 hit_mm=-1077"
+        result = audit(["1.0 " + step.format("set_floor_height"),
+                        "1.1 [SetFloorHeight] Set manual floor height to -1.07748.",
+                        "1.2 " + step.format("enter_draw_step"),
+                        "1.3" + brush.format("stroke_start"),
+                        "1.4" + brush.format("stroke_gap"),
+                        "1.5" + brush.format("rejoin"),
+                        "1.6 " + step.format("system_doff_or_suspend"),
+                        "1.7" + brush.format("stroke_start")], [])
+        events = result["boundary_sessions"][0]["brush_events"]
+        self.assertEqual([e["event"] for e in events], ["stroke_start", "stroke_gap", "rejoin"])
+        self.assertEqual(events[0]["minus_confirmed_mm"], 0)
+        self.assertEqual(events[0]["hand"], 1)
+        self.assertNotIn("hit_mm", events[1])
+        self.assertFalse(result["boundary_verified"])
+
+    def test_floor_retry_and_reused_session_id_forget_previous_measurement(self):
+        step = " eventName[oculus_boundary_set_up_events_{}] boundary_set_up_session_id[4]"
+        brush = " VrxCompat boundary event=stroke_start slot=1 ink=1 plane_mm=-1077 hit_mm=-1077"
+        ray = " VrxCompat floor_ray hand=0 target={} capture={} epoch=1 origin=1,0,2 dir=0,-1,0"
+        report = audit([
+            "1" + step.format("set_floor_height"),
+            "1.1 [SetFloorHeight] Set manual floor height to -0.082888.",
+            "1.2 Flags changed: A to A,SYSTEM_SHOULD_USE_GUARDIAN_RAY",
+            "1.3 VrxCompat input hand=0 trigger=1",
+            "1.4" + step.format("set_floor_height"),
+            "1.5" + brush, "1.6" + ray.format(20, 10),
+            "1.7 [SetFloorHeight] Set manual floor height to -1.077480.",
+            "1.8" + ray.format(30, 20),
+            "1.85 VrxCompat boundary event=plane_conflict slot=1 ink=0 plane_mm=0 hit_mm=-83",
+            "1.9" + brush,
+            "2.0 VrxCompat input hand=0 trigger=1", "2.1" + ray.format(40, 30),
+            "2.2" + step.format("system_doff_or_suspend"),
+            "2.3" + step.format("enter_draw_step"), "2.4" + brush,
+        ], [])
+        session, = report["boundary_sessions"]
+        events = session["brush_events"]
+        self.assertEqual([e.get("minus_confirmed_mm") for e in events], [None, None, 0, None])
+        self.assertEqual(events[1]["hit_minus_confirmed_mm"], 994)
+        self.assertNotIn("plane_mm", events[1])
+        self.assertEqual([e["time"] for e in session["ray_windows"][0]["estimated_floor_hits"]], [2.1])
+
     def test_ray_cannot_reuse_trigger_after_loss_or_rebind(self):
         ray = (" VrxCompat floor_ray hand=0 target={} capture={} epoch={}"
                " origin=1,0,2 dir=0,-1,0")
