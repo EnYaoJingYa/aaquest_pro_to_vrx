@@ -44,6 +44,7 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
     for name in ("factory-systems.lock.json", "vrx-firmware-reference.lock.json", "local-inputs.lock.json"):
         read_doc(ROOT / "manifests" / name, pins)
     lock, parts = factory.factory_lock(), factory.partition_pins()
+    q2 = read_doc(ota.Q2_LOCK, pins)
 
     def add(group: str, kind: str, label: str, path: Path, size: int, sha: str, note: str) -> None:
         rel = research.relative(path.relative_to(ROOT).as_posix())
@@ -64,7 +65,7 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
     debug_parts = read_doc(LOCAL / "vrx_1188/partitions.json", pins)
     for group in (*DEVICES, "vrx_1188"):
         base = LOCAL / group
-        extra = {ota.Q3: ("odm_dlkm", "vendor_dlkm", XR), ota.PRO: (XR,)}
+        extra = {ota.Q3: ("odm_dlkm", "vendor_dlkm", XR), ota.PRO: (XR,), ota.Q2: (XR,)}
         for part in (*factory.raw.DYNAMIC, *extra.get(group, ())):
             doc = read_doc(base / "inventory" / (part + ".json"), pins)
             require(doc["device"] == group and doc["partition"] == part, "Wrong partition index")
@@ -79,6 +80,14 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
                 require((doc["image_sha256"], doc["image_bytes"]) == (pin["sha256"], pin["bytes"]),
                         "Unrecognized S1188 partition")
                 origin = "S1188 userdebug / A 调试参考"
+            elif group == ota.Q2:
+                require(image == factory.BLOBS / group / "partitions" / f"quest2_{part}.img",
+                        "Wrong Quest 2 image path")
+                pin = q2["quest2_partitions"][part]
+                require((doc["image_sha256"], doc["image_bytes"]) == (pin["sha256"], pin["bytes"]),
+                        "Unrecognized Quest 2 image")
+                dynamic[group, part] = image
+                origin = ota.CATALOG[group][2]
             elif part in ("odm_dlkm", "vendor_dlkm"):
                 require(image == factory.BLOBS / group / "partitions" / (part + ".img"), "Unexpected DLKM path")
                 pin = lock["quest3_dlkm"][part]
@@ -109,10 +118,15 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
 
     systems = read_doc(LOCAL / "quest-ota-manifest.json", pins)["systems"]
     require(set(systems) == set(factory.QUEST), "Wrong OTA set")
+    reference = read_doc(LOCAL / ota.Q2 / "ota.json", pins)["systems"]
+    require(set(reference) == {ota.Q2}, "Wrong Quest 2 reference set")
+    systems.update(reference)
     for group, data in systems.items():
-        archive = factory.QUEST[group][2]
+        device, build, archive = ota.CATALOG[group]
+        require((data["device"], data["incremental"]) == (device, build), "Wrong OTA build")
         image = factory.BLOBS / group / "original" / archive
-        pin = lock["originals"][group + "/original/" + archive]
+        pins_for_device = q2 if group == ota.Q2 else lock
+        pin = pins_for_device["originals"][group + "/original/" + archive]
         add(group, "原包", archive, image, pin["bytes"], pin["sha256"], data["device"])
         require({x["member"] for x in data["members"]} == set(ota.MEMBERS), "Incomplete ZIP inventory")
         require({x["name"] for x in data["partitions"]} == ota.FIRMWARE[group] | set(factory.raw.DYNAMIC),
@@ -133,9 +147,9 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
     group = "vrx_1154"
     pin = lock["originals"][factory.SUPER]
     add(group, "原包", "super.img", factory.BLOBS / factory.SUPER, pin["bytes"], pin["sha256"], lock["vrx_readback"])
-    for part in factory.stock.manifest_inventory():
-        path = (factory.BLOBS / factory.SUPER).parent / (part.label + ".img")
-        add(group, "固件", path.name, path, part.size, part.sha256, lock["vrx_readback"])
+    for label, pin in factory.stock_firmware().items():
+        path = (factory.BLOBS / factory.SUPER).parent / (label + ".img")
+        add(group, "固件", path.name, path, pin["bytes"], pin["sha256"], lock["vrx_readback"])
     firmware = read_doc(vrx.LOCK, pins)
     require(set(firmware["files"]) == set(vrx.NAMES), "Incomplete VRX firmware")
     for name, pin in firmware["files"].items():
@@ -144,6 +158,10 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
 
     exact = 0
     sources = set()
+    stock_links = {}
+    for indexed in rows:
+        if indexed[1] == "原厂文件" and indexed[4] >= 128:
+            stock_links.setdefault((indexed[4], indexed[5]), indexed[3])
     for label in research.SELECTIONS:
         groups, pin = research.groups(label)
         doc = read_doc(research.inventory(label), pins)
@@ -168,6 +186,10 @@ def rows_and_lock(check_files: bool = False) -> tuple[list, dict]:
                 if len(hits) > 3:
                     note += f" 等 {len(hits)} 处"
             add(group["origin"], "历史研究", row["source"], LOCAL / local, row["bytes"], row["sha256"], note)
+            link = stock_links.get((row["bytes"], row["sha256"]))
+            if link:
+                rows[-1][3] = link
+                rows[-1][6] += " · 链接指向原厂文件"
 
     rows.sort(key=lambda row: (row[0], row[1], row[2]))
     stats = {"schema": 1, "inventory_sha256": pins, "trees": trees, "research": selections,

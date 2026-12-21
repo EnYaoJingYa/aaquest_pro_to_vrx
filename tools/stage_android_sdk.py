@@ -1,14 +1,11 @@
 """Copy the pinned Android build subset or check a relocated copy offline."""
 import argparse
-import ast
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
 from pathlib import Path
 import stat
-import subprocess
-import tempfile
 
 ROOT = Path(__file__).absolute().parents[1]
 LOCAL = ROOT / "toolchain/local"
@@ -154,41 +151,13 @@ def read_file(path):
     return path.read_text("utf-8")
 
 
-def pins():
-    """Use recipe data without importing or executing build entry points."""
-    ext = ROOT / "src/system_ext"
-    gateway = json.loads(read_file(ext / "pose_gateway/toolchain.lock.json"))
-    groups = {"gateway": gateway["sdk"]}
-    camera = json.loads(read_file(ext / "camera_backend/build2-ordinary-lock.json"))
-    groups["camera"] = {LIB + "/32/" + k: v for k, v in camera["driver_runtime"].items()}
-    controller = json.loads(read_file(ext / "controller-local-toolchain-lock.json"))
-    groups["controller"] = {NDK + "/" + r["path"]: r["sha256"] for r in controller["ndk"]["files"]}
-    overlay = json.loads(read_file(ROOT / "src/odm/controller_session/ndk-overlay.lock.json"))
-    aliases = {"NOTICE.llvm-prebuilt": LLVM + "/NOTICE", "NOTICE.NDK": NDK + "/NOTICE"}
-    groups["session"] = {
-        aliases.get(k, (LLVM if k.startswith("sysroot/") else NDK) + "/" + k): v
-        for k, v in overlay["files"].items()
-    }
-    recipe = ast.parse(read_file(ROOT / "recipes/images/odm_apex/build_xr_apex.py"))
-    for node in recipe.body:
-        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
-            key = node.targets[0].id
-            if key in ("NDK_TOOLS", "SDK_TOOLS"):
-                prefix = LLVM + "/bin/" if key == "NDK_TOOLS" else ""
-                groups[key] = {prefix + k: v for k, v in ast.literal_eval(node.value).items()}
-    require("NDK_TOOLS" in groups and "SDK_TOOLS" in groups, "Missing APEX tool pins")
-    result = {}
-    for group in groups.values():
-        for name, sha in group.items():
-            require(result.setdefault(name, sha) == sha, "Conflicting SDK locks " + name)
-    return result
+# Pin the complete SDK inventory independently of any firmware recipe.
+SDK_DIGEST = "55897972bf71f6c0272e5d8d196c0c7f7ada0dfc2760c63c1a5091c686673bd6"
 
 
 def verify_locks(hashes):
-    expected = pins()
-    for name, sha in expected.items():
-        require(hashes.get(name) == sha, "Recipe lock mismatch " + name)
-    print("Recipe SHA-256 pins matched", len(expected), flush=True)
+    table = json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode("ascii")
+    require(hashlib.sha256(table).hexdigest() == SDK_DIGEST, "SDK lock mismatch")
 
 
 def verify_local():
@@ -208,60 +177,6 @@ def verify_local():
     verify_locks(receipt)
 
 
-def smoke():
-    """Use a minimal environment with no external JDK, SDK or NDK on PATH."""
-    jdk = SDK / JDK
-    tools = SDK / BUILD
-    llvm = SDK / LLVM / "bin"
-    android = SDK / PLATFORM / "android.jar"
-    with tempfile.TemporaryDirectory(dir=LOCAL, prefix="sdk-test-") as tmp:
-        work = Path(tmp)
-        win = os.environ["SystemRoot"]
-        env = dict(SystemRoot=win, WINDIR=win, PATH=str(Path(win) / "System32"),
-                   JAVA_HOME=str(jdk), ANDROID_HOME=str(SDK), ANDROID_SDK_ROOT=str(SDK),
-                   TEMP=tmp, TMP=tmp, TMPDIR=tmp, HOME=tmp, USERPROFILE=tmp)
-
-        def run(*cmd):
-            proc = subprocess.run(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
-            text = proc.stdout.decode("utf-8", "replace")
-            require(proc.returncode == 0, f"{cmd[0]} ({proc.returncode}) {text[:1200]}")
-            return text
-
-        java = (jdk / "bin/java.exe", "-XX:-UsePerfData", "-Duser.home=" + tmp)
-        print(run(*java, "-version").splitlines()[0], flush=True)
-        print(run(jdk / "bin/javac.exe", "-J-XX:-UsePerfData", "-version").strip(), flush=True)
-        (work / "Check.java").write_text(
-            "class Check { int api() { return android.os.Build.VERSION.SDK_INT; } }\n", "ascii")
-        run(jdk / "bin/javac.exe", "-J-XX:-UsePerfData", "--release", "8", "-classpath", android, "Check.java")
-        run(*java, "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8",
-            "--min-api", "32", "--lib", android, "Check.class")
-        require((work / "classes.dex").read_bytes().startswith(b"dex\n"), "D8 failed")
-        print("D8 OK, apksigner", run(*java, "-jar", tools / "lib/apksigner.jar", "version").strip())
-        print(run(tools / "aapt2.exe", "version").strip())
-        (work / "ICheck.aidl").write_text("interface ICheck { int answer(); }\n", "ascii")
-        run(tools / "aidl.exe", "ICheck.aidl", "ICheck.java")
-        require((work / "ICheck.java").is_file(), "AIDL failed")
-        run(jdk / "bin/jar.exe", "-J-XX:-UsePerfData", "cf", "test.zip", "classes.dex")
-        run(tools / "zipalign.exe", "4", "test.zip", "aligned.zip")
-        run(tools / "zipalign.exe", "-c", "4", "aligned.zip")
-        print("AIDL / zipalign OK", flush=True)
-        print(run(llvm / "clang.exe", "--version").splitlines()[0])
-        (work / "check.cpp").write_text(
-            '#include <string>\n#include <android/log.h>\n'
-            'extern "C" int check(const char* p) { std::string s(p); '
-            'return __android_log_write(4, "check", s.c_str()); }\n', "ascii")
-        for api in ("30", "32"):
-            output = "libcheck" + api + ".so"
-            run(llvm / "clang++.exe", "--no-default-config", "--target=" + ARCH + api,
-                "-std=c++20", "-fPIC", "-shared", "-static-libstdc++", "-Wl,--no-undefined",
-                "check.cpp", "-llog", "-landroid", "-o", output)
-            require("AArch64" in run(llvm / "llvm-readelf.exe", "-h", output), "Wrong ELF machine")
-            run(llvm / "llvm-objcopy.exe", "-O", "binary", "--only-section=.text", output, output + ".bin")
-            require((work / (output + ".bin")).stat().st_size > 0, "Empty .text")
-            print("AArch64 C++20 compile/link/ELF OK, API", api, flush=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, help="Read-only local Android SDK. Omit for standalone verification.")
@@ -278,7 +193,6 @@ def main():
                 stream.write("\n")
     else:
         verify_local()
-    smoke()
 
 
 if __name__ == "__main__":

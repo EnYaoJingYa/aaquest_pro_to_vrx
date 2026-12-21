@@ -1,6 +1,0 @@
-; V332: MemoryBroker registers/calls ITrackingServiceClient back into the
-; VRX adapter. Without this call permission libheadtracker loops with
-; "TrackingServiceClient is null" and controller pose alignment falls back
-; to identity.
-(allow system_server vrx_controller_scaffold
-    (binder (call transfer)))

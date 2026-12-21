@@ -1,6 +1,0 @@
-service vrx-devicecert-unavailable /system_ext/bin/vrx-devicecert-unavailable
-    class hal
-    user system
-    group system
-    interface vendor.oculus.hardware.devicecert@1.0::IDeviceCert default
-    oneshot

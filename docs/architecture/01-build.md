@@ -1,78 +1,52 @@
-# 01　从原厂输入到可替换的镜像
+# 从原厂输入装配一套 VRX 调试固件
 
-[系统总图](README.md)　·　[下一页 · 追踪](02-tracking.md)
+[系统分层](README.md) · [运行控制图](08-runtime.md) · [板级与调试](06-startup.md) · [原厂资料](../../inputs/README.md)
 
-[vrx.ps1](../../vrx.ps1) 选择目标，[build_sources.py](../../tools/build_sources.py) 解析各目标的依赖。下图只连出主要输入，底板和辅助输入见表。每个目标可以独立构建。
+**目标是一个工程、一套源码、一个调试目标。** 以 Quest Pro v74 的 Android 和 XR 软件为基础，按 VRX S1154 的板级依赖和分区布局交付。整机和单张 IMG 使用同一份机型定义。本文描述后续构建要求，当前没有发布构建命令。
 
-```mermaid
-flowchart TB
-    qp["Quest Pro v74"]:::quest
-    len["VRX S1154"]:::vrx
-    cal["本机 persist 与签名材料"]:::file
-    jar["修改 services.jar"]:::patch
-    art["目标 ART 编译"]:::bridge
-    hw["服务、校准和配置"]:::bridge
-    apex["重建 com.meta.xr.apex"]:::patch
-    sys["system"]:::file
-    ext["system_ext"]:::file
-    prod["product"]:::file
-    vendor["vendor"]:::file
-    odm["odm"]:::file
-    export["build_firmware.py"]:::bridge
-    logical["单张逻辑镜像"]:::file
-    superimg["super.img · 6 GiB"]:::file
-    qp --> jar --> art
-    qp -->|系统底板| sys
-    art --> sys
-    art --> ext
-    qp -->|扩展底板| ext
-    qp --> prod
-    len --> hw
-    cal --> hw
-    hw --> ext
-    qp -->|XR 运行时| apex
-    len -->|显示参数| apex
-    apex --> odm
-    len --> odm
-    len --> vendor
-    sys --> export
-    ext --> export
-    prod --> export
-    vendor --> export
-    odm --> export
-    export --> logical
-    export --> superimg
-    classDef quest fill:#E3EDFF,stroke:#3464AD,color:#122F61
-    classDef bridge fill:#D6F5ED,stroke:#087C72,color:#064D48,stroke-width:2px
-    classDef vrx fill:#FFF0D8,stroke:#B56921,color:#67360D
-    classDef patch fill:#F1E8FF,stroke:#8455BA,color:#492373
-    classDef file fill:#F0F4F8,stroke:#78899E,color:#24364E
-```
+## 原厂输入和装配规则
 
-## 五张镜像的责任边界
+| 输入 | 装配职责 |
+| --- | --- |
+| Quest Pro v74 | 原厂 Android 框架、系统服务、XR 运行时、追踪引擎、控制器管理、MR、Guardian、应用与引导 |
+| VRX S1154 | 板级启动链、内核与模块、设备树、基带、DSP、外设固件、驱动、硬件服务和本机分区布局 |
+| 项目内机型资料 | 设备能力、标定转换、接口实现、权限、机型提示与单一调试策略。量产机个体参数来自目标设备 |
+| 当前开发电脑的 ADB 公钥 | 构建前在本机输入区确认并锁定。目标系统的只读信任表须在用户数据和界面授权之前可用。主机私钥不参与构建 |
+| [已锁定的 Google VNDK 30 APEX](../../manifests/factory-systems.lock.json) | 为 S1154 vendor 的 VNDK 30 客户端提供兼容库，保留 Pro 软件依赖的原生库 |
+| Quest 2、Quest 3 | 带环追踪与双彩摄的原厂依据。经同条件实测确认收益后，可按依赖成组纳入选定的运行组件 |
+| VRX S1188 | 调试行为和板级差异对照。涉及借用的组件须确认板号、驱动及加载依赖 |
 
-| 镜像和配方 | 起点 | 主要改动与交叉输入 |
+## P0 跨版本装配
+
+1. **明确库版本。** VRX S1154 vendor 声明 VNDK 30，Pro 原厂 vendor 声明 32。把 `approved_apex` 指定的 [VNDK 30 原件](../../inputs/dependencies/android_12l_gsi/gsi_vndk_v30.apex)随 system 装配，保留 Pro 自带的当前版本。以实际 APEX 名称、版本及挂载为准，避免同版本重复提供。逐进程核对 32/64 位依赖、符号和链接命名空间，防止旧 vendor 或新 XR 服务选错库。
+2. **核对双向接口。** S1154 与 Pro 的原厂设备清单目标级别分别为 5 和 4。以 VRX 实际板级接口为准，合并 vendor、odm 和各分区声明片段。分别比对设备清单与框架矩阵、设备矩阵与框架清单。修正缺失实现或错误声明，不能用篡改版本号、放宽必需项代替兼容。
+3. **验证消费者。** 按服务记录调用方、接口版本、实例、启动条件、唯一实现、设备节点、权限、加载库和故障后的资源持有者。检查冷启动和保留数据重启时的实际加载路径。可选 HAL 也要验证消费者取得的第一帧、输入、显示或设备状态。
+4. **管理组件替换。** 记录原厂来源、允许使用的范围、版本与签名依据，核对 Binder 协议、数据布局、APEX、ART、权限和资源。Quest 2 样本的包内一致性与外部来源可信度分开确认。使用相同硬件条件比较候选，选定后同步删除被替代方的注册、配置、依赖和校验。构建产物不包含运行时切换两套实现的入口。
+
+## 哪些内容放在哪张镜像
+
+| 目标 | 基础与职责 | 需要一起确认的依赖 |
 | --- | --- | --- |
-| [system](../../recipes/images/system_b/build_system_b.py) | Quest Pro SYSTEM | [底板](../../recipes/images/system_base/build_system_base.py)还读取 Quest vendor、VRX system_ext 和锁定的 Google VNDK v30 APEX。适配 Composer 2.3 兼容矩阵，装入 [services.jar](../../recipes/images/system_services_jar/build_services_jar.py) 与 ART 成员，处理 watchdogd 启动项并选择带环手柄光学追踪。 |
-| [system_ext](../../recipes/images/system_ext_b/build_system_ext_b.py) | [Quest Pro SYSTEM_EXT 与最终清单](../../recipes/images/system_ext_b/layout.lock.json) | 汇集相机、IMU、手柄、校准、追踪、MR、XRCB、配置和 ART。`collect` 对 60 个成员检查来源与重复项。安装 GPIO 键位，核对原厂 Guardian。直接从原厂写入当前成员，保留共享页归属检查。 |
-| [product](../../recipes/images/product_b/build_product_b.py) | Quest Pro PRODUCT | 设置 4560 视口和单垂直切片，移除两份硬件声明。 |
-| [vendor](../../recipes/images/vendor_b/build_vendor_b.py) | VRX S1154 VENDOR | 核对 Quest 依赖，调整 CVP、Nordic、DisplayConfig 标签、文件上下文和可选 poweropt 启动项。保留 VRX 驱动侧。 |
-| [odm](../../recipes/images/odm_b/build_odm_b.py) | VRX S1154 ODM | 从 Quest ODM 重建 [XR APEX](../../recipes/images/odm_apex/build_xr_apex.py)，配置 OpenXR 运行时指向，装入时钟 HAL、QVR 辅助程序、SSC 温度服务和策略。 |
+| `system_b` | Pro 框架、VNDK 30 与系统当前版本、追踪配置、调试服务 | ART 类路径、init、USB 认证。核实 `/adb_keys` 实际挂载来源，按真实归属装配 |
+| `system_ext_b` | Quest 原生服务、Guardian、合成配置及选定的追踪和 MR 组件 | 与产品视口、ODM 设备类型、vendor 调度组、传感器实例、启动规则一起核对 |
+| `product_b` | VRX 视口、能力声明和引导资源 | 与实际显示管线、联想手柄、无眼动及面部相机、无磁吸底座的配置一致 |
+| `vendor_b` | S1154 相机、显示、传感器、无线、音频、供电与 USB，适配 XR 调度策略 | 设备节点、模块 ABI、VINTF、SELinux、cpuset、实际时钟和硬件启动条件 |
+| `odm_b` | Quest XR APEX、传感器接口、手柄类型、曝光模式及 VRX 光学配置 | 与系统追踪配置、控制器管理和显示服务同步核对，避免重复注册和重复控制 |
+| `boot_b`、`dtbo_b`、板级配套分区 | VRX 内核、ramdisk、DTB、覆盖项、引导固件、基带和 DSP | 保持本机配套。仅在实际改动时输出对应分区及必须同步的依赖 |
+| 设备持久区与外设固件 | 读取本机校准，保留设备身份和接收器记录。单列外设型号与固件版本 | 不分发通用 persist，不把外设固件混入 Android 动态分区 |
 
-[ART 配方](../../recipes/images/system_art/build_system_art.py)有两种执行环境。默认 `-ArtBackend windows` 在主机运行目标编译器，`-ArtBackend quest` 使用 USB 头显临时编译。两条路径都向 SYSTEM 和 SYSTEM_EXT 提供成员。主机离线构建无需连接头显。
+分区位置不决定软件归属。重点核实同一接口两端能否交互，避免整张替换 vendor 或 odm 时覆盖另一侧所需的组件。
 
-## 输入与导出规则
+## 离线重建与资料边界
 
-- [输入目录](../../inputs/README.md)中的 `quest_pro_v74` 和 `vrx_1154` 是主供体。Quest 3 v74 用于[机身键对照](../../recipes/images/system_ext_b/test_build_system_ext_b.py)与[显示库对照](../../recipes/images/odm_apex/test_compositor_timing.py)。S1188 是调试参考，默认五张配方没有切换到 S1188 底板。
-- `inputs/device` 保存本机校准和签名相关材料。`inputs/dependencies` 提供锁定的 VNDK 等依赖。`toolchain/local` 提供构建工具。手柄配对界面由 [Java 源码构建并签名](../../src/system_ext/pose_gateway/build_pose_gateway.py)。回读镜像只用于比较。
-- [固件导出](../../tools/build_firmware.py)默认用 S1154 的 super 几何。一个 super 有十个逻辑分区表项，默认 B 的五项有数据，A 的五项大小为零。选 `super-a` 时交换布局。设备原有 boot、引导链、用户数据和校准不在这五张逻辑镜像内。
-- 默认导出与 S1154 原厂比较后有变化的镜像，`manifest.json` 记录导出和跳过项。`-IncludeStock` 才附带 56 张原厂配套镜像。`-Image system_ext.img` 等单图目标只导出所选文件，不重写已有 super。
+- 依赖来自项目内登记的原厂输入、源码、工具链与受保护的本机材料。原厂资料独立于 `out`。历史研究资料只提供分析依据。
+- Windows 离线重建为默认方式。可选择原厂头显编译 ART，选择编译位置不改变固件功能。框架变更按实际类路径更新相关产物。
+- 成品要核对开发公钥与预期指纹、认证策略和启动时可见性。密钥缺失或不匹配时不得宣告可交付。无需导入其他设备的用户授权记录。
+- 原厂包、设备材料、主机密钥、日志、编译输出和本地工具不进入 Git。固件仅向指定开发环境交付。
 
-## 开发核对
+## P8 输出、升级与恢复
 
-```powershell
-.\vrx.ps1 plan -Target firmware
-.\vrx.ps1 plan -Target system-ext-b
-```
-
-用 [verify_b_image_pair.py](../../tools/verify_b_image_pair.py) 区分开发单图和两轮对照。文件系统检查、装配成员校验、设备实际加载和佩戴体验分别记录。
+- **输出。** 一条构建命令生成所有变更的独立 IMG，支持单独生成某张 IMG，并列明必须配套更新的分区。按 VRX 的 6 GiB 容量、分组与 Virtual A/B 约束组合 `super.img`。启动链、设备树和独立外设固件另列。未改动原厂配套分区按需导出。
+- **可重建。** 从空 `out` 和已登记输入重建，核对容量、文件系统、共享块、权限、签名及运行依赖。每个目标只保留最新成功输出，失败不覆盖已验收结果。恢复所需的原厂材料、机型配置版本和可重建源码独立于输出目录。
+- **保留数据更新。** 先核实板号、分区元数据、活动槽、快照和合并状态、存储与加密、签名及版本兼容性。明确哪些分区必须同时生效。分别验首次启动与再次重启的 ART、APEX、USB、绑定、标定、账号、房间和已安装应用。地图格式不兼容时明确要求重新定位或建图，不套用旧平面。
+- **独立恢复。** P0 确认不依赖 Android 界面的实际入口，P8 在可恢复的开发机上验证更新失败与无画面恢复。逐项确认板级配套、启动槽、能否保留数据和回到可用状态。另一槽存在不保证可启动，Git 不能恢复设备密钥或外设固件。整机更新只接受与 VRX 机型及布局匹配的交付物，应用更新走原厂流程。

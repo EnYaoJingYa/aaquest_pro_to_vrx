@@ -1,7 +1,6 @@
 {
   "schema": 1,
-  "target": "V365",
-  "scope": "selected original images and EXT utilities; not full build closure",
+  "scope": "Original partitions and offline EXT utilities",
   "items": [
     {
       "path": "inputs/quest_pro_v74/partitions/quest_product.img",
@@ -147,5 +146,87 @@
       "bytes": 3246645,
       "sha256": "ed9d5379061e5de79c3375cc62246c2142ea1c97d94f4d16bfbea6fb1b7fc889"
     }
-  ]
+  ],
+  "vrx_1154_firmware": {
+    "boot_a": {
+      "bytes": 100663296,
+      "sha256": "47037393e1315f18db9c83595b6934fa657f9b0bf7dc866984ce4ff17b2f5674"
+    },
+    "boot_b": {
+      "bytes": 100663296,
+      "sha256": "664407aa9508ea22ecdac55cedf01d9f6722bee1cc6fcb62e9277a79039539d7"
+    },
+    "recovery_a": {
+      "bytes": 104857600,
+      "sha256": "15b8e642ea1ec479e7500b5f7c05d8646e2e5be05192a8e28d3a2d4b1fc573c5"
+    },
+    "recovery_b": {
+      "bytes": 104857600,
+      "sha256": "4af1f7e6a59811cfa8f4d84fb9753616ce0c7369363c8d98dae34faa27b1055d"
+    },
+    "dtbo_a": {
+      "bytes": 25165824,
+      "sha256": "0efeaf79cd1313740384d0466f88fcaeb7bd11b8c55666af7844845c230e2aa2"
+    },
+    "dtbo_b": {
+      "bytes": 25165824,
+      "sha256": "0226a07fac2df5cbe0abf96557499de42f8f856d27b731989ebd1dfb27056c86"
+    },
+    "dsp_a": {
+      "bytes": 67108864,
+      "sha256": "5c90082745d153ccde07837dddc06e096fd6868d680155db2bee5fea96c9d1ac"
+    },
+    "dsp_b": {
+      "bytes": 67108864,
+      "sha256": "5c90082745d153ccde07837dddc06e096fd6868d680155db2bee5fea96c9d1ac"
+    },
+    "bluetooth_a": {
+      "bytes": 1048576,
+      "sha256": "d2763f58c5c8886e5e15b0612c3d373b254a705d3691683feb66d4c5e18dbb65"
+    },
+    "bluetooth_b": {
+      "bytes": 1048576,
+      "sha256": "813b9f35327114a84acc0ea98258f24b6d16cdfd2538705505854a992ca41222"
+    },
+    "aop_a": {
+      "bytes": 524288,
+      "sha256": "00735cca571f64e4da39ec1833c18231e4ed51f3a1788cda09378f82bd7db0fc"
+    },
+    "aop_b": {
+      "bytes": 524288,
+      "sha256": "515cf6824872d16b2dafa1e7f98e269019e2ccd627a571527bc7cb362f3fb7d1"
+    },
+    "qupfw_a": {
+      "bytes": 81920,
+      "sha256": "eef40a595ca0e570027ae77ccfc75af385048950e3a9c6447e07978e46cf75e1"
+    },
+    "qupfw_b": {
+      "bytes": 81920,
+      "sha256": "b634b6fa5ce900e447c394eb436cfa72246c25ae30f51981e1c81a04e2c36461"
+    },
+    "modem_a": {
+      "bytes": 414187520,
+      "sha256": "818f2e3aa940975a4840b7af3c0fac9b213565e987802ce382a1e46c71b45911"
+    },
+    "modem_b": {
+      "bytes": 414187520,
+      "sha256": "82b9c34e0b602f7ccd92126f64fc76e1a3e12c7196ebe6019758c0b928186536"
+    },
+    "vm-linux_a": {
+      "bytes": 33554432,
+      "sha256": "83ee47245398adee79bd9c0a8bc57b821e92aba10f5f9ade8a5d1fae4d8c4302"
+    },
+    "vm-linux_b": {
+      "bytes": 33554432,
+      "sha256": "83ee47245398adee79bd9c0a8bc57b821e92aba10f5f9ade8a5d1fae4d8c4302"
+    },
+    "vm-system_a": {
+      "bytes": 134217728,
+      "sha256": "254bcc3fc4f27172636df4bf32de9f107f620d559b20d760197e452b97453917"
+    },
+    "vm-system_b": {
+      "bytes": 134217728,
+      "sha256": "254bcc3fc4f27172636df4bf32de9f107f620d559b20d760197e452b97453917"
+    }
+  }
 }

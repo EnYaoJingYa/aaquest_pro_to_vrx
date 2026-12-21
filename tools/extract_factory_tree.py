@@ -15,6 +15,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "toolchain/local/python-ext4")]
+import materialize_quest_ota as ota
 import verify_factory_inputs as factory
 from ext4 import Volume
 from reference_files import DEVICES, LOCAL, component, directory, materialize, require
@@ -33,6 +34,9 @@ def original(group: str, part: str) -> tuple[Path, dict]:
         pin = json.loads((LOCAL / group / "partitions.json").read_bytes())[name]
         return ROOT / "inputs" / group / "partitions" / name, pin
     require(group in DEVICES and part in PARTITIONS, "Unknown stock selection")
+    if group == ota.Q2:
+        return (factory.BLOBS / group / "partitions" / f"quest2_{part}.img",
+                ota.quest2_lock()["quest2_partitions"][part])
     if group == "quest3_v74":
         return (factory.BLOBS / group / "partitions" / f"quest3_{part}.img",
                 factory.factory_lock()["quest3_partitions"][part])
@@ -85,7 +89,7 @@ def metadata(node: Any) -> dict:
 
 def xr_payload(group: str, verify: bool) -> tuple[Path, dict]:
     """Open the Quest XR APEX only after binding it to the stock ODM tree."""
-    require(group in factory.QUEST, "XR payload requires Quest ODM")
+    require(group in ota.CATALOG, "XR payload requires Quest ODM")
     base = LOCAL / group
     directory(base / "inventory", create=False)
     inventory = json.loads((base / "inventory/odm.json").read_bytes())

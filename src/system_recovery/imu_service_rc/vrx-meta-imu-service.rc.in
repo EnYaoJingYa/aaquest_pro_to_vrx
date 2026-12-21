@@ -1,8 +1,0 @@
-service vrx-meta-imu-service /system_ext/bin/vrx-meta-imu-service
-    class main
-    user system
-    group system
-    interface vendor.oculus.hardware.sensors@1.0::IImu default
-    oneshot
-
-# The temperature HAL is owned by the ODM boot_completed action.

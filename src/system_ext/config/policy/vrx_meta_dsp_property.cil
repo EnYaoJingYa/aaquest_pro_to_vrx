@@ -1,3 +1,0 @@
-; The original MR engine reads this exact property before choosing its DSP
-; process mode. Live libc logs confirmed this consumer was denied the read.
-(allow mrsystemservice bolt_unsigned_pd_prop (file (read getattr open map)))

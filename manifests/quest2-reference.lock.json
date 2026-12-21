@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "archive_url": "https://files.cocaine.trade/firmware/meta/Quest%202/q2_51421800165500150.zip",
+  "source": "https://cocaine.trade/Quest_2_firmware",
+  "originals": {
+    "quest2_v74/original/q2_51421800165500150.zip": {
+      "bytes": 1082480541,
+      "sha256": "8f28dd5d91a3ef76ef5bf5643bea6e684e81a189d495f4836712bc62a9cf41c6"
+    }
+  },
+  "quest2_partitions": {
+    "system": {
+      "bytes": 847568896,
+      "sha256": "e3926755bd9ad38b2d7dbe6b97f67b32677ed9d7201fdd69523d8f5b0adf44b0"
+    },
+    "system_ext": {
+      "bytes": 1323462656,
+      "sha256": "9074ac5d406e5bf168aa7c00e3b66ae0be408bc8062a89550efb370dce03b57f"
+    },
+    "product": {
+      "bytes": 339939328,
+      "sha256": "465d001de464561912c9ac122f5afae97b1485099129feee73cb4feff9839a7c"
+    },
+    "vendor": {
+      "bytes": 258723840,
+      "sha256": "18824c94679f21a8b59c97ba877db3e36035ee1e98af2f9afb2dacf7229b1196"
+    },
+    "odm": {
+      "bytes": 69079040,
+      "sha256": "b66384b14e108459ac83cbc54e02be5aa0ce98adf25d68d6a481e6fa42e23efa"
+    }
+  }
+}

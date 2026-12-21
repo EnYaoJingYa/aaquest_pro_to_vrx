@@ -1,6 +1,7 @@
-"""Collect the two locked full Quest OTAs offline. Run with python -I -B."""
+"""Extract the locked Quest OTAs offline, with Quest 2 as an independent reference."""
 from __future__ import annotations
 
+import argparse
 import base64
 import hashlib
 import json
@@ -18,8 +19,11 @@ import verify_factory_inputs as factory
 from verify_factory_inputs import require, raw
 
 LOCAL = ROOT / "reference/local"
+Q2 = "quest2_v74"
 Q3 = "quest3_v74"
 PRO = "quest_pro_v74"
+Q2_LOCK = ROOT / "manifests/quest2-reference.lock.json"
+CATALOG = {**factory.QUEST, Q2: ("hollywood", "51421800165500150", "q2_51421800165500150.zip")}
 META = "META-INF/com/android/metadata"
 PROPS = "payload_properties.txt"
 PAYLOAD = "payload.bin"
@@ -28,10 +32,19 @@ MEMBERS = (META, META + ".pb", "META-INF/com/android/otacert", "apex_info.pb",
 COMMON = set("abl aop boot devcfg dtbo hyp imagefv keymaster qupfw tz uefisecapp "
              "vbmeta vbmeta_system xbl xbl_config".split())
 FIRMWARE = {
+    Q2: COMMON | set("cmnlib cmnlib64 modem recovery vbmeta_vendor".split()),
     Q3: COMMON | set("adsp aop_config cpucp featenabler shrm uefi vendor_boot vendor_dlkm odm_dlkm".split()),
     PRO: COMMON | set("cmnlib cmnlib64 modem recovery vbmeta_vendor ovrtz".split()),
 }
-folder_chain = factory.stock.stock._folder_chain
+folder_chain = factory.folder_chain
+
+
+def quest2_lock() -> dict:
+    """Read research pins without changing production firmware requirements."""
+    lock = json.loads(Q2_LOCK.read_bytes(), object_pairs_hook=factory.unique_fields)
+    require(lock["schema"] == 1 and set(lock["quest2_partitions"]) == set(raw.DYNAMIC)
+            and set(lock["originals"]) == {f"{Q2}/original/{CATALOG[Q2][2]}"}, "Wrong Quest 2 reference")
+    return lock
 
 
 def mkdir(path):
@@ -108,7 +121,7 @@ def relative(path):
 
 
 def unpack(group, lock, states):
-    device, version, archive = factory.QUEST[group]
+    device, version, archive = CATALOG[group]
     source = factory.BLOBS / group / "original" / archive
     pin = lock["originals"][group + "/original/" + archive]
     states[source] = factory.verify_file(source, pin)
@@ -175,9 +188,10 @@ def collect(group, lock, pins, states):
             pin = partition_pin(part)
             binding = group == PRO and name in raw.DYNAMIC
             if name in raw.DYNAMIC:
-                filename = ("quest_" if binding else "quest3_") + name + ".img"
+                prefix = "quest" if binding else group.split("_")[0]
+                filename = f"{prefix}_{name}.img"
                 path = factory.BLOBS / group / "partitions" / filename
-                locked = pins[group + "/partitions/" + filename] if binding else lock["quest3_partitions"][name]
+                locked = pins[group + "/partitions/" + filename] if binding else lock[prefix + "_partitions"][name]
                 require(all(locked[k] == v for k, v in pin.items()), "Dynamic partition lock mismatch")
             else:
                 path = factory.BLOBS / group / "partitions" / (name + ".img")
@@ -196,19 +210,24 @@ def collect(group, lock, pins, states):
     return dict(result, partitions=rows)
 
 
-def main():
-    locks = {p: factory.stamp(p) for p in (factory.LOCK, ROOT / "manifests/local-inputs.lock.json")}
-    lock, pins = factory.factory_lock(), factory.partition_pins()
+def main(quest2: bool = False) -> None:
+    """Keep the base inventories unchanged when collecting the Quest 2 reference."""
+    sources = (Q2_LOCK,) if quest2 else (factory.LOCK, ROOT / "manifests/local-inputs.lock.json")
+    locks = {p: factory.stamp(p) for p in sources}
+    lock, pins = (quest2_lock(), {}) if quest2 else (factory.factory_lock(), factory.partition_pins())
     states = {}
-    systems = {group: collect(group, lock, pins, states) for group in (Q3, PRO)}
+    groups = (Q2,) if quest2 else (Q3, PRO)
+    systems = {group: collect(group, lock, pins, states) for group in groups}
     for path, before in (locks | states).items():
         require(factory.stamp(path) == before, "Changed input or output: " + relative(path))
     doc = {"schema": 1, "systems": systems}
     data = (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode("ascii")
-    path = LOCAL / "quest-ota-manifest.json"
+    path = LOCAL / Q2 / "ota.json" if quest2 else LOCAL / "quest-ota-manifest.json"
     _, digest = publish(path, [data], len(data))
     print(relative(path), digest, len(states), "verified files")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--quest2", action="store_true", help="Extract only the optional Quest 2 research OTA")
+    main(parser.parse_args().quest2)

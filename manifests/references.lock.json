@@ -1,11 +1,19 @@
 {
-  "bytes": 55651085992,
-  "files": 78560,
+  "bytes": 63838956504,
+  "files": 83076,
   "inventory_sha256": {
     "manifests/factory-systems.lock.json": "887e64ba3e9c1d02ec44aac54691e97578053c1dd50bef56da5c592734dbaede",
-    "manifests/local-inputs.lock.json": "aa157032d4688af4ff8af6d2d2b16069545893edcaf5ef7fcad9c5a32c485d3c",
+    "manifests/local-inputs.lock.json": "8da0e5e221512c49249f6a8bc6713b9f0795ccb6aa6c6ad81e4dbd1ee312f65c",
+    "manifests/quest2-reference.lock.json": "d28cb4b4df82fcf46eb1d199932927cf9c5dfa7731b23c242cb7010be773fe79",
     "manifests/vrx-firmware-reference.lock.json": "fe4b275077734d3340015a0135a3300de090f546da3513dc2bd4239f436f03d4",
     "reference/local/quest-ota-manifest.json": "eaa6840c1aad2655212637b874a277b05fac06298902c2249f4084ecf1b47328",
+    "reference/local/quest2_v74/inventory/com.meta.xr.json": "2183265d04bcf89e18aafc6ef17789ad28e10d248f01952b0032fdc55e86ed0d",
+    "reference/local/quest2_v74/inventory/odm.json": "6323fa65f481ccce64ea0f38a354b6ecd60a01edc006fc9bb034a38b1bef2b63",
+    "reference/local/quest2_v74/inventory/product.json": "da817eda74e2f8c33e73e6e36152a5e822a659d8f84b5891dfbd4da0a6da7cc3",
+    "reference/local/quest2_v74/inventory/system.json": "c963657d8c01440302c5d9283cddd9b0e07e89f6863cc160de137cbbe77724d4",
+    "reference/local/quest2_v74/inventory/system_ext.json": "4db03dc39e865c583fa46104d273044c8a1383f3636dfae57bf90f3c2a3255de",
+    "reference/local/quest2_v74/inventory/vendor.json": "3bf12c6a4b2346e9542caa91bcbff05dd89562a639dff6ad9fcd6f500d9affa7",
+    "reference/local/quest2_v74/ota.json": "5c7602fdb9496ad10db34f71ac703175d2c16a4b778fe39f1202b5a151cda83b",
     "reference/local/quest3_v74/inventory/com.meta.xr.json": "24a57285e854f95fa94a6e1dd12dfaa257149d3ff7fb1909e5f459a2336cefe9",
     "reference/local/quest3_v74/inventory/odm.json": "fdb799bfcd135ae39622aa43c111bf89db0191087844566e77998cccc6d0783b",
     "reference/local/quest3_v74/inventory/odm_dlkm.json": "df3ac48c29bf935fbd54b793e3013953d0ef2535193b1a0bb3cb93f78fb9e06f",
@@ -35,13 +43,13 @@
     "reference/local/vrx_1188/partitions.json": "31da7f0bccd02c9f74bb8e89302f09023777ea7e0b93c7f741c6caad2bd84541"
   },
   "kinds": {
-    "分区": 24,
+    "分区": 30,
     "历史研究": 51438,
-    "原包": 3,
-    "原厂文件": 26964,
-    "固件": 99,
+    "原包": 4,
+    "原厂文件": 31446,
+    "固件": 119,
     "布局": 18,
-    "拆包": 14
+    "拆包": 21
   },
   "research": {
     "rom": {
@@ -60,6 +68,42 @@
   "schema": 1,
   "stock_content_matches_min128": 417,
   "trees": {
+    "quest2_v74/com.meta.xr": {
+      "bytes": 52206196,
+      "files": 19,
+      "renamed": 0,
+      "symlinks": 0
+    },
+    "quest2_v74/odm": {
+      "bytes": 67206585,
+      "files": 148,
+      "renamed": 0,
+      "symlinks": 2
+    },
+    "quest2_v74/product": {
+      "bytes": 338592525,
+      "files": 153,
+      "renamed": 0,
+      "symlinks": 0
+    },
+    "quest2_v74/system": {
+      "bytes": 890777996,
+      "files": 2389,
+      "renamed": 0,
+      "symlinks": 274
+    },
+    "quest2_v74/system_ext": {
+      "bytes": 1316051529,
+      "files": 899,
+      "renamed": 0,
+      "symlinks": 9
+    },
+    "quest2_v74/vendor": {
+      "bytes": 255250178,
+      "files": 874,
+      "renamed": 0,
+      "symlinks": 216
+    },
     "quest3_v74/com.meta.xr": {
       "bytes": 52206196,
       "files": 19,

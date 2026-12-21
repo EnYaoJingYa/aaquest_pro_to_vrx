@@ -1,4 +1,0 @@
-; Only the VRX controller provider can look up and call the original Nordic HAL via these rules.
-(allow vrx_controller_scaffold vendor_hal_nordic_hwservice (hwservice_manager (find)))
-(allow vrx_controller_scaffold vendor_hal_nordic_default (binder (call transfer)))
-(allow vendor_hal_nordic_default vrx_controller_scaffold (binder (transfer)))

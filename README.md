@@ -1,105 +1,20 @@
-# Quest Pro 系统移植到 ThinkReality VRX
+# Lenovo ThinkReality VRX 专属 Quest 系统
 
-在工程根目录用 PowerShell 7 执行 `.\vrx.ps1 build`。默认离线构建一份 Virtual A/B 固件候选，自动生成运行名。删除整个 `out` 后可重新构建，需保留工程内的原厂输入、工具链、签名材料和 `reference/local/vrx_1154`。
+**以 VRX 的实际硬件定义机型，以 Quest Pro v74 为软件基线。** 从首次开机、联想手柄配对到运行游戏，系统根据同一份 VRX 机型定义提供功能。Quest 负责 Android、XR、追踪解算、首次引导、Guardian 和应用。VRX S1154 提供板级支持包（BSP），控制主板、基带、供电、传感器、无线接收器和面板。项目在二者之间实现 Quest 需要的硬件接口。
 
-## 输出保留规则
+**当前处于设计阶段。** 目标只有一套调试固件，构建时预授权指定的当前开发电脑。正常启动的原生 USB 和 adbd 就绪后，该电脑应能在没有界面、历史授权或已配对手柄时获得 Root Shell。
 
-`.\vrx.ps1 build` 和 `tools/build_sources.py` 按目标只保留最新成功的一版。运行名用来区分构建过程，指定运行名也执行替换。查看 `out/latest.json` 的 `latest` 可找到当前运行名。
+**[P0–P8 开发方案](docs/architecture/README.md) · [运行控制图](docs/architecture/08-runtime.md) · [硬件对照](docs/architecture/09-hardware-comparison.md) · [十项问题与验收依据](docs/architecture/07-review.md)**
 
-- 完整固件和加 `-IncludeStock` 的固件共用一个位置。单独生成的 super 及各分区可以独立更新。单编分区不改已经发布的整包，更新整包须再次执行完整构建。
-- 新版完成后才清理被替换的旧版。失败时保留上次成功结果，中断后下一轮会重试清理。构建期间需要容纳新旧两版的空间。
-- 保留当前分区复验依赖的源码构建结果。只清理统一入口登记的目录。独立运行配方、手动放入的资料和诊断日志不参与自动清理。遇到目录链接会停止清理。
+优先复用原厂实现。依据同条件测量，可引入匹配的 Quest 2 追踪或 Quest 3 双摄组件，也可修改系统服务、驱动、内核、固件和硬件。每项职责只保留一个生效的提供者。先验证基础显示和时钟，再测手柄本体，最后用透视核对叠合与地面。
 
-## 日常开发与验证
-
-五张逻辑镜像按当前源码构建。旧回读摘要仅作参考。原厂输入、工具链、签名和组件来源继续校验。开发时运行 `.\vrx.ps1 check` 和 `.\vrx.ps1 test`，再构建受影响的分区。
-
-```powershell
-.\vrx.ps1 build -Image system_ext.img -RunName pose-test
-.\vrx.ps1 verify -Target system-ext-b -RunName pose-test
-```
-
-`verify` 核对本轮构建记录、分区大小、文件树、共享块和文件系统。可选 `-SecondRunName` 用于对照另一次构建。实机功能由佩戴者验证，记录显示、透视、追踪、手柄与休眠唤醒情况。详情见[手柄定位和镜像检查](docs/SYSTEM_EXT_B_USAGE.md#acceptance)。
-
-## 固件和单张镜像
-
-通过 `-ArtBackend` 选择 ART 编译位置，其他构建步骤均在 Windows 执行。默认 `windows` 完全离线。`quest` 需要 PATH 中有 adb，且仅连接一台已授权的 USB Quest Pro v74。构建会校验设备型号、版本、编译器、启动镜像及服务 JAR，在头显临时目录内编译并取回产物，清理当次临时文件。不会安装应用或刷机。设备不匹配时停止。
-
-```powershell
-.\vrx.ps1 build -ArtBackend windows
-.\vrx.ps1 build -ArtBackend quest
-.\vrx.ps1 build -Image system.img -ArtBackend quest
-.\vrx.ps1 build -Image system_ext.img -ArtBackend windows
-```
-
-只构建 PRODUCT、VENDOR、ODM 或原厂直用分区时不需要 ART，选择 `quest` 也不会连接设备。单独生成 `super.img` 时请在 `out/firmware/<运行名>/` 查找。
-
-| 需要的输出 | 命令 |
+| 关注点 | 设计依据 |
 | --- | --- |
-| 只导出相对 VRX 1154 原厂有变动的镜像 | `.\vrx.ps1 build` |
-| 导出全部系统镜像并附带原厂配套分区 | `.\vrx.ps1 build -IncludeStock` |
-| 仅构建 super.img，初始数据在 B | `.\vrx.ps1 build -Image super.img` |
-| 仅构建 super.img，初始数据在 A | `.\vrx.ps1 build -Target super-a` |
-| 单张开发镜像 | `.\vrx.ps1 build -Image system_ext.img` |
-| 单张 A 槽镜像 | `.\vrx.ps1 build -Image product_a.img` |
-| 单张原厂启动分区 | `.\vrx.ps1 build -Image boot_b.img` |
+| 首次开机、USB 默认 Root、取消眼动和面部设置及磁吸底座要求 | [板级支持和启动](docs/architecture/06-startup.md) |
+| 联想手柄配对、激活教学、按键、灯环定位和模型 | [VRX 手柄](docs/architecture/03-controllers.md) |
+| 头部定位、四路相机、惯性与时间 | [追踪采集](docs/architecture/02-tracking.md) |
+| 双眼显示、运动重影、关机充电 | [显示与充电](docs/architecture/04-display.md) |
+| 彩透、地面、边界、房间、大厅和游戏 | [空间交互与应用](docs/architecture/05-guardian.md) |
+| 固件组成、分区和输出保留 | [工程交付](docs/architecture/01-build.md) |
 
-固件目录为 `out/firmware/<运行名>/`。其中 `super.img` 保留 VRX 的 6 GiB 几何，十个逻辑分区表项共用一个物理分区。默认五张兼容系统镜像写在 B，A 的五项初始大小为 0，预留给 Virtual A/B 更新。没有两套同时可引导的系统。单张开发镜像输出在 `out/images/<运行名>/`，A 和 B 使用相同的系统内容。单张导出不修改现有 super。
-
-默认导出数量由内容决定。每张逻辑镜像与 VRX 1154 原厂 B 分区的锁定 SHA-256 比较，`super.img` 单独与原厂整图比较。与原厂相同的镜像不复制到本轮固件目录。即使没有变化，也生成 `manifest.json`，其中 `exported_images` 列出已导出的文件，`skipped_unchanged` 列出比较后跳过的文件。这个筛选只影响最终导出，不跳过构建依赖。12 月 18 日回读只用于历史对照。
-
-`-IncludeStock` 同时导出未变化的系统镜像和 56 张原厂配套镜像，可与 `-ArtBackend quest` 同用。显式指定 `-Image` 时始终输出所选镜像。保留设备原有 GPT、校准、密钥和用户数据。未验证原厂 AVB 链对修改后分区的兼容性及设备启动、OTA 更新，禁止将候选目录当作已验证刷机包。
-
-**从这里开始**　[脚本与参数速查](docs/SCRIPTS.md) · [源码位置](src/README.md) · [输入清单](inputs/README.md) · [验收状态](docs/B_SLOT_VERIFICATION_STATUS.md)
-
-## 找脚本和看执行顺序
-
-```powershell
-.\vrx.ps1 list
-.\vrx.ps1 list -Search 手柄
-.\vrx.ps1 scripts -Search camera
-.\vrx.ps1 plan -Target system-ext-b
-```
-
-`list` 查可构建的目标。`scripts` 查脚本路径、对应目标、工具用途或测试命令。`plan` 按实际顺序列出目标及依赖，省略 `-Target` 可预览完整固件构建。这三项都不创建输出，可加 `-Json`。
-
-## 选一项构建
-
-```powershell
-.\vrx.ps1 check
-.\vrx.ps1 test
-.\vrx.ps1 build -Target imu-library,imu-service -RunName imu-check
-```
-
-省略 `-RunName` 会自动生成新名称。手动指定时用 1 至 21 个小写字母、数字或连字符，以字母或数字开头。每次构建换一个名称，多个目标用英文逗号分隔。
-
-`-Image` 按文件名导出单张镜像，不能与 `-Target` 或 `-IncludeStock` 同用。下表是 `-Target` 的分区构建目录，也是 `verify` 读取的目录。默认导出筛选不会删除这些构建结果。
-
-| 构建目标 | 主要内容 | `out/` 下的正式输出 |
-| --- | --- | --- |
-| [system-b](docs/SYSTEM_B_USAGE.md) | 系统底板、框架与 ART | `system_b/source-<运行名>/system_b.img` |
-| [system-ext-b](docs/SYSTEM_EXT_B_USAGE.md) | IMU、相机、手柄、追踪和服务 | `system_ext_b/source-<运行名>/system_ext_b.img` |
-| [product-b](docs/PRODUCT_B_USAGE.md) | 双眼视口和硬件声明 | `product/source-<运行名>/product.candidate.img` |
-| [vendor-b](docs/VENDOR_B_USAGE.md) | 设备接口、标签和资源 | `vendor_b/source-<运行名>/vendor.candidate.img` |
-| [odm-b](docs/ODM_B_USAGE.md) | XR、时钟、传感器和设备策略 | `odm_b/source-<运行名>/odm.img` |
-
-## 单独复验五张 B 槽镜像
-
-```powershell
-$parts = 'system-b','system-ext-b','product-b','vendor-b','odm-b'
-.\vrx.ps1 plan -Target $parts
-.\vrx.ps1 build -Target $parts -RunName rebuild
-.\vrx.ps1 verify -RunName rebuild
-```
-
-单分区复验时，构建和验收命令使用同一个 `-Target` 和运行名。查看 `out/source_build/<运行名>/result.json` 了解本次实际执行的脚本。日常验证不读取[历史回读](docs/LOCAL_MANUAL_REFERENCE.md)。
-
-以上命令跳过固件导出。`verify` 只检查五个 B 槽逻辑分区，不检查整个 `super.img`、原厂配套分区或设备启动。五张逻辑镜像的核验要求见[验收规则](docs/B_SLOT_VERIFICATION_STATUS.md)。[实机功能](docs/FUNCTIONAL_ACCEPTANCE.md)仍待验证。
-
-## 迁移开发环境
-
-复制工程时保留 `inputs/`、`toolchain/local/` 和 `reference/local/` 及访问权限。使用 Windows x64 和 ASCII 路径。迁移后运行 `.\vrx.ps1 check -Full`。Git 只管理源码、配方、锁、测试和文档。
-
-- [原厂分区与逆向资料](reference/README.md)和[本机索引](reference/local/INDEX.html)覆盖 Quest Pro v74、Quest 3 v74、VRX S1154 和 S1188 调试参考。另用已批准的原版 Google VNDK 30 APEX。校准来自锁定的本机 persist。
-- [Python 与 Unicorn](docs/LOCAL_PYTHON.md)、[Android 工具链](docs/LOCAL_ANDROID_SDK.md)与本机签名凭据在工程本地使用。
-- [镜像配方](recipes/images/README.md)和[专项测试](tests/README.md)用于定位失败。构建入口只生成和核对文件，不刷机。
+原厂素材在 [inputs](inputs/README.md)，研究资料在 [reference](reference/README.md)。本地 [Python](docs/LOCAL_PYTHON.md) 和 [Android 工具链](docs/LOCAL_ANDROID_SDK.md) 随工作区保存。原件、设备密钥、私有标定和本地工具不进入 Git。

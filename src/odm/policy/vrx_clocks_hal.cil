@@ -1,8 +1,0 @@
-(typeattributeset halserverdomain (vrx_clocks_hal))
-(typeattributeset hal_power (vrx_clocks_hal))
-(typeattributeset hal_power_server (vrx_clocks_hal))
-
-(dontaudit init_30_0 vrx_clocks_hal (process (noatsecure)))
-
-(allow priv_app_30_0 vrx_clocks_hal (binder (call transfer)))
-(allow vrx_clocks_hal priv_app_30_0 (binder (transfer)))

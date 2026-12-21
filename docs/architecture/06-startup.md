@@ -1,63 +1,81 @@
-# 06　启动、佩戴与恢复
+# VRX 板级启动、早期 USB 调试与恢复
 
-[系统总图](README.md)　·　[构建与分区](01-build.md)　·　[相机和 IMU](02-tracking.md)
+[系统架构](README.md) · [运行控制图](08-runtime.md) · [原厂依据](07-review.md) · [显示与充电](04-display.md)
 
-同一个 `sys.boot_completed=1` 会触发多个独立动作。下图列出启动条件与主要消费者。实线表示启动或条件输入，虚线仅表示数据依赖，不规定这些进程之间的调度先后。
+**P0 先建立独立恢复和早期调试入口。** 指定的开发主机是当前 Windows 电脑。在没有历史授权、Quest 框架尚未就绪、手柄也未配对的首次正常启动中，原生依赖就绪后，这台电脑应能通过 USB 获得经过认证的 Root Shell。
 
-```mermaid
-flowchart TB
-    init["Android init · boot"]:::file
-    early["early-boot · 设置 MR 运行属性"]:::file
-    boot["系统启动完成"]:::file
-    wear["sys.hmt.mounted = 1"]:::file
-    verify["ODM · 双目验证进程"]:::bridge
-    gate{"启动完成且验证已停止"}:::file
-    camera["相机 Provider"]:::bridge
-    temp["ODM · SSC 温度服务"]:::bridge
-    imu["IMU 服务"]:::bridge
-    mr["late_start · MRSystemService"]:::quest
-    tracker["启动 trackingservice"]:::quest
-    apk["配对提示接收器"]:::bridge
-    init -->|main| imu
-    boot --> temp
-    temp -.->|温度输入| imu
-    boot --> verify
-    boot --> gate
-    verify -->|stopped| gate
-    gate --> camera
-    early --> mr
-    boot --> apk
-    init -->|hal| provider["IControllerProvider"]
-    tracker -->|注册和订阅| provider
-    apk -->|仅管理配对| provider
-    wear --> tracker
-    imu -.-> tracker
-    camera -.-> tracker
-    camera -.-> mr
-    classDef quest fill:#E3EDFF,stroke:#3464AD,color:#122F61
-    classDef bridge fill:#D6F5ED,stroke:#087C72,color:#064D48,stroke-width:2px
-    classDef vrx fill:#FFF0D8,stroke:#B56921,color:#67360D
-    classDef patch fill:#F1E8FF,stroke:#8455BA,color:#492373
-    classDef file fill:#F0F4F8,stroke:#78899E,color:#24364E
-```
+## 哪些部分随主板启动
 
-## 谁在等待谁
-
-| 条件与服务 | 生效规则 | 来源 |
+| 阶段 | 负责方 | 需要确认的事实 |
 | --- | --- | --- |
-| `main` 与 `sys.boot_completed=1` | IMU 随 `main` 类启动，ODM 在启动完成后启动温度服务。两者是独立进程。 | [IMU 启动模板](../../src/system_recovery/imu_service_rc/vrx-meta-imu-service.rc.in) |
-| `sys.boot_completed=1` | ODM 启动 `vrx-qvr-camera-verify`，一次性执行，超时设置 12 秒。相机服务声明为 `disabled`，通过启动完成与验证进程 `stopped` 的组合条件触发。该条件没有检查退出码。 | [ODM 中的最终 RC](../../recipes/images/odm_b/build_odm_b.py) · [相机 RC](../../src/system_ext/camera_init_rc/generate_camera_init_rc.py) |
-| `early-boot`与开机广播 | MR 运行属性在 `early-boot` 设置，`mrsystemservice` 随 `late_start` 类启动。Android 配对通知另由 `BOOT_COMPLETED` 广播触发。 | [服务配置](../../src/system_ext/config/build_system_ext_config.py) · [配对应用声明](../../src/system_ext/pose_gateway/AndroidManifest.xml) |
-| `sys.hmt.mounted=1` | 触发启动 `trackingservice`。短暂摘下时允许存活进程自行释放流。`oneshot` 使进程退出后保持停止，监测线程只报告故障。 | [追踪启动规则](../../src/system_ext/config/build_system_ext_config.py) |
-| 控制器 | `vrx-controller-scaffold` 随 `hal` 类启动，直接连接 Nordic。Quest 按需打开传感器队列，配对应用无需参与。 | [控制器启动项](../../src/system_ext/config/vrx_controller_unavailable.rc) |
+| 上电与启动模式 | S1154 引导链、主板、电源 | 实际板号、分区表、活动槽、挂载与签名要求。关机插电走 [VRX 充电模式](04-display.md)，不依赖 Quest 框架 |
+| 硬件初始化 | VRX 内核、DTB、DTBO、模块、基带、DSP 与外设固件 | 生效的设备树、面板、传感器、无线接收器、USB 控制器及电源状态。固件、板级配置、设备密钥和工厂标定保持本机配套 |
+| 原生启动 | Android init、VRX USB 设备模式与调试服务 | 挂载必要文件系统，启动唯一的 adbd，验证只读信任表、认证库和 USB 枚举。此路径不等待系统界面 |
+| 系统与 XR | Quest Pro v74 框架和原厂服务 | 按真实能力注册接口，核实 VINTF、链接命名空间、SELinux、APEX、ART 和服务实例。控制器管理接管每手配对，追踪服务建立地图 |
 
-[其他原生服务](../../src/system_ext/native_services/build_system_ext_native.py)还提供电源状态、IAD 等接口。[策略和系统配置](../../src/system_ext/config/build_system_ext_config.py)设置启动项与运行目录。`vrx-qxr-camera-check` 和 `vrx-controller-session` 都带有独立的调试启动条件，不能因为文件存在就认为每次启动都会运行它们。
+## 当前开发电脑如何在无界面时获得授权
 
-## 每次唤醒分四步看
+1. **构建前确认身份。** 指定当前 Windows 用户的 ADB 公钥，默认来源为 `%USERPROFILE%\.android\adbkey.pub`。按公钥首字段解码后的字节核对完整 SHA-256，确认与开发机实际使用的 ADB 身份一致。首次确认后将公钥和预期指纹作为项目内受保护的本机输入。电脑名称、登录名和 USB 序列号不能代替公钥。主机私钥始终留在该电脑。
+2. **随调试固件提供信任表。** 仅将指定开发主机的公钥放入目标系统启动时可读的 `/adb_keys`。它与保存在 `/data/misc/adb/adb_keys` 的交互授权独立。公钥缺失、意外变更或成品未包含预期条目时，停止交付。不得自动信任构建机、备份中的主机或整个目录。
+3. **在系统界面之前启动。** 由 init 在必要挂载、adbd 及其依赖可用时启动调试通道。由 VRX USB 控制器提供设备模式和 FunctionFS，等端点就绪后通过 ConfigFS 绑定控制器。核对 APEX 激活、服务覆盖关系、密钥文件标签和 USB 属性，避免框架接管 USB 时撤掉调试功能。不得等待开机完成、账号、佩戴、配对、6DoF 或授权弹窗。
+4. **分开验证身份和权限。** 保持 `ro.adb.secure=1`，主机必须证明持有匹配的私钥。调试版 adbd 的目标是已认证会话第一次执行 `adb shell id` 就显示 `uid=0(root)`，无需手动切换。普通应用无通用 `su` 入口，保留 SELinux 强制执行。仅启用 USB 调试，默认关闭网络监听。
+5. **其他电脑和撤销。** 未知主机在无界面时保持未授权。系统就绪后沿用 Android 确认、拒绝、记住与撤销流程，弹窗不得阻断手柄首配。界面授权也意味着授予该电脑调试 Root。清除用户授权不会撤销固件内的开发公钥。更换电脑、重建密钥或密钥遗失时，须显式更新本地信任输入并重新部署所有含旧公钥的镜像，确认旧钥不再生效。
 
-1. **启动身份**　确认槽位与本次启动标识，核对已挂载 XR APEX 内的运行库和相机后端。
-2. **进程状态**　区分尚未佩戴、启动中、已运行和反复重启。服务进程存活只说明这一层就绪。
-3. **数据流**　同一运行区间做连续采样。分开检查双目帧、惯性样本、头姿时间和手柄测量时间。跨休眠、重启或服务重建时重新建立比较起点。
-4. **消费结果**　核对定位、原生手柄位姿、透视切换请求、首帧与显示提交。用户实际看到的姿态、重影与边界仍需单独验收。
+[AOSP 调试构建说明](https://android.googlesource.com/platform/bootable/recovery/+/refs/heads/android12-mainline-permission-release/)描述了通过 `PRODUCT_ADB_KEYS` 生成 `/adb_keys` 的机制，标准 user 构建会过滤该输入。本项目从 Pro 的 user 原件移植，必须核实装配后的实际路径及启动行为。原厂文件中的路径证据见[原厂核对](07-review.md)。
 
-[运行控制](08-runtime.md)分开检查头显定位、手柄无线和光学观测。
+## 黑屏时按最早可工作的层级判断
+
+| 故障位置 | 可使用的入口 | 验收依据 |
+| --- | --- | --- |
+| 未进大厅、首配卡住、显示服务异常或框架未就绪 | 当前开发机经 USB 认证，前提是原生调试依赖已经就绪 | 无需看屏或操作手柄即可取得 Shell、启动日志和服务状态。记录调试连接与框架就绪各自的时刻 |
+| USB 已枚举但未授权、离线或没有 Root | 分查主机身份、信任表、adbd 启动、认证和权限域 | 区分枚举、认证、Shell 身份和日志访问四个结果。未通过认证时不依赖该连接取证 |
+| 正常系统挂载、APEX 激活或 adbd 本身失败 | 核对 VRX 独立 Recovery、引导模式和可用的持久日志 | 单独确认真实可用的进入方式和能力。只能侧载的 Recovery 不算调试 Shell，不能假定它继承系统授权 |
+| 内核、引导链或 USB 控制器未工作 | 依靠已核实的板级日志和独立恢复通道 | 先验证无画面时能识别目标、读取故障线索并恢复匹配的 VRX 分区。此阶段不能承诺 ADB 可用 |
+
+**首轮验收**覆盖首次无历史授权、无界面、保留数据重启、正常进系统、拔插和休眠唤醒。[VRX USB 规则](../../inputs/vrx_1154/filesystem/vendor/etc/init/hw/init.qcom.usb.rc)会从厂商持久属性更新系统 USB 配置。明确 init 和框架接管前后的生效顺序，确认调试功能不会被已保存的 USB 模式覆盖。分别记录指定主机与未授权主机的枚举、认证和 Shell 身份，区分已有授权缓存与固件公钥生效。独立恢复能力单列核实。
+
+## P0 按接口保留服务
+
+[Pro 传感器服务](../../inputs/quest_pro_v74/filesystem/odm/etc/init/vendor.oculus.hardware.sensors@1.0-service.rc)同时提供多个接口。将每个实例的消费者、服务声明、注册、权限和停用条件一起处理。不能按进程名整组删掉眼脸相关服务。
+
+| 功能 | 机型处理 | 验收 |
+| --- | --- | --- |
+| 相机、IMU 与控制器 | 保留 `ICameraProvider`、`IImu`、`IControllerProvider` 的调用语义，由 VRX 采集与接收器接口提供真实结果 | 逐一完成注册、打开、首样本、停止和重新打开。检查每个消费者使用的实例 |
+| 电源与同步 | 保留所需的 `IPowerstate`。对照清单和实际调用核实 `IExternalTimingProvider`、磁传感器和其他共用接口 | 逐项明确必要能力、真实来源、单位及不可用时的处理。无真实来源的功能不得虚报 |
+| 眼动、面部、磁吸底座 | 沿消费者移除专用需求，收回 `IFaceEyeTrackingLed`、`IDock` 等不适用的注册、权限和设备操作 | 引导和设置不再等待不存在的硬件。相机、手柄、佩戴检测和 USB-C 充电保持可用 |
+| 进程生命周期 | 核对原厂 init 的 `onrestart` 关系，解除未经证明的校准、MR、代理和追踪服务连锁重启 | 终止受影响会话，标明失效并保留首个错误。重新绑定后只接收新会话数据，不加重启守护进程 |
+
+## P0 到 P1 的首次使用
+
+P0 用接收器读回左右手绑定、按键与电量，确认联网、时间和授权服务可达。P1 显示可用后进入真实配对流程，验证账号和环境目录能否通过官方渠道使用。需要追踪的教程在 P4 验证，P7 从首次开机完整走通。
+
+- **保留 Quest 原生引导。** 由控制器服务先读左右手实际绑定，直接呈现对应的[联想手柄步骤](03-controllers.md)。引导自身能启动接收器配对，不要求先进入大厅或先用待配对的手柄点按钮。已绑定则走激活，再显示实际操作教程。沿用 Quest 对相应步骤的完成检查，禁止把绑定标志写成已激活或直接跳过手柄教学。
+- **移除眼动、面部追踪。** 在机型能力、相机清单、服务启动、权限声明、XR 扩展枚举、隐私项、设置和首次引导同时处理。移除仅为内向相机服务的依赖，不等候不存在的传感器，不返回伪造视线、表情或标定成功。检查使用眼动的动态注视点渲染是否能按原厂无眼动配置工作。保留头部追踪、手势、正常视距和镜片调整引导。
+- **取消磁吸底座前置条件。** 移除 Touch Pro 底座检测、手柄磁吸充电、取下激活和相关动画、通知与等待条件。头显沿用 VRX USB-C 充电状态和电源保护，手柄引导使用 AA 电池与真实电量。首次设置、切换语言、恢复设置及中途重启后均不再要求底座。
+- **保留真实的账号、许可和安全步骤。** 仅改机型相关条件。逐项检查引导完成后进入原厂大厅，设置、通知和教程使用相同的设备能力。断电重入时重新读取硬件状态和已完成的步骤。
+
+## 调试服务选型
+
+从各自的原厂 SYSTEM 分区读取 `/system/build.prop` 和实际 `adbd`。表中属性是离线文件值，开机后还要核对最终属性、挂载和启动进程。
+
+| 原件 | 系统类型 | `ro.secure` / `ro.debuggable` | `ro.adb.secure` | SYSTEM 中的 USB 默认值 | adbd 组织形式 |
+| --- | --- | --- | --- | --- | --- |
+| VRX S1154 B | user | 1 / 0 | 1 | none | 展开的 APEX，2,236,208 字节 |
+| VRX S1188 A | userdebug | 1 / 1 | 本文件未列出 | adb | 展开的 APEX，2,236,296 字节 |
+| Quest Pro 与 Quest 2 v74 | user | 1 / 0 | 1 | none | 封装的 `com.android.adbd.apex`，内部程序均为 2,220,144 字节 |
+
+三组均为 SDK 32。S1188 其他分区也有 USB 默认值，缺少一个属性不能证明认证已关闭。三个版本的程序中都有 Root 请求相关文本，能否提权仍取决于实际构建、启动参数和策略。参见 [AOSP 对 Root 与降权的说明](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/dev/root.md)和 [Android USB 调试授权说明](https://developer.android.com/tools/adb)。
+
+Quest Pro 的 adbd 与 APEX 依赖一起评估。若发布版会强制降权，仅在该系统中集成匹配 Android 12L 的可调试组件，核实签名、启动参数、服务定义、权限域和功能。S1188 只提供调试对照。系统中只注册一个 adbd，单独核实诊断权限，UID 0 本身不保证分区可写。
+
+## 什么时候需要下沉到驱动
+
+| 可复现的缺口 | 优先调查位置 | 改动成立的证据 |
+| --- | --- | --- |
+| 手柄只一侧唤醒或无线样本断续 | 活动 DT 的 Nordic SPI、IRQ、电源与休眠引脚，`jsrequest`、`jsmem`，实际绑定的 HAL | 逐手对照中断、收包、共享内存序号和 Quest 消费时刻，确定最早停在哪一级 |
+| 两组相机不同相或时间偏移 | OV7251 主从配置、相机请求管理、同步触发、帧起始与曝光记录 | 采集时已不同步才调整触发与传感器参数。若驱动交付正确，改上层分发 |
+| 头动时世界漂移 | 头显 IMU 硬件时间、传感器服务、DSP 样本计数与时钟换算 | 在已知运动下量出原始数据、转换后数据和光学观测的偏差 |
+| 重影或中线断层 | 面板选择、方向、SDE 刷新事件、行扫描与图形缓冲栅栏 | 记录相同帧号从提交到面板扫描的延迟，查出卡点 |
+| 关机图标完全不受 Android 改动影响 | 上电启动阶段、板级显示初始化、充电模式入口 | 先确认显示者是否在 Linux 之前，再确定需要改的镜像 |
+
+仅凭已有镜像不能保证具备内核、无线 MCU 或 DSP 的可重编源码。若证据指向这些层，先核对对应版本源码、工具链、模块 ABI、合法加载方式和恢复通道。需要做物理测量时，优先使用可移除的夹具、光电探头和外部高速记录。改变镜头或传感器安装位置后必须重新标定，原出厂参数不再适用。

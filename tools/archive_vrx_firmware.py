@@ -1,7 +1,6 @@
 """Keep non-personal paired firmware and layout files from the original VRX readback.
 
-Only --import-stock reads the project-local private originals. The 20 direct build inputs
-already present in inputs are pinned in separate preservation receipts.
+Only --import-stock reads private originals. Other stock pins are in local-inputs.lock.json.
 """
 from __future__ import annotations
 
@@ -35,7 +34,7 @@ def archive(restore: bool) -> dict:
     stock_id = factory.factory_lock()["vrx_readback"]
     source = BASE / "original"
     if restore:
-        factory.stock.stock._folder_chain(source)
+        factory.folder_chain(source)
         factory.verify_file(source / "super.img", factory.factory_lock()["originals"][factory.SUPER])
     doc = json.loads(LOCK.read_text("utf-8"))
     require(doc["source"] == stock_id and set(doc["files"]) == set(NAMES), "Wrong archive or selection")

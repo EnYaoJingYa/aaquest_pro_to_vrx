@@ -1,94 +1,62 @@
-# 02　相机、IMU 与 6DoF
+# Quest 头部追踪与 VRX 采集接口
 
-[系统总图](README.md)　·　[手柄坐标](03-controllers.md)　·　[透视与边界](05-guardian.md)
+[系统架构](README.md) · [运行控制图](08-runtime.md) · [逐手追踪](03-controllers.md)
 
-双目追踪和惯性数据共同进入 Quest 追踪服务。彩色透视有自己的采集与归还路径。它们共享设备资源，不能用“透视能显示”来推断头部定位正常。实线表示运行数据，虚线表示构建时生成的校准输入。
+**Quest 追踪服务负责头部视觉惯性融合和当前地图。** 优先验证 Pro 组件。采集接口将 VRX 的真实曝光、惯性样本和本机标定交给 Quest，并将采集请求传回硬件。头手解算、手势、MR 和 Guardian 共用同一套时间与空间定义。
 
-```mermaid
-flowchart TB
-    cal["VRX persist · 工厂标定"]:::vrx
-    cfg["生成相机头文件与传感器配置"]:::file
-    imu["陀螺仪与加速度计"]:::vrx
-    gray["QVR · 双目追踪帧"]:::vrx
-    rgb["QXR · 彩色帧"]:::vrx
-    direct["AndroidDirectImuSource"]:::bridge
-    imuSvc["vrx-meta-imu-service"]:::bridge
-    stereo["MetaStereoCapture"]:::bridge
-    color["ColorStreamEndpoint"]:::bridge
-    cam["vrx-meta-camera-service"]:::bridge
-    track["TrackingService"]:::quest
-    mrs["MRSystemService"]:::quest
-    head["头姿、定位与追踪级别"]:::quest
-    cal -.-> cfg
-    cfg -.-> imuSvc
-    cfg -.-> cam
-    imu --> direct --> imuSvc
-    gray --> stereo --> cam
-    rgb --> color --> cam
-    imuSvc -->|IImu · 惯性样本| track
-    cam -->|双目图像与曝光元数据| track
-    cam -->|灰度与彩色流| mrs
-    track --> head
-    classDef quest fill:#E3EDFF,stroke:#3464AD,color:#122F61
-    classDef bridge fill:#D6F5ED,stroke:#087C72,color:#064D48,stroke-width:2px
-    classDef vrx fill:#FFF0D8,stroke:#B56921,color:#67360D
-    classDef file fill:#F0F4F8,stroke:#78899E,color:#24364E
-```
+## P2 确定硬件控制权
 
-上图把接口和数据放在一起表示。`ICameraProvider/default` 负责发现和配置，客户端从各自的流端点取帧。FMQ 是生产者与消费者之间的快速消息队列，不能把一次成功注册等同于图像已经连续送达。
+每个资源只有一个端点能写入硬件配置，可以有多个只读消费者。先用 S1154 的实际打开记录、请求、回调和设备节点核对下表。服务声明只能证明存在入口。
 
-## 一帧的所有权
-
-```mermaid
-sequenceDiagram
-    participant Q as QVR 原生环
-    participant R as 采集线程
-    participant P as 帧池和 FMQ
-    participant C as Quest 客户端
-    C->>P: 准备队列并启动
-    loop 运行期间
-        R->>P: 检查是否有可写槽
-        alt 客户端仍持有全部缓冲区
-            R->>R: 等待归还，不占用新的原生帧
-        else 可以采集
-            R->>Q: 取得最新双目帧
-            Q-->>R: 图像、曝光与时间戳
-            R->>P: 写入帧池并尝试发布
-            R->>Q: 结束本次原生帧租约
-            opt 已成功发布
-                P-->>C: 队列通知可用帧
-                C-->>P: 消费结束后归还
-            end
-        end
-    end
-    C->>P: 停止采集
-    Note over P,C: 已发出的租约保留到归还，回收线程继续工作
-```
-
-原生帧和已交付给 Quest 的帧池槽位有两套所有权。图中消费者处理可以与原生释放并发。停采集时只能清理仍由生产者持有的未配对帧。
-
-| 交接点 | 工程实现 | 关键约束 |
+| 资源 | 谁负责 | 哪些行为需要排除 |
 | --- | --- | --- |
-| 工厂标定 | [生成配方](../../src/system_ext/camera_backend/build_camera_factory_pair.py) · [IMU 配置](../../src/system_ext/native_services/imu_profile.py) | 从本机 persist 读取 `device_calibration.xml` 和 `xr_device_config.json`。室内地图、运行时定位和工厂外参分开管理。 |
-| 惯性输入 | [直连采样](../../src/system_recovery/imu_library/source/vrx_android_direct_imu.cpp) · [传感器流](../../src/system_recovery/imu_library/source/vrx_meta_imu.cpp) · [注册服务](../../src/system_recovery/imu_service/vrx_meta_imu_service.cpp) | 读取真实传感器样本，检查连续性、编码与写队列。`ResumeDirect` 负责异常恢复。 |
-| 双目输入 | [原生读帧](../../src/system_ext/camera_backend/sources/vrx_qvr_camera.cpp) · [采集循环](../../src/system_ext/camera_backend/sources/vrx_meta_camera_stream.cpp) · [回收与重开](../../src/system_ext/camera_backend/sources/vrx_meta_camera_fmq_source.cpp) | 区分原生读失败、消费者背压和归还队列故障。保留出错阶段和原始错误码。 |
-| 彩色透视 | [彩色源](../../src/system_ext/camera_backend/sources/vrx_qxr_color.cpp) · [彩色端点](../../src/system_ext/camera_backend/sources/vrx_meta_color_endpoint.cpp) · [图像转换](../../src/system_ext/camera_backend/sources/vrx_gpu_yuv_copy.cpp) | 核对双眼配对、GPU 完成与原生归还。彩色流的恢复计数独立。 |
-| Quest 接口 | [相机服务](../../src/system_ext/camera_service/vrx_meta_camera_service.cpp) · [Provider](../../src/system_ext/camera_backend/sources/vrx_meta_camera_provider.cpp) · [追踪适配](../../src/system_ext/tracking/build_system_ext_tracking.py) | 按用途提供流和标定，保留 Quest 外向追踪路径，适配 VRX 缺少内向摄像头的条件。 |
+| 两组灰度和双 RGB | 相机接口统一仲裁模式、曝光和缓冲，VRX 驱动执行。核实 [QVR 相机通道](../../inputs/vrx_1154/filesystem/vendor/etc/init/qvrd_vndr.rc)是否提供不可替代的采集能力 | 原厂测试进程、独立追踪算法或 MR 客户端同时开流和写入曝光 |
+| 头显 IMU | 一个采集端读取带硬件时刻的样本并按序分发。确认 DSP 与传感器服务已应用的标定 | 同一温漂、偏置或轴变换应用两次，多个读者相互覆盖游标 |
+| 手柄接收器 | [控制器接口](03-controllers.md)负责逐手启停与灯光，相机接口负责短曝光，二者按同一时间轴核对 | 两个无线服务向同一设备重复发命令，或把曝光请求当作已亮灯 |
+| 地图与头手位姿 | Quest 追踪栈消费真实观测，独占空间输出。机型适配层报告原始有效性 | BSP 中的另一套空间结果被叠加到应用或 Guardian |
 
-## 四路采集的共同时间基准
+若 QVR 同时负责硬件初始化与本机算法，保留必要的初始化和采集依赖，分离算法输出与控制权。若无法分离，改造或重写采集接口并在同一设备上确认其覆盖原厂采集能力。取消、退出、模式切换和休眠时由原打开者停止请求、处理在途缓冲并释放设备。见[会话控制](08-runtime.md)。
 
-S1154 的 `trinity.txt` 对两组 OV7251 使用曝光中点同步。配对后分别用各镜头的 SOF、标定偏移及半曝光时长计算单调时钟下的采集时刻。Quest Pro v74 的 `libtrackingengines.so` 在 0x12f9844 至 0x12f9870 对 100000 ns 及以上的差值记录失败。四路校正后跨度达到此值时归还整组并计数，禁止复制其他镜头的时间。双目透视单独沿用 20 微秒的限制。比较健康报告时还要检查丢帧率、提交速率及 `tracking center skew_ns`，防止仅因丢弃样本而误判同步恢复。
+## 控制请求与实际观测
 
-## 追踪故障的判别顺序
+| 由谁发起 | 适配层处理 | 如何确认结果 |
+| --- | --- | --- |
+| Quest 请求世界追踪、灯环或手势模式 | 将逻辑镜头、曝光目的与 VRX 物理组对应，检查同时采集的要求 | 关联请求、传感器生效帧、实际视野及时间。只公布硬件可提供的组合 |
+| VRX 交付灰度帧和惯性样本 | 保留采样时刻和序号，换算时间、坐标和单位，绑定当前会话与标定版本 | 将曝光和转动与 IMU 对齐，检查左右眼序、静止重力及已知平移 |
+| Quest 发布地图和头姿 | 上层直接消费该地图下的结果，适配层不生成世界位姿 | 同时检查有效性、样本时间推进和实际平移。重定位后不得混入旧地图结果 |
 
-1. 先看引擎处于 `Running` 还是 `Standby`。只在同一次运行区间比较连续的 `Dump Timestamp`、头姿 `Time`、相机 `Total Frame Count` 和 IMU `Total Sample Count`。
-2. S1154 查询当前帧号得到 `-5` 且帧号为 `-1` 时，读取线程还没有借出图像，等待下一次轮询。设备状态、取帧和归还阶段的错误仍独立处理。双目原生读取特定阶段的 `-22` 转为可恢复的 I/O 错误。有可写槽且持续返回 `-EAGAIN` 时，首帧窗口为 3 秒，已出帧窗口为 450 毫秒。连续重开上限为两次，提交和归还各满 90 包才恢复额度。重开返回成功后仍要检查数据推进。彩色流连续三秒返回 `-EAGAIN` 且缓冲池未满时，复用归还失败时的两次重开额度。池满、成功发布或其他返回码会打断计时。
-3. `Valid: Yes` 只描述那条记录。若头姿时间冻结，继续区分相机、IMU、队列以及追踪消费端。历史一次三路停读后 718 ms 发生缺图降级。新一轮出现头姿冻结和相机时间戳异常，尚无证据表明两次故障同源。
+先保持头显追踪连续，再加入手柄、透视和手势。定位失败要能追到首个失效的具体相机、帧或惯性批次。
 
-[相机使用说明](../SYSTEM_EXT_B_CAMERA_USAGE.md)　·　[恢复测试](../../tests/test_camera_recovery.py)　·　[会话分析](../../tools/audit_tracking_sessions.py)
+## 从原厂采集到 Quest
 
-## 运行控制
+| 硬件输入 | 项目负责 | 原厂消费方 |
+| --- | --- | --- |
+| [S1154 trinity](../../inputs/vrx_1154/filesystem/vendor/etc/qvr/cfg/356/1/65536/trinity.txt) 的 `tracking` 1、5 和 `ctrl-tracking` 0、4 | 两组各 1280 × 480，核对 RAW10 到 Y8、左右拆分、行距、方向、镜头内外参和实际输出频率。`ctrl-tracking` 为同步主组，两组都列入 6DoF | Pro `worldTracking`。按视野与标定确认前向和外侧镜头，分配逻辑号。四路都要核对像素朝向 |
+| 头显陀螺仪、加速度计与温度 | 先核对实际启用的传感器、量纲、轴序、偏置和温漂处理位置。用六面静置和受控转动检查方向。记录生产序号与读游标 | 原生 IMU 接口与头部视觉惯性融合 |
+| VRX 设备自身标定 | 从本机 persist 生成同一份几何和时间参数，保留标定版本、原始图像尺寸、裁剪和缩放。区分传感器原点、双眼中心、镜头光心与显示光轴 | 头部、手柄、MR、双眼投影共同使用同一套变换关系 |
+| 左右手柄 IMU 与灯点观测 | 对齐无线采样和曝光，按真实设备地址分流 | 选定的手柄融合组件，优先 JEDI |
 
-[相机目录](../../src/system_recovery/camera_catalog/generate_camera_catalog.py)区分头显定位的常规曝光与手柄光学追踪的短曝光。两路消费进度分别记录，手柄服务不读取头姿。
+## 一个采集源，多种用途
 
-IMU 的两个直连缓冲区各为 16 KiB，每路容纳 157 条真实样本。环形缓冲被写满并覆盖未读样本时，重新检查佩戴状态和两路原生采样率，清空旧的插值历史，不重复使用被覆盖的样本。停止订阅时先在锁内停写该客户端，最后一个订阅退出后等待采集线程结束。已完成的停止请求返回成功，之前的采集或队列错误单独记录为 `stop complete prior_error=`。无效客户端和启动失败仍返回错误。
+- 两组灰度均由同一采集模块管理。头部、灯环、手势和 MR 分别订阅所需帧。相机物理编号、Quest 逻辑编号、曝光时隙、帧号四者独立。曝光控制请求、实际生效帧和返回的模式表必须一致。
+- [Quest 2 v74 相机表](../../inputs/quest2_v74/filesystem/odm/etc/cameramuxmode/configv2.json)是带环模式的直接依据。其 `default` 和 `handsAndControllers` 把 `iot` 放在 0、2，把 `constellation`、对应曝光控制和 `constellation_led` 放在 1、3。纯手势模式取消灯环时隙。必须一起实现图像、控制请求和能力回报，切换模式后验证实际帧。
+- [Pro 原厂相机表](../../inputs/quest_pro_v74/filesystem/odm/etc/cameramuxmode/configv2.json)中的 `selfTrackedControllerTracking` 不分配灯环时隙。Quest 2 灰度透视选逻辑相机 1、2，Pro 选 0、1。编号由各自镜头布局决定，VRX 按本机实测视野和标定选取，不能直接照抄。
+- S1154 的 `auto,300000:100` 和 `off,on` 是配置请求。逐帧读取曝光起止、增益、同步序号和可用的闪光标志。对照像素亮点及原厂时序验证分类。丢帧或唤醒后重新确定相位，未知帧标记原因。移除用单个曝光数值、奇偶序号或逻辑标签决定物理用途的做法。
+- 以实测帧率、有效相位和 Quest 请求生成能力表。若真实配置为 60 Hz 且两种曝光交替，每类预期约 30 Hz。配置里的 90 和面板 90 Hz 均不能证明每类相机有 90 帧。检查四颗相机是否来自同一曝光周期，单独记录不成组的帧。
+
+## 测量时间和空间
+
+1. 分别查相机、头显 IMU、Nordic、Quest 追踪和合成器使用的时钟。保留原始计数、单位、回绕及休眠行为。对成对样本拟合 `t_common = a × t_source + b`，统计漂移与残差。跨重启、休眠或硬件重置重新采样。系统启动时钟与单调时钟的差可能在休眠后变化。
+2. 查证驱动时间代表曝光开始、中点还是结束。按定义换算至中点，标定的时间差只应用一次。记录采样、到达、处理、预测和显示时刻。用转动时的图像角速度与陀螺仪交叉核对正负号及延迟。
+3. 以多距离标定板核对左右眼序、基线、镜头投影和旋转。用未参与拟合的角度评估每路误差分布。头显固定看静止场景，再分别做纯旋转、已知平移和回到起点。保留同一地图内的固定参照物，识别整体漂移。
+4. 如果驱动未提供可靠采样点，在相机请求、传感器帧起始和 IMU 中断处补充观测。先量出误差，再决定是否需要更改同步主从、传感器寄存器配置或内核接口。不能把用户空间取帧时间冒充曝光时间。
+
+## P3 头显 6DoF、地图和失效
+
+- 分别验证纯旋转、已知平移、快速转头后停稳、回到起点和摘戴。对照重力方向、静止参照、地图编号、样本时间与最终预测。排除有效标记仍在但姿态时间停止，以及实际仅有旋转的情况。
+- 平移或地图关联失效时，按真实质量报告仅有朝向、正在重定位或失追。位置型交互与已存边界暂停使用失效坐标，透视是否可用由其自身输入和原厂策略判断。
+- 恢复后先确认当前头姿，再核实地图身份和变换。重新找到同一房间才允许恢复相应锚点。新地图可提供新的局部 6DoF，但不能据此恢复旧房间边界。坐标切换时同步更新头、手、平面和轮廓，拒绝跨地图的历史样本。
+
+## 连续性判定
+
+首轮拟在相同场景分别运行头显单独追踪、增加灯环、再反复开关透视。每组至少 10 分钟，覆盖历史半分钟左右的失败窗口。记录每个流的帧间隔分位数、最长缺口、队列峰值、未归还数、时钟跳变和新鲜 6DoF 比例。定位流中断、有效标志保持但时间冻结、唤醒无首帧均须解释。失败分流见[运行控制图](08-runtime.md)。

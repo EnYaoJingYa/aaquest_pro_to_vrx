@@ -1,3 +1,0 @@
-source/*.cpp -text
-source/*.h -text
-aidl/**/*.aidl -text

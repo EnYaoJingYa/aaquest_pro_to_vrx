@@ -1,8 +1,4 @@
-"""Check the three original firmware sets, without historical builds or device access.
-
-The two Quest OTAs are read in place. The five Quest Pro and five VRX images
-consumed by recipes can be restored from these originals without a staging tree.
-"""
+"""Verify or restore the original Quest Pro, Quest 3 and S1154 inputs offline."""
 from __future__ import annotations
 
 import argparse
@@ -21,10 +17,10 @@ from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 BLOBS = ROOT / "inputs"
-sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "src/odm/xr_apex")]
-import stage_xr_inputs as raw
-import stage_vrx_stock_partitions as stock
+sys.path.insert(0, str(ROOT / "tools"))
+import partition_formats as raw
 
+STOCK_ID = "GeekFlashTool_Readback_20261116195558772"
 LOCK = ROOT / "manifests/factory-systems.lock.json"
 QUEST = {
     "quest3_v74": ("eureka", "50709660195100510", "q3_50709660195100510.zip"),
@@ -40,8 +36,15 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def folder_chain(path):
+    for folder in (*reversed(path.parents), path):
+        info = folder.lstat()
+        require(stat.S_ISDIR(info.st_mode) and not getattr(info, "st_file_attributes", 0) & 0x441400,
+                "Not a local directory: " + folder.name)
+
+
 def stamp(path):
-    stock.stock._folder_chain(path.parent)
+    folder_chain(path.parent)
     s = path.lstat()
     require(stat.S_ISREG(s.st_mode) and s.st_nlink == 1
             and not getattr(s, "st_file_attributes", 0) & 0x441400, "Not a standalone local file: " + path.name)
@@ -63,7 +66,7 @@ def unique_fields(pairs):
 
 def factory_lock():
     doc = json.loads(LOCK.read_text("utf-8"), object_pairs_hook=unique_fields)
-    require(doc["schema"] == 1 and doc["vrx_readback"] == stock.stock.STOCK_ID,
+    require(doc["schema"] == 1 and doc["vrx_readback"] == STOCK_ID,
             "Unknown original VRX source")
     paths = {SUPER, PERSIST} | {group + "/original/" + v[2] for group, v in QUEST.items()}
     require(set(doc["originals"]) == paths and set(doc["quest3_partitions"]) == set(raw.DYNAMIC),
@@ -109,7 +112,7 @@ def ota_plan(payload):
 
 
 def ota_blocks(payload, start, part, pin):
-    """The two pinned full OTAs use contiguous single-extent operations only."""
+    """The pinned full OTAs use contiguous single-extent operations only."""
     info = raw.protobuf(part[7][0])
     require(info[1] == [pin["bytes"]] and info[2] == [bytes.fromhex(pin["sha256"])],
             "OTA partition pin mismatch")
@@ -149,10 +152,10 @@ def publish_missing(path):
     if path is None:
         yield None
         return
-    stock.stock._folder_chain(path.parent)
+    folder_chain(path.parent)
     scratch = ROOT / "out"
     scratch.mkdir(exist_ok=True)
-    stock.stock._folder_chain(scratch)
+    folder_chain(scratch)
     with tempfile.TemporaryDirectory(dir=scratch, prefix="factory-") as tmp:
         candidate = Path(tmp) / "source"
         with candidate.open("xb") as output:
@@ -176,35 +179,12 @@ def check_blocks(blocks, pin, dest=None):
         verify_file(dest, pin)
 
 
-def link_inputs(restore=False):
-    """Prove the five link-only dependencies against the expanded original Lenovo VNDK."""
-    sys.path.insert(0, str(ROOT / "toolchain/local/python-ext4"))
-    from ext4 import Volume
-
-    source = ROOT / "src/system_ext/controller-local-toolchain-lock.json"
-    links = json.loads(source.read_text("utf-8"))["vndk"]
-    require(links["root"] == "toolchain/local/controller-vndk30-link"
-            and set(links["files"]) == {"libbase.so", "libc++.so", "libhidlbase.so", "libutils.so", "libcutils.so"},
-            "Unknown VNDK staging layout")
-    folder = ROOT / links["root"]
-    stock.stock._folder_chain(folder.parent)
-    if restore:
-        folder.mkdir(exist_ok=True)
-    stock.stock._folder_chain(folder)
-    restored = []
-    with (BLOBS / "vrx_1154/partitions/vrx_system_ext_b.img").open("rb") as stream:
-        vol = Volume(stream)
-        for name, pin in links["files"].items():
-            member = vol.inode_at("/apex/com.android.vndk.v30/lib64/" + name)
-            data = member.open().read()
-            require(hashlib.sha256(data).hexdigest() == pin, "Unexpected VRX linker input: " + name)
-            path = folder / name
-            if restore and not os.path.lexists(path):
-                with publish_missing(path) as output:
-                    output.write(data)
-                restored.append(name)
-            verify_file(path, {"bytes": len(data), "sha256": pin})
-    return restored
+def stock_firmware():
+    source = ROOT / "manifests/local-inputs.lock.json"
+    items = json.loads(source.read_bytes(), object_pairs_hook=unique_fields)["vrx_1154_firmware"]
+    names = ("boot", "recovery", "dtbo", "dsp", "bluetooth", "aop", "qupfw", "modem", "vm-linux", "vm-system")
+    require(set(items) == {f"{name}_{slot}" for name in names for slot in "ab"}, "Unexpected S1154 firmware set")
+    return items
 
 
 def verify(restore=False):
@@ -214,10 +194,9 @@ def verify(restore=False):
     # Authenticate every input before any recovery. Keep the identity of the
     # checked files so no later stage can silently switch to a different source.
     original = {name: verify_file(BLOBS / name, pin) for name, pin in lock["originals"].items()}
-    items = stock.manifest_inventory()
-    require(len(items) == len({r.label for r in items}) == 20, "Wrong number of stock partitions")
-    for item in items:
-        verify_file((BLOBS / SUPER).parent / (item.label + ".img"), {"bytes": item.size, "sha256": item.sha256})
+    items = stock_firmware()
+    for label, pin in items.items():
+        verify_file((BLOBS / SUPER).parent / (label + ".img"), pin)
     missing = set()
     for name, pin in pins.items():
         path = BLOBS / name
@@ -257,10 +236,8 @@ def verify(restore=False):
             print("Verified vrx_1154", key, flush=True)
     require(stamp(path) == before, "Factory super changed during verification")
     require(all(stamp(BLOBS / name) == state for name, state in original.items()), "Original input changed")
-    restored_links = link_inputs(restore)
     return {"status": "factory_sources_verified", "ota_devices": list(QUEST), "vrx": lock["vrx_readback"],
             "partitions_checked": 15, "restored": sorted(missing), "vrx_standalone": len(items),
-            "vrx_vndk_link_members": 5, "restored_link_members": restored_links,
             "device_access": False, "scope": "three firmware sets plus one approved Google APEX",
             "approved_apex": APEX, "complete_build_verified": False}
 
@@ -268,7 +245,7 @@ def verify(restore=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--restore-missing", action="store_true",
-                        help="Restore missing Quest Pro/VRX partitions and VRX link files, never replace any file.")
+                        help="Restore missing Quest Pro/VRX partitions, never replace any file.")
     args = parser.parse_args()
     try:
         print(json.dumps(verify(args.restore_missing)))

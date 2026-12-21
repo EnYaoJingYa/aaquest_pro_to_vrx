@@ -1,5 +1,0 @@
-*.cpp -text
-source-lock.json -text
-*.py text eol=lf
-*.md text eol=lf
-.gitattributes text eol=lf

@@ -1,9 +1,0 @@
-; TrackingService ActivityMonitor subscribes to real proximity transitions.
-(allow trackingserver vrx_powerstate_hwservice (hwservice_manager (find)))
-(allow trackingserver vrx_powerstate_hal (binder (call transfer)))
-(allow vrx_powerstate_hal trackingserver (binder (call transfer)))
-; The v74 controller wrapper needs an actual handle and FMQ descriptors.
-(allow trackingserver vrx_controller_scaffold (binder (call transfer)))
-(allow vrx_controller_scaffold trackingserver (binder (transfer)))
-(allow trackingserver vrx_controller_scaffold (fd (use)))
-(allow vrx_controller_scaffold trackingserver (fd (use)))

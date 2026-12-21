@@ -10,7 +10,7 @@ from typing import Iterable
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / "reference/local"
-DEVICES = ("quest_pro_v74", "vrx_1154", "quest3_v74")
+DEVICES = ("quest_pro_v74", "vrx_1154", "quest3_v74", "quest2_v74")
 RESTRICTED = 0x441400  # Reparse points, offline files, recall-on-access/open.
 RESERVED = re.compile(r"(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)", re.I)
 

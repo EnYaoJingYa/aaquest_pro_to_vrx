@@ -1,2 +1,0 @@
-(allow vrx_controller_scaffold hwservicemanager_prop (file (read getattr map open)))
-(allow vrx_devicecert_unavailable hwservicemanager_prop (file (read getattr map open)))

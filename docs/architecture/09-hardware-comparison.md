@@ -1,5 +1,7 @@
 # Lenovo ThinkReality VRX、Quest 2、Quest 3、Quest Pro 硬件对照清单
 
+[VRX 机型定义](README.md) · [原厂组件依据](07-review.md) · [运行控制图](08-runtime.md)
+
 对照范围为四款量产头显及各自的原配手柄。Quest 3 不含 Quest 3S。相机数量按独立成像器件计，红外灯、投影器和手柄上的相机分别统计。
 
 | 对比项目 | 与 VRX 最接近的机型 | 相同点 | 主要差别 |
@@ -115,7 +117,7 @@ VRX 的灯珠数量、空间坐标和方向来自 [S1154 手柄配置](../../inp
 | 机型 | 核对的原厂版本 | 记录位置和识别依据 |
 | --- | --- | --- |
 | VRX | S1154 | [trinity.txt](../../inputs/vrx_1154/filesystem/vendor/etc/qvr/cfg/356/1/65536/trinity.txt) 的两组灰度双目及左右 RGB 配置 |
-| Quest 2 | hollywood · 51421800165500150 | 原厂 vendor 分区 `/etc/camera` 中四个 `liteon_ov7251_*_syncboss_cam_*` 模组，编号 0–3 |
+| Quest 2 | hollywood · 51421800165500150 | [相机模组目录](../../inputs/quest2_v74/filesystem/vendor/etc/camera/) 中四个 `liteon_ov7251_*_syncboss_cam_*` 模组，编号 0–3 |
 | Quest 3 | eureka · 50709660195100510 | [相机模组目录](../../inputs/quest3_v74/filesystem/vendor/etc/camera/) 中 00、01 为 OG01A1B，02、03 为 OV7251，04、05 为 IMX471。[相机配置](../../inputs/quest3_v74/filesystem/odm/etc/cameramuxmode/configv2.json)另列深度投影器 |
 | Quest Pro | seacliff · 50658080129300330 | [相机模组目录](../../inputs/quest_pro_v74/filesystem/vendor/etc/camera/) 中有左右 OG01A1B、左右 OV7251 和 IMX471。[相机配置](../../inputs/quest_pro_v74/filesystem/odm/etc/cameramuxmode/configv2.json)列出外向追踪 0–3、彩色 4、眼动 5–6、面部 7–9 |
 

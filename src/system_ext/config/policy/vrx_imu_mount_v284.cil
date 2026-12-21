@@ -1,1 +1,0 @@
-(allow vrx_meta_imu_hal oculus_prop (file (read getattr map open)))
