@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
@@ -61,7 +62,7 @@ constexpr int CurrentFrameStatus(int raw, int number) {
 
 int NativeTrackingRead(int raw, bool stereo, const char* stage) {
     const int status = TrackingReadStatus(raw, stereo);
-    if (status != raw || raw == -EIO) {
+    if (status != raw || raw == -EIO || raw == -EINVAL) {
         __android_log_print(ANDROID_LOG_WARN, "VrxMetaCameraSource",
             "native tracking stage=%s raw=%d status=%d", stage, raw, status);
     }
@@ -1242,6 +1243,92 @@ int QvrCamera::ReadColorPair(ConsumeQvrColorPair consume, void* context) {
     return status;
 }
 
+namespace {
+// Bounded short-exposure components, in per-eye sensor pixels. A reflection
+// can be bright too. Only offline stereo/rig checks may associate a marker.
+struct ShortExposureSpots {
+    struct Spot {
+        unsigned left, right, top, bottom, sx, sy, count;
+    };
+    std::array<Spot, 48> spots;
+    unsigned used = 0;
+    bool overflow = false;
+
+    void Add(unsigned x, unsigned y) {
+        if (overflow) return;
+        for (unsigned i = used; i > 0; --i) {
+            auto& s = spots[i-1];
+            if (s.bottom + 1 < y || x + 1 < s.left || x > s.right + 1) continue;
+            s.left = std::min(s.left, x);
+            s.right = std::max(s.right, x);
+            s.bottom = y;
+            s.sx += x;
+            s.sy += y;
+            ++s.count;
+            return;
+        }
+        if (used == spots.size()) { overflow = true; return; }
+        spots[used++] = {x, x, y, y, x, y, 1};
+    }
+
+    void Format(char (&buffer)[768]) const {
+        size_t pos = 0;
+        if (!overflow) for (unsigned i = 0; i < used; ++i) {
+            const auto& s = spots[i];
+            if (s.count < 3 || s.count > 180 || s.right-s.left > 15 || s.bottom-s.top > 15)
+                continue;
+            const int n = std::snprintf(buffer+pos, sizeof(buffer)-pos, "%s%u,%u",
+                pos ? ";" : "", (10*s.sx+s.count/2)/s.count, (10*s.sy+s.count/2)/s.count);
+            if (n <= 0 || size_t(n) >= sizeof(buffer)-pos) { pos = 0; break; }
+            pos += size_t(n);
+        }
+        if (!pos) { buffer[0] = '-'; buffer[1] = 0; }
+    }
+};
+
+struct TrackingLightStats {
+    unsigned peaks[2]{}, bright[2]{}, maximum[2]{};
+    uint32_t duration = 0;
+    int32_t sensitivity = 0;
+    ShortExposureSpots dots[2];
+    uint64_t mid = 0, peer = 0;
+
+    void Observe(const QvrCameraFrame& frame, bool front) {
+        if (frame.width != 1280 || frame.height != 480 || frame.pixels.size() != 1280 * 480 ||
+                !frame.metadata.primary_sensitivity_iso) return;
+        QvrCameraTiming timing{};
+        if (DecodeQvrCameraTiming(frame.timestamp, frame.metadata, timing)) return;
+        duration = timing.exposure_duration_ns;
+        sensitivity = *frame.metadata.primary_sensitivity_iso;
+        if (front && duration <= 500000 && sensitivity <= 150) {
+            constexpr auto clock = QvrCameraTimestampSource::boottime;
+            QvrCaptureMonotonic(timing.exposure_midpoint_native_ns, clock, frame.clocks, mid);
+            if (frame.metadata.secondary_timestamp && frame.metadata.secondary_exposure) {
+                QvrCaptureMonotonic(*frame.metadata.secondary_timestamp +
+                    frame.metadata.secondary_exposure->duration_ns / 2, clock, frame.clocks, peer);
+            }
+        }
+        constexpr int stride = 1280, delta = 5;
+        for (int eye = 0; eye < 2; ++eye) {
+            for (int y = delta; y < 480 - delta; ++y) {
+                const auto* row = frame.pixels.data() + y * stride + eye * 640;
+                for (int x = delta; x < 640 - delta; ++x) {
+                    const int v = row[x];
+                    if (unsigned(v) > maximum[eye]) maximum[eye] = v;
+                    if (v < 128) continue;
+                    ++bright[eye];
+                    if (mid) dots[eye].Add(unsigned(x), unsigned(y));
+                    if (v > row[x-1] && v >= row[x+1] && v > row[x-stride] && v >= row[x+stride] &&
+                            v - row[x-delta] >= 64 && v - row[x+delta] >= 64 &&
+                            v - row[x-delta*stride] >= 64 && v - row[x+delta*stride] >= 64)
+                        ++peaks[eye];
+                }
+            }
+        }
+    }
+};
+}
+
 int QvrCamera::ReadLatest(ConsumeQvrCameraFrame consume, void* context) {
     if (tracking_ring_ids_ == rgb_rings) return -ENOTSUP;
     if (!device_) return -ENOTCONN;
@@ -1286,6 +1373,8 @@ int QvrCamera::ReadLatest(ConsumeQvrCameraFrame consume, void* context) {
     }
     dropped_frames_ = 0;
     int result = -ENODATA;
+    TrackingLightStats light{};
+    bool incomplete_pair = false;
     if (native.number == number && number != last_frame_ && native.timestamp && native.pixels &&
             native.byte_count && native.width && native.height) {
         QvrCameraMetadata metadata{
@@ -1324,12 +1413,43 @@ int QvrCamera::ReadLatest(ConsumeQvrCameraFrame consume, void* context) {
             result = NativeTrackingRead(secondary_result, stereo, "exposure");
         else if (readout_result && readout_result != -ENOTSUP)
             result = NativeTrackingRead(readout_result, stereo, "readout");
-        else result = consume(context, frame);
+        else {
+            result = consume(context, frame);
+            incomplete_pair = stereo && result == -EBADMSG;
+            if (result && result != -ENOBUFS && result != -ESHUTDOWN && !incomplete_pair)
+                __android_log_print(ANDROID_LOG_ERROR, "VrxMetaCameraSource",
+                    "stereo consumer failed ring=%u frame=%d status=%d", tracking_ring_ids_[0], number, result);
+            if (!result && stereo && number % 30 < 2 &&
+                    __android_log_is_loggable(ANDROID_LOG_DEBUG, "VrxCompat", ANDROID_LOG_INFO))
+                light.Observe(frame, tracking_ring_ids_[0] == 0x33);
+        }
     }
     const int released = device_ops_->release_frame(device_, number);
     if (released != 0) {
         return NativeTrackingRead(released, stereo, "release");
     }
+    if (incomplete_pair) {
+        // Only advance after the SDK accepted the return. No image, IMU
+        // timestamp or progress is published for this frame. The reader's
+        // no-progress deadline still applies to repeated damaged frames.
+        last_frame_ = number;
+        return -EAGAIN;
+    }
+    if (light.mid) {
+        char a[768], b[768];
+        light.dots[0].Format(a);
+        light.dots[1].Format(b);
+        __android_log_print(ANDROID_LOG_INFO, "VrxCompat",
+            "VrxCompat spots frame=%d mid=%llu peer=%llu a10=%s b10=%s",
+            number, static_cast<unsigned long long>(light.mid),
+            static_cast<unsigned long long>(light.peer), a, b);
+    }
+    if (light.duration)
+        __android_log_print(ANDROID_LOG_INFO, "VrxCompat",
+            "VrxCompat light stream=%s frame=%d exposure_ns=%u iso=%d max=%u,%u bright=%u,%u peaks=%u,%u",
+            tracking_ring_ids_[0] == 0x33 ? "tracking" : "ctrl-tracking", number, light.duration,
+            light.sensitivity, light.maximum[0], light.maximum[1], light.bright[0], light.bright[1],
+            light.peaks[0], light.peaks[1]);
     if (result == 0) {
         last_frame_ = number;
     }

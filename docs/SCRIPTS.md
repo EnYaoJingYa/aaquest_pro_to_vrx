@@ -14,8 +14,9 @@
 | 只导出有变化的镜像，使用电脑编译 ART | `.\vrx.ps1 build -ArtBackend windows` |
 | 用 USB Quest Pro 编译 ART，同时导出原厂配套分区 | `.\vrx.ps1 build -ArtBackend quest -IncludeStock` |
 | 单独生成镜像 | `.\vrx.ps1 build -Image system_ext.img` |
-| 只编译手柄网关 | `.\vrx.ps1 build -Target pose-gateway -RunName gateway-a` |
-| 核验两次独立的 PRODUCT 构建 | `.\vrx.ps1 verify -Target product-b -RunName prod-a -SecondRunName prod-b` |
+| 只编译手柄配对应用 | `.\vrx.ps1 build -Target pose-gateway -RunName gateway-a` |
+| 核验当前 PRODUCT 构建 | `.\vrx.ps1 verify -Target product-b -RunName prod-a` |
+| 查看各目标最近一次成功的运行名 | `Get-Content out/latest.json` |
 
 `list`、`scripts` 和 `plan` 可加 `-Json`。例如查看某个分区涉及的全部脚本和执行顺序，或只列测试脚本。
 
@@ -54,7 +55,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | 要查的内容 | 工程目录 |
 | --- | --- |
 | IMU 库、服务和启动声明 | [imu_library](../src/system_recovery/imu_library/) · [imu_service](../src/system_recovery/imu_service/) · [imu_service_rc](../src/system_recovery/imu_service_rc/) |
-| 位姿网关和手柄 | [pose_gateway](../src/system_ext/pose_gateway/) · [controller](../src/system_ext/controller/) |
+| 配对面板和手柄 | [pose_gateway](../src/system_ext/pose_gateway/) · [controller](../src/system_ext/controller/) |
 | 相机后端和相机服务 | [camera_backend](../src/system_ext/camera_backend/) · [camera_service](../src/system_ext/camera_service/) |
 | 验证工具和组件测试 | [package_validation](../tests/package_validation/) · [stock_partitions](../tests/stock_partitions/) · [offline_components](../tests/offline_components/) |
 
@@ -63,16 +64,17 @@ $py = '.\toolchain\local\python310\python.exe'
 | 脚本 | 用途 | 参数或使用方式 |
 | --- | --- | --- |
 | [build_sources.py](../tools/build_sources.py) | 按依赖编译源码和装配镜像 | `--list 或 --plan --lanes system-b` |
+| [build_retention.py](../tools/build_retention.py) | 发布最新成功版本，清理被替换的构建目录 | 由统一构建入口调用 |
 | [compare_adb_builds.py](../tools/compare_adb_builds.py) | 只读比较 S1188 与候选 SYSTEM 的构建属性和 ADB 组件 | `--system out/firmware/quest01/system.img` |
 | [build_firmware.py](../tools/build_firmware.py) | 组装 super、筛选变更和导出单张镜像 | `由 vrx.ps1 build 调用` |
 | [capture_vrx_compat.py](../tools/capture_vrx_compat.py) | 指定 USB 混合版，默认临时开启诊断后恢复。只读模式二选一，`--hands` 采集裸手日志，`--controller-input` 采集手柄扳机和侧握行程 | `--serial USB序列号 --seconds 30 [--hands 或 --controller-input]` |
 | [replay_index.py](../tools/controller_probe/replay_index.py) | 从 ODM 成图回放左右手食指关节，核对前扳机行程与原厂姿势 | `out/odm_b/source-运行名/odm.img` |
-| [replay_acquisition.py](../tools/controller_probe/replay_acquisition.py) | 用原厂 VRX 手柄采样离线回放 ARM64 初始化和重新定位 | `probe-01.log [probe-02.log]` |
 | [audit_timewarp.py](../tools/audit_timewarp.py) | 按线程与 GPU 同步信号配对，统计合成阶段耗时并关联显示事件 | `gfx.trace [--epoch-log logcat.txt]` |
 | [audit_tracking_sessions.py](../tools/audit_tracking_sessions.py) | 分析 Quest 手动切换、裸手引擎状态、手柄行程、相机会话、头显降级、房间重定位和地面回退 | `epoch日志 跟踪快照.jsonl` |
-| [build_controller_probe.py](../tools/controller_probe/build_controller_probe.py) | 编译原厂手柄只读采样 APK，仅供独立诊断 | `无参数，仅构建` |
 | [analyze_controller_motion.py](../tools/controller_probe/analyze_controller_motion.py) | 分左右手比较机身轴和世界轴角速度误差 | `采样日志 [更多日志]` |
 | [verify_controller_alignment.py](../tools/verify_controller_alignment.py) | 回放双手握持点、射线、失追前的灯珠投影和静置期间带环模型的投影 | `日志文件 [--odm 镜像路径] [--stationary-targets 开始纳秒 结束纳秒] [--system-ext 镜像路径] [--hand left或right] [--allow-legacy]` |
+| [measure_controller_stereo.py](../tools/measure_controller_stereo.py) | 以 VRX 双目短曝光亮点核对静止时本体位置，左手 0、右手 1 | `日志文件 --hand 1` |
+| [display_rotation.py](../src/system_ext/config/display_rotation.py) | 生成 Android 主屏自动旋转配置，保持 XR 头姿追踪 | `由 system-ext-b 调用` |
 | [verify_b_image_pair.py](../tools/verify_b_image_pair.py) | 检查当前产物、整树与文件系统，历史对照显式加 `--compare-readback` | `分区名 第一份目录 [第二份目录]` |
 | [audit_system_trees.py](../tools/audit_system_trees.py) | 核对系统树和共享块归属 | `system_ext_b --check-baseline` |
 | [verify_system_ext_members.py](../tools/verify_system_ext_members.py) | 核对两份装配成员及来源 | `两个运行名，按需加 --camera-runs 和 --pose-runs` |
@@ -136,19 +138,7 @@ $py = '.\toolchain\local\python310\python.exe'
 
 </details>
 
-<details>
-<summary>手柄与输入</summary>
 
-| 脚本 | 用途 | 主要参数或调用方 |
-| --- | --- | --- |
-| [verify_event_cursor.py](../src/controller_channel_core/event_cursor/verify_event_cursor.py) | 验证手柄事件游标 | `--jdk-bin` |
-| [verify_pose_tally.py](../src/controller_channel_core/pose_tally/verify_pose_tally.py) | 验证手柄位姿统计 | `--jdk-bin` |
-| [verify_pose_vector.py](../src/controller_channel_core/pose_vector/verify_pose_vector.py) | 验证手柄位姿向量 | `--jdk-bin` |
-| [verify_controller_channel.py](../src/controller_channel_core/verify_controller_channel.py) | 验证手柄 Java 通道 | `--jdk-bin` |
-| [verify_pose_gateway_sample.py](../src/controller_channel_core/verify_pose_gateway_sample.py) | 对照手柄网关样本与 B 基础层 | `仅供样本核对，源码 APK 使用 pose-gateway` |
-| [check_controller_input.py](../src/controller_input_functional/check_controller_input.py) | 手柄按键与输入回归 | `--sdk-root --run-name` |
-
-</details>
 
 <details>
 <summary>ODM、XR 和光学</summary>
@@ -182,11 +172,10 @@ $py = '.\toolchain\local\python310\python.exe'
 | [run_space_bridge_synthetic_test.ps1](../src/system/run_space_bridge_synthetic_test.ps1) | 合成数据验证空间桥 | `-SdkRoot <主机工具目录>` |
 | [run_space_bridge_host_test.ps1](../src/system/run_space_bridge_host_test.ps1) | 运行空间桥主机测试 | `-SdkRoot <主机工具目录>` |
 | [relink_camera_qvr.py](../src/system_ext/camera_qvr_pure/relink_camera_qvr.py) | 重编相机 QVR 纯函数并重新链接 | `--base-run --run-id` |
-| [guardian_mr_button.py](../src/system_ext/config/guardian_mr_button.py) | 适配 VRX 机身透视键、灯环测地、绘制射线和笔迹连续性 | 由 SYSTEM_EXT 配方与核验器导入 |
 | [vrx_controller_geometry.py](../src/system_ext/config/vrx_controller_geometry.py) | 从锁定的 S1154 手柄参数读取握持点和射线变换，生成左右手灯珠标定并核对成图内的手柄服务 | 由 ODM 和 SYSTEM_EXT 配方导入 |
 | [controller_ring.py](../src/system_ext/config/controller_ring.py) | 根据 VRX 外圈灯珠与 Quest 模型顶点计算握持坐标中的安装姿态 | 由模型资源配方导入 |
 | [controller_models.py](../src/system_ext/config/controller_models.py) | 编译、签名并验证左右手带环模型的资源覆盖包 | 由 SYSTEM_EXT 配方与核验器导入 |
-| [controller_prompts.py](../src/system_ext/config/controller_prompts.py) | 用联想手柄的按键和灯环提示覆盖通知、系统设置、初始引导与边界说明 | 由 SYSTEM_EXT 配方与核验器导入 |
+| [controller_prompts.py](../src/system_ext/config/controller_prompts.py) | 用联想手柄的按键和灯环提示覆盖通知、系统设置和初始引导 | 由 SYSTEM_EXT 配方与核验器导入 |
 | [vrx_wm.sh](../src/system_ext/config/vrx_wm.sh) | 返回 VRX 面板尺寸 | `Android 系统脚本，不在 Windows 执行` |
 | [imu_profile.py](../src/system_ext/native_services/imu_profile.py) | 生成 IMU 工厂配置 | `由 system-ext-native 导入` |
 

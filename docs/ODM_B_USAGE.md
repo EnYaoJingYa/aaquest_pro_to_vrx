@@ -3,8 +3,7 @@
 ```powershell
 .\vrx.ps1 plan -Target odm-b
 .\vrx.ps1 build -Target odm-b -RunName odm-first
-.\vrx.ps1 build -Target odm-b -RunName odm-second
-.\vrx.ps1 verify -Target odm-b -RunName odm-first -SecondRunName odm-second
+.\vrx.ps1 verify -Target odm-b -RunName odm-first
 ```
 
 [装配器](../recipes/images/odm_b/build_odm_b.py)在 `out/odm_b/source-<运行名>/odm.img` 生成整图。单独检查目标可用 `.\vrx.ps1 list -Search odm`。

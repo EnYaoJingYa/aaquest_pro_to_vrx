@@ -12,6 +12,19 @@ from capture_vrx_compat import guidebook_service, record, restore_tag, snapshot
 
 
 class TrackingReport(unittest.TestCase):
+    def test_image_loss_without_data_survives_log_rollover_and_snapshot_repeats(self):
+        message = {"event": "Loss of 6DoF due to lack of image data", "ts": 1_751_003,
+                   "additional_data": None}
+        row = json.dumps(snapshot(json.dumps({"messages": [message]}), "mWakefulness=Asleep"))
+        log = ["1.301 iot publication stalled commits=6102 idle_ms=458 clock=0 unmatched=4 phase=8 rejected=0 queue=0",
+               "1.760 head sample unpositioned flags=0x85"]
+        result = audit(log, [row, row])
+        self.assertEqual(result["image_losses"], [{"time": 1.751003, "tracking_stops_prior_2s": 0}])
+        self.assertEqual(result["camera_events"][0]["unmatched"], 4)
+        self.assertEqual(result["events"]["unpositioned_head_reports"], 1)
+        log.append("1.751 VIPER: Loss of 6DoF due to lack of image data")
+        self.assertEqual(len(audit(log, [row, row])["image_losses"]), 1)
+
     def test_controller_travel_is_not_click_count_or_rendered_curl(self):
         raw = ("Time: 5.00 Tracking Level: 6DOF Valid: Yes\n"
                "Controller SharedMemory (ossdk): Left Id: private-id\n"
@@ -252,8 +265,10 @@ class TrackingReport(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "snapshot failed"):
                 record(["adb", "-s", "usb"], 1, Path(directory) / "test")
             filters = popen.call_args.args[0]
-            for tag in ("VrxCompat:D", "SCTRL_CLIENT:D"):
+            for tag in ("VrxCompat:D", "TrackingFidelityService:I", "TrackingService:D",
+                        "VrxMetaCameraProvider:I", "vrx-controller-scaffold:I"):
                 self.assertIn(tag, filters)
+            self.assertNotIn("SCTRL_CLIENT:D", filters)
             self.assertEqual(filters[-1], "*:S")
             self.assertEqual(run.call_args_list[-2].args[0][-3:], ["setprop", "log.tag.VrxCompat", "I"])
             popen.return_value.terminate.assert_called_once()
@@ -292,6 +307,12 @@ class TrackingReport(unittest.TestCase):
         self.assertEqual(samples[0]["controllers"]["left"]["relative_age_ms"], 40)
         report = audit([], [json.dumps(item) for item in samples])
         self.assertEqual(report["awake_cached_controller_samples"], {"right": 1})
+        mixed = [dict(samples[0], mounted=True, session="123", **extra)
+                 for extra in ({}, {"transport_gap": True})]
+        mixed += [dict(mixed[0], mounted=False), dict(mixed[0], session=None)]
+        mixed.append(dict(mixed[0], h=mixed[0]["h"].replace("6DOF", "3DOF")))
+        worn = audit([], [json.dumps(item) for item in mixed])["mounted_tracking"]
+        self.assertEqual(worn, {"samples": 2, "6dof": 1, "left_fresh": 1, "right_fresh": 0})
         self.assertEqual(report["reported_6dof_samples"], 1)
 
     def test_log_restore_only_same_session(self):
@@ -369,62 +390,19 @@ class TrackingReport(unittest.TestCase):
         self.assertEqual(point["xz_m"], [1, 1.4])
         self.assertFalse(report["boundary_verified"])
 
-    def test_sctrl_gap_is_separate_from_loss_and_color_start(self):
-        gap = "17.528 W SCTRL : Image delta time is abnormal: 0.966607"
-        report = audit(["1.0 ControllerPoseGateway: HandShank client active=true", gap, gap,
-                        "17.566 OEM pose resumed hand=1 gapMs=962 captureDeltaNs=999931904",
-                        "17.893 VrxMetaColorStream: started color=rgb rate=30",
-                        "23.728 SCTRL : ctrlr det: no ctrlr",
-                        "24.814 OEM pose resumed hand=1 gapMs=1092"], [])
-        self.assertEqual(report["sctrl_image_gaps"], [
-            {"time": 17.528, "ms": 966.607, "next_rgb_start_ms": 365}])
-        self.assertEqual([r["gap_ms"] for r in report["oem_pose_resumptions"]], [962, 1092])
-        self.assertEqual(report["events"]["sctrl_no_detection_reports"], 1)
-        self.assertEqual(report["events"]["handshank_registered"], 1)
-
-    def test_guardian_canvas_is_measured_separately_from_bridge_rays(self):
-        step = "eventName[oculus_boundary_set_up_events_{}] boundary_set_up_session_id[4]"
-        brush = " VrxCompat boundary event={} slot=57 ink=1 plane_mm=-1077 hit_mm=-1077"
-        result = audit(["1.0 " + step.format("set_floor_height"),
-                        "1.1 [SetFloorHeight] Set manual floor height to -1.07748.",
-                        "1.2 " + step.format("enter_draw_step"),
-                        "1.3" + brush.format("stroke_start"),
-                        "1.4" + brush.format("stroke_gap"),
-                        "1.5" + brush.format("rejoin"),
-                        "1.6 " + step.format("system_doff_or_suspend"),
-                        "1.7" + brush.format("stroke_start")], [])
-        events = result["boundary_sessions"][0]["brush_events"]
-        self.assertEqual([e["event"] for e in events], ["stroke_start", "stroke_gap", "rejoin"])
-        self.assertEqual(events[0]["minus_confirmed_mm"], 0)
-        self.assertEqual(events[0]["hand"], 1)
-        self.assertNotIn("hit_mm", events[1])
-        self.assertFalse(result["boundary_verified"])
-
-    def test_floor_retry_and_reused_session_id_forget_previous_measurement(self):
-        step = " eventName[oculus_boundary_set_up_events_{}] boundary_set_up_session_id[4]"
-        brush = " VrxCompat boundary event=stroke_start slot=1 ink=1 plane_mm=-1077 hit_mm=-1077"
-        ray = " VrxCompat floor_ray hand=0 target={} capture={} epoch=1 origin=1,0,2 dir=0,-1,0"
-        report = audit([
-            "1" + step.format("set_floor_height"),
-            "1.1 [SetFloorHeight] Set manual floor height to -0.082888.",
-            "1.2 Flags changed: A to A,SYSTEM_SHOULD_USE_GUARDIAN_RAY",
-            "1.3 VrxCompat input hand=0 trigger=1",
-            "1.4" + step.format("set_floor_height"),
-            "1.5" + brush, "1.6" + ray.format(20, 10),
-            "1.7 [SetFloorHeight] Set manual floor height to -1.077480.",
-            "1.8" + ray.format(30, 20),
-            "1.85 VrxCompat boundary event=plane_conflict slot=1 ink=0 plane_mm=0 hit_mm=-83",
-            "1.9" + brush,
-            "2.0 VrxCompat input hand=0 trigger=1", "2.1" + ray.format(40, 30),
-            "2.2" + step.format("system_doff_or_suspend"),
-            "2.3" + step.format("enter_draw_step"), "2.4" + brush,
-        ], [])
-        session, = report["boundary_sessions"]
-        events = session["brush_events"]
-        self.assertEqual([e.get("minus_confirmed_mm") for e in events], [None, None, 0, None])
-        self.assertEqual(events[1]["hit_minus_confirmed_mm"], 994)
-        self.assertNotIn("plane_mm", events[1])
-        self.assertEqual([e["time"] for e in session["ray_windows"][0]["estimated_floor_hits"]], [2.1])
+    def test_quest_driver_distinguishes_registration_from_imu_and_optics(self):
+        imu = "1.2 VRXTrace ControllerIMU delivered pid=7 epoch=8 hand=1 seq=2 scope=fmq wake=0 queue_revision=2"
+        data = audit(["1.1 TrackingService: Creating RemoteConstellationTrackedDevice", imu, imu,
+                      imu.replace("hand=1", "hand=0").replace("wake=0", "wake=-5"),
+                      "1.4 controller camera request purpose=constellation known=1 mask=10",
+                      "1.5 controller camera request purpose=constellation known=0 mask=10",
+                      "1.6 TrackingFidelityService: Request(s)={hands:0,constellation:0,}",
+                      "1.7 TrackingFidelityService: Request(s)={hands:0,constellation:1,}"], [])
+        path = data["controller_driver"]
+        self.assertEqual(path["imu_written_hands"], [1])
+        self.assertEqual(path["observed"], {"device_created": 1, "positive_fidelity_requests": 1,
+                                           "constellation_requests": 1, "rejected_requests": 1})
+        self.assertFalse(path["alignment_verified"])
 
     def test_ray_cannot_reuse_trigger_after_loss_or_rebind(self):
         ray = (" VrxCompat floor_ray hand=0 target={} capture={} epoch={}"

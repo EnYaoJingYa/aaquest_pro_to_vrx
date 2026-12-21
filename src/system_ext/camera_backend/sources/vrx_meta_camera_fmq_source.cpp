@@ -119,7 +119,8 @@ int MetaCameraFmqSource::StartLocked() {
     if (accepting_) return -EALREADY;
     committed_since_start_ = 0;
     returned_since_start_ = 0;
-    first_frame_ = {};
+    progress_ = {};
+    drops_ = {};
     iot_start_failed_ = false;
     if (fault_since_ms_) SignalIotStall(0);
     // A v74 consumer can enter suspend while still holding any number of its
@@ -431,6 +432,7 @@ bool MetaCameraFmqSource::TakeFrameSet(size_t stream, MetaCameraCapturedPair inc
         ? std::min(channel_->Outstanding(), size_t(config_.buffer_count - 2)) : 0;
     const size_t limit = config_.buffer_count - 1 - held;
     while (pending.size() >= limit) {
+        if (config_.watch_iot_progress) ++drops_.unmatched;
         if (!DropOldest(stream)) continue;
         ReturnLease(stream, incoming.lease.buffer_id, incoming.lease.generation);
         return false;
@@ -453,6 +455,7 @@ bool MetaCameraFmqSource::TakeFrameSet(size_t stream, MetaCameraCapturedPair inc
             delta = first <= second ? second - first : first - second;
             if (delta < config_.max_start_delta_ns ||
                     (!config_.align_exposure_midpoints && delta == config_.max_start_delta_ns)) break;
+            if (config_.watch_iot_progress) ++drops_.unmatched;
             if (DropOldest(first < second ? 0 : 1)) return false;
         }
     }
@@ -515,6 +518,7 @@ void MetaCameraFmqSource::Receive(size_t stream, const MetaStereoLease& lease) n
         decoded = error ? error : -ENODATA;
     }
     if (decoded) {
+        if (config_.watch_iot_progress) ++drops_.clock;
         if (decoded == -EAGAIN || decoded == -ESTALE) {
             __android_log_print(ANDROID_LOG_VERBOSE, tag, "dropped capture clock result=%d", decoded);
         } else {
@@ -565,7 +569,9 @@ void MetaCameraFmqSource::Receive(size_t stream, const MetaStereoLease& lease) n
             if (!result) result = EncodeFrameSet(frames, packet);
             if (result == -ENOMSG) {
                 // Different mux phase. Release both leases below without committing a packet.
+                if (config_.watch_iot_progress) ++drops_.phase;
             } else if (result == -EAGAIN || result == -ESTALE) {
+                if (config_.watch_iot_progress) ++drops_.rejected;
                 __android_log_print(ANDROID_LOG_VERBOSE, tag, "dropped frame set result=%d", result);
             } else if (result) Fail(result);
             else {
@@ -575,12 +581,14 @@ void MetaCameraFmqSource::Receive(size_t stream, const MetaStereoLease& lease) n
                         return owner ? release(*owner) : -ESHUTDOWN;
                     }, shared_from_this());
                 committed = publication.committed;
+                if (!committed && config_.watch_iot_progress) ++drops_.queue;
                 if (committed) {
-                    if (config_.watch_iot_start && !committed_since_start_)
+                    if (config_.watch_iot_progress && !committed_since_start_)
                         __android_log_print(ANDROID_LOG_INFO, tag,
                             "iot first commit packet=%llu slot=%u",
                             static_cast<unsigned long long>(packet.packet_id), packet.slot_index);
-                    if (committed_since_start_ < stable_publications) ++committed_since_start_;
+                    if (config_.watch_iot_progress) drops_ = {};
+                    ++committed_since_start_;
                     for (size_t i = 0; i < packet.frame_count; ++i) {
                         last_capture_tracking_ns_[i] = packet.frames[i].capture_tracking_ns;
                         last_capture_processing_ns_[i] = packet.frames[i].capture_processing_ns;
@@ -652,13 +660,16 @@ int MetaCameraFmqSource::DrainReturned() {
     int native = 0;
     for (const auto& slot : slots_)
         if (slot.capture && (native = slot.capture->LastError())) break;
-    const bool waiting = config_.watch_iot_start && !committed_since_start_;
-    const bool expired = waiting && first_frame_.Expired(IotClockMs(), channel_->EmptyAndWritable());
+    const uint64_t commits = committed_since_start_;
+    const bool expired = config_.watch_iot_progress &&
+        progress_.Expired(IotClockMs(), channel_->EmptyAndWritable(), commits);
     if (!expired && fault_since_ms_) SignalIotStall(0);
     if (!native && !expired) return result;
+    if (commits >= stable_publications && returned_since_start_ >= stable_publications)
+        capture_reopens_ = 0;
     if (!native && capture_reopens_ >= 2) {
-        // Leave healthy readers alive. A spontaneous first commit clears
-        // the heartbeat on the next return-worker poll.
+        // Preserve the startup-only fault signal. A mid-session gap is
+        // never evidence of an uninitialized service.
         if (!committed_since_start_) SignalIotStall(IotClockMs());
         return result;
     }
@@ -666,16 +677,24 @@ int MetaCameraFmqSource::DrainReturned() {
     if (!accepting_ || disconnected_ || error_) return result;
     bool missing_first = false;
     {
-        // A late first commit wins. Close the publication gate before
+        // A late commit wins. Close the publication gate before
         // joining readers, but never join them while holding publication_.
         std::lock_guard publication(publication_);
         if (!accepting_ || error_) return result;
-        missing_first = waiting && !committed_since_start_ && channel_->EmptyAndWritable();
-        if (!native && !missing_first) return result;
+        const bool idle = config_.watch_iot_progress && commits == committed_since_start_
+            && channel_->EmptyAndWritable();
+        missing_first = idle && !commits;
+        if (!native && !idle) return result;
+        if (idle && expired) {
+            __android_log_print(ANDROID_LOG_WARN, tag,
+                "iot publication stalled commits=%llu idle_ms=%llu clock=%llu unmatched=%llu phase=%llu rejected=%llu queue=%llu",
+                (unsigned long long)commits, (unsigned long long)(progress_.last_ms - progress_.since_ms),
+                (unsigned long long)drops_.clock, (unsigned long long)drops_.unmatched,
+                (unsigned long long)drops_.phase, (unsigned long long)drops_.rejected,
+                (unsigned long long)drops_.queue);
+        }
         accepting_ = false;
     }
-    if (committed_since_start_ >= stable_publications &&
-            returned_since_start_ >= stable_publications) capture_reopens_ = 0;
     const int stopped = StopLocked();
     int status = stopped ? stopped : native;
     if (!stopped && (!native || native == -EIO) && !channel_->Fault() && capture_reopens_ < 2) {

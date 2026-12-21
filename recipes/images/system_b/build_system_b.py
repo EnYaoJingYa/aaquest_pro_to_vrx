@@ -29,6 +29,9 @@ V152_CLOCK = "20261119032048"
 V161_CLOCK = "20261119064156"
 VRX_SHA = "5a7d402029fe99a871ddb17dc43423f51f40f82b8160cd97c58ffbf253cb64ab"
 WATCHDOG = "/system/etc/init/watchdogd.rc"
+TRACKING = "/system/etc/trackingservice.cfg"
+QUEST_TRACKING_SHA = "a371b95a3fc159147ff76bd5dcc0c44e37a535236b22b0be005782093177dfbc"
+TRACKING_ATTRS = (0, 0, 0o100644, {"security.selinux": b"u:object_r:system_file:s0\0"})
 WATCHDOG_SHA = "97e7d440eba1e9b18046b7dfdd22190c65edebd167af6a8a2de2401fe7a41a91"
 ART_ORDER = ("services.art", "services.odex", "services.vdex", "ethernet-service.odex", "ethernet-service.vdex")
 EXT_ORDER = tuple("oculus-system-services." + suffix for suffix in ("art", "odex", "vdex"))
@@ -134,6 +137,27 @@ def scripts(attrs: dict) -> tuple[list[str], list[str]]:
             ["set_current_time " + V161_CLOCK, *deletion])
 
 
+def tracking_config(stock: bytes) -> bytes:
+    """Select the HMD-tracked ring engine before the first TOML table."""
+    require(digest(stock) == QUEST_TRACKING_SHA, "Unexpected Quest Pro tracking configuration")
+    # v74 reads this top-level key before constructing ConstellationTrackingGlue.
+    # Physical marker positions still come from the VRX controller provider.
+    return b'nice_constellation = "jedi"\n\n' + stock
+
+
+def tracking_commands(work: Path, volume: Volume) -> list[str]:
+    require(base.inode_attrs(volume, TRACKING) == TRACKING_ATTRS, "Wrong TrackingService metadata")
+    node = volume.inode_at(TRACKING)
+    require(node.i_links_count == 1, "Unexpected tracking configuration alias")
+    (work / "trackingservice.cfg").write_bytes(tracking_config(node.open().read()))
+    (work / "tracking.label").write_bytes(TRACKING_ATTRS[3]["security.selinux"])
+    return ["set_current_time " + V161_CLOCK,
+            "rm " + TRACKING, "cd /system/etc", "write trackingservice.cfg trackingservice.cfg",
+            f"set_inode_field {TRACKING} uid 0", f"set_inode_field {TRACKING} gid 0",
+            f"set_inode_field {TRACKING} mode 0100644",
+            f"ea_set -f tracking.label {TRACKING} security.selinux"]
+
+
 def validate_stock() -> None:
     """Repeat the V161 Lenovo stock absence check using the locked 1154 partition."""
     stock = ROOT / "inputs/vrx_1154/partitions/vrx_system_b.img"
@@ -192,20 +216,28 @@ def main() -> int:
             (work / (key + ".security.selinux")).write_bytes(attrs[key][3]["security.selinux"])
         stage152 = replay(work, image, script152, "V152", V152)
         stage161 = replay(work, image, script161, "V161", V161)
+        with image.open("rb") as stream:
+            commands = tracking_commands(work, Volume(stream))
+        final = replay(work, image, commands, "tracking", V161)
         require(image.stat().st_size == base.TARGET_BASE_BYTES, "SYSTEM partition size")
         with image.open("rb") as stream:
             volume = Volume(stream)
+            expected = (work / "trackingservice.cfg").read_bytes()
+            require(volume.inode_at(TRACKING).open().read() == expected and
+                    base.inode_attrs(volume, TRACKING) == TRACKING_ATTRS,
+                    "TrackingService configuration was not installed correctly")
             for key, file in files.items():
                 require(volume.inode_at(PATHS[key]).open().read() == file.read_bytes(),
                         "Installed system member differs: " + key)
             names = base.directory_names(volume, "/system/etc/init")
             require(names and "watchdogd.rc" not in names, "Unexpected watchdog init service")
         report = {
-            "matches_historical_image": stage161["matches_historical_image"], "runtime_validated": False,
-            "partition": "system_b", "candidate_sha256": stage161["image_sha256"],
-            "candidate_bytes": image.stat().st_size, "stages": {"V152": stage152, "V161": stage161},
+            "matches_historical_image": final["matches_historical_image"], "runtime_validated": False,
+            "partition": "system_b", "candidate_sha256": final["image_sha256"],
+            "candidate_bytes": image.stat().st_size, "stages": {"V152": stage152, "V161": stage161, "tracking": final},
+            "tracking_config_sha256": digest(expected),
             "system_base": args.system_base.parent.name, "services_jar": args.jar.parent.name,
-            "art_runs": [path.name for path in args.art_runs], "e2fsck_exit": stage161["e2fsck_exit"],
+            "art_runs": [path.name for path in args.art_runs], "e2fsck_exit": final["e2fsck_exit"],
             "input_sha256": system_base["candidate_sha256"],
             "replacement_sha256": {name: TARGETS[name] for name in ART_ORDER} | {"services.jar": JAR},
             "historical_binary_used_as_build_input": False,

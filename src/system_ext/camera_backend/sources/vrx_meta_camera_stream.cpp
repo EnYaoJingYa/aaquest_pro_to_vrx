@@ -12,6 +12,19 @@ namespace vrx {
 namespace {
 thread_local MetaStereoCapture* active_capture = nullptr;
 
+// A lease describes one sensor sample. Reject a partial native pair before
+// reserving Quest buffers. Invalid destinations and consumer errors stay fatal.
+constexpr bool CompleteY8Pair(uint32_t width, uint32_t height, uint64_t bytes,
+                              uint32_t eye_width, uint32_t eye_height, bool horizontal) {
+    return width && height && width == uint64_t{eye_width} * (horizontal ? 2 : 1)
+        && height == uint64_t{eye_height} * (horizontal ? 1 : 2)
+        && bytes == uint64_t{width} * height;
+}
+static_assert(CompleteY8Pair(1280, 480, 614400, 640, 480, true));
+static_assert(CompleteY8Pair(640, 960, 614400, 640, 480, false));
+static_assert(!CompleteY8Pair(640, 480, 307200, 640, 480, true));
+static_assert(!CompleteY8Pair(1280, 480, 614399, 640, 480, true));
+
 // A stalled SDK can also return the same frame number forever. Arm only
 // after real delivery, with a separate first-frame budget. While the peer owns
 // all slots, the timer is held at zero. Allow for a 333 ms mux handover.
@@ -63,6 +76,14 @@ int MetaStereoFramePool::ImageLayouts(std::array<MetaCameraImageLayout, 2>& outp
 int MetaStereoFramePool::Publish(const QvrCameraFrame& frame, const QvrCameraLayout& layout,
                                 DeliverMetaStereo deliver, void* context) {
     if (!deliver || frame.number < 0 || !frame.timestamp) return -EINVAL;
+    if (layout.format == "y8" && (layout.arrangement == "horizontal" || layout.arrangement == "vertical") &&
+            !CompleteY8Pair(frame.width, frame.height, frame.pixels.size(), width_, height_,
+                            layout.arrangement == "horizontal")) {
+        __android_log_print(ANDROID_LOG_WARN, "VrxMetaCameraSource",
+            "incomplete stereo sample frame=%d shape=%ux%u bytes=%zu expected_eye=%ux%u arrangement=%s",
+            frame.number, frame.width, frame.height, frame.pixels.size(), width_, height_, layout.arrangement.c_str());
+        return -EBADMSG;
+    }
     size_t index;
     uint64_t generation;
     const int reserved = Reserve(index, generation);
@@ -73,7 +94,11 @@ int MetaStereoFramePool::Publish(const QvrCameraFrame& frame, const QvrCameraLay
     dimensions.height = height_;
     const int copied = CopyQvrToMetaStereo(frame, layout, dimensions, *slot.images[0], *slot.images[1]);
     const int status = Finish(index, copied);
-    if (status) return status;
+    if (status) {
+        __android_log_print(ANDROID_LOG_ERROR, "VrxMetaCameraSource",
+            "stereo buffer copy failed frame=%d index=%zu status=%d", frame.number, index, status);
+        return status;
+    }
     const MetaStereoLease delivery{static_cast<uint32_t>(index), generation, frame.number,
         frame.timestamp, {slot.images[0]->Original(), slot.images[1]->Original()}, frame.metadata, frame.clocks};
     deliver(context, delivery);

@@ -22,4 +22,5 @@ int QueryNordicAddress(NordicControllerHand hand, NordicControllerAddress& addre
 int QueryNordicSerial(NordicControllerHand hand, NordicControllerSerial& serial);
 int QueryNordicBattery(NordicControllerSlot slot, uint8_t& percent);
 
+int SendNordicPulse(unsigned hand, uint64_t expected, uint32_t word);
 }  // namespace vrx

@@ -12,22 +12,23 @@ import zlib
 
 import controller_models as models
 
-# Lenovo HT515275 and ThinkReality VRX Quick Start Guide, page 1.
-# Power, loss of tracking and pairing are three distinct operations.
-WAKE = ("左手长按三横菜单键，右手长按方形键，约 2 秒开机。可单独使用一只手柄。",
-        "Hold the left Menu or right square button for 2 seconds to power on either controller.")
+# Lenovo PD500642 (Controller - Active State Behavior) and HT515275.
+# Wake a paired controller with a click. Key chords are only for a new binding.
+WAKE = ("按一下手柄上的任意按键即可激活。",
+        "Press any button on a controller to wake it.")
 PAIR = ("左手同时按住 X 和三横菜单键，右手同时按住 B 和方形键，直到振动两次。",
         "Hold X + Menu on the left or B + the square button on the right until it vibrates twice.")
-FOLLOW = ("将手柄灯环移到头显前方，保持灯环无遮挡。",
-          "Move the controller in front of the headset and keep the tracking ring visible.")
+FOLLOW = ("请在头显前轻轻移动手柄，保持灯环无遮挡。",
+          "Move the controller gently in front of the headset with its ring in view.")
 NOTIFICATIONS = {
     "controller_connecting_title": ("正在连接 VRX 手柄", "Connecting VRX controller"),
-    "controller_connecting_text": FOLLOW,
+    "controller_connecting_text": ("请稍候，正在连接手柄。", "Waiting for the controller to connect."),
     "controller_disconnected_title": ("VRX 手柄未连接", "VRX controller disconnected"),
     "controller_disconnected_text": WAKE,
     "dual_controller_disconnected_text_single": WAKE,
     "dual_controller_disconnected_text_both": WAKE,
     "third_party_controller_disconnected_text": WAKE,
+    "third_party_controller_disconnected_title": ("VRX 手柄未连接", "VRX controller disconnected"),
 }
 for side, zh, en in (("left", "左手柄", "Left controller"),
                      ("right", "右手柄", "Right controller"),
@@ -43,13 +44,6 @@ SETTINGS = {
     "settings_controllers_controller_pairing_subtitle": PAIR,
     "quick_settings_controller_not_connected_tooltip": WAKE,
 }
-GUARDIAN = {
-    "guardian_surface_creation_controllers_req_title": ("请拿起 VRX 手柄", "Pick up your VRX controllers"),
-    "guardian_surface_creation_controllers_req_body": (
-        "将灯环朝向头显，待手柄显示后用食指扣动扳机，选择“继续”。",
-        "Face the tracking rings toward the headset. Once visible, use the trigger to select Continue."),
-}
-
 # The v74 setup panel reads a raw FBT dictionary. Preserve every unrelated
 # entry and the nested translation table shape of the three duration messages.
 NUX = "FirstTimeNuxSeacliff"
@@ -103,8 +97,6 @@ TARGETS = {
                           "a349cf83c5128efa923563434ee911eabbf815146b88a5de22c71db53b09dcf7"),
     "SettingsPanelApp": ("com.oculus.panelapp.settings", SETTINGS,
                          "b68362e6bff8d7daa7f2cbedbf37cf1c696a79d16d24e35d822036eeaa874a84"),
-    "Guardian": ("com.oculus.guardian", GUARDIAN,
-                 "9cacbbc53e44566419661a4ef8b4b699f2fecedd70a836f665b53b2ef9a2cb65"),
 }
 PATHS = {name: f"/overlay/Vrx{name}Prompts.apk" for name in TARGETS}
 

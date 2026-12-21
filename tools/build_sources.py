@@ -21,6 +21,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import build_retention
 import validate_system_ext_b_staging as staging
 
 
@@ -64,12 +65,10 @@ def lanes() -> dict[str, Lane]:
         Lane("odm-head-helper", "core", "编译手柄与头部追踪辅助程序", "src/odm/build_controller_head_helper.py"),
         Lane("odm-xr-apex", "sdk", "从原厂分区重建 XR APEX", "recipes/images/odm_apex/build_xr_apex.py"),
         Lane("odm-b", "sdk", "构建 ODM B 槽镜像", "recipes/images/odm_b/build_odm_b.py"),
-        Lane("controller-registered", "core", "仅注入完成头姿对齐的手柄位姿", "src/system_ext/build_controller_scaffold.py"),
+        Lane("controller-registered", "core", "将 Nordic 手柄数据交给 Quest 原生追踪", "src/system_ext/build_controller_scaffold.py"),
         Lane("imu-rc", "core", "生成 IMU 服务启动声明", "src/system_recovery/imu_service_rc/generate_imu_service_rc.py"),
         Lane("camera-catalog", "core", "生成相机世界追踪目录", "src/system_recovery/camera_catalog/generate_camera_catalog.py"),
         Lane("camera-core", "core", "编译相机核心对象", "src/system_ext/camera_core_recovery/build_camera_core.py"),
-        Lane("controller-gateway-core", "core", "链接离线手柄网关核心", "src/controller_gateway_core/build_controller_gateway_core.py"),
-        Lane("controller-pose-android", "core", "编译手柄位姿编解码对象", "src/controller_pose_core/build_controller_pose_codec.py"),
         Lane("display-check", "core", "编译显示诊断工具", "src/system_vendor_rebuild/build_display_check.py"),
         Lane("space-bridge-local", "core", "链接空间坐标桥", "src/system_recovery/build_local_space_bridge.py"),
         Lane("product-b", "core", "构建 PRODUCT B 槽镜像", "recipes/images/product_b/build_product_b.py"),
@@ -96,7 +95,7 @@ def lanes() -> dict[str, Lane]:
         Lane("camera-backend", "private", "用授权私有头文件编译相机后端", "src/system_ext/camera_backend/build_camera_backend.py"),
         Lane("camera-service", "private", "用授权私有头文件编译相机服务", "src/system_ext/camera_service/build_camera_service.py", ("camera-backend",)),
         Lane("camera-from-persist", "private", "用原厂 persist 编译相机后端及服务", "src/system_ext/camera_backend/build_camera_factory_pair.py"),
-        Lane("pose-gateway", "sdk", "从源码编译并签名 PoseGateway",
+        Lane("pose-gateway", "sdk", "编译并签名 VRX 手柄配对界面",
              "src/system_ext/pose_gateway/build_pose_gateway.py"),
         Lane("system-ext-b", "assembly", "构建 SYSTEM_EXT B 槽镜像",
              "recipes/images/system_ext_b/build_system_ext_b.py",
@@ -192,10 +191,6 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         return [*base, "--run-id", f"catalog-{tag}"], 300
     if lane_id == "camera-core":
         return [*base, "--run-id", f"core-{tag}"], 900
-    if lane_id == "controller-gateway-core":
-        return [*base, "--run-name", f"gateway-{tag}"], 900
-    if lane_id == "controller-pose-android":
-        return [*base, "--android-only", "--run-name", f"pose-{tag}"], 600
     if lane_id == "display-check":
         return [*base, "--run-name", f"display-check-{tag}"], 600
     if lane_id == "space-bridge-local":
@@ -419,6 +414,90 @@ def describe(rows: list[Lane]) -> None:
     ], indent=2))
 
 
+class RecipeFailed(Exception):
+    """A source recipe failed after printing its diagnostics."""
+
+
+def execute_build(args: argparse.Namespace, tag: str, selected: list[str], registry: dict[str, Lane]) -> str:
+    if "camera-from-persist" in selected:
+        dest = camera_destination(tag)
+        if os.path.lexists(dest) or os.path.lexists(dest.with_name("stage-" + dest.name)):
+            raise ValueError("Camera run already exists")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        staging._private_normal_path(dest.parent, True)
+    sdk_root = args.sdk_root.resolve() if args.sdk_root else None
+    private_root = (
+        args.private_camera_root.resolve() if args.private_camera_root else None
+    )
+    run_root = ROOT / "out/source_build" / tag
+    if run_root.exists():
+        raise ValueError("Run tag already exists; choose a fresh --run-name")
+    run_root.mkdir(parents=True)
+    environment = dict(os.environ)
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    environment["PYTHONUTF8"] = "1"
+    results = []
+    for name in selected:
+        lane = registry[name]
+        print(f"[{len(results) + 1}/{len(selected)}] {name}: {lane.description}", flush=True)
+        command, timeout = command_for(
+            name, tag, run_root, sdk_root, private_root
+        )
+        if name == "system-art" and args.art_backend == "quest":
+            command.append("--quest")
+        script_sha256 = hashlib.sha256((ROOT / lane.script).read_bytes()).hexdigest()
+        completed = subprocess.run(
+            command,
+            cwd=ROOT,
+            env=environment,
+            stdin=subprocess.DEVNULL,
+            # The ARM64 compiler can take over an hour. Forward its heartbeat.
+            stdout=None if name == "system-art" else subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
+        row = {"lane": name, "script": lane.script, "script_sha256": script_sha256,
+               "exit_code": completed.returncode}
+        if completed.returncode != 0:
+            row["error"] = "lane_failed"
+            results.append(row)
+            print(json.dumps({
+                "status": "source_build_failed",
+                "failed_lane": name,
+                "exit_code": completed.returncode,
+                "stdout_tail": (completed.stdout or "")[-4000:],
+                "stderr_tail": completed.stderr[-4000:],
+                "results": results,
+            }, ensure_ascii=False))
+            raise RecipeFailed
+        if hashlib.sha256((ROOT / lane.script).read_bytes()).hexdigest() != script_sha256:
+            raise ValueError(f"Build script changed during execution: {lane.script}")
+        if name == "camera-from-persist":
+            publish_camera(tag)
+        results.append(row)
+    if args.image:
+        subprocess.run([sys.executable, "-I", "-B", "tools/build_firmware.py",
+                        "--image", args.image, "--run-name", tag], cwd=ROOT, env=environment, check=True)
+    receipt = json.dumps({
+        "image": args.image,
+        "status": "source_build_passed",
+        "run_name": tag,
+        "lanes": results,
+        "outputs_gitignored": True,
+        "device_access": args.art_backend == "quest" and "system-art" in selected,
+        "art_backend": args.art_backend if "system-art" in selected else None,
+        "readback_used_as_input": False,
+        "full_package_created": False,
+    }, ensure_ascii=False)
+    with (run_root / "result.json").open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(receipt + "\n")
+    return receipt
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     view = parser.add_mutually_exclusive_group()
@@ -429,6 +508,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="Build all core and SDK lanes (plus private when included)")
     parser.add_argument("--group", choices=("core", "sdk", "private"))
     parser.add_argument("--lanes", nargs="+")
+    parser.add_argument("--image", help="Build and export a single development image")
     parser.add_argument("--run-name", help="Fresh run tag; defaults to a random tag")
     parser.add_argument("--art-backend", choices=("windows", "quest"), default="windows")
     parser.add_argument("--sdk-root", type=Path,
@@ -455,7 +535,13 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("Unknown lanes: " + ", ".join(unknown))
             if len(args.lanes) != len(set(args.lanes)):
                 raise ValueError("Duplicate lanes are not allowed")
-        selected = selected_lanes(args, registry)
+        if args.image:
+            if args.lanes or args.all or args.group:
+                raise ValueError("Choose either a single export or build lanes")
+            match = re.fullmatch(r"(system|system_ext|product|vendor|odm)(?:_[ab])?\.img", args.image)
+            if match:
+                args.lanes = [match[1].replace("_", "-") + "-b"]
+        selected = [] if args.image and not args.lanes else selected_lanes(args, registry)
         if args.plan:
             describe([registry[name] for name in selected])
             return 0
@@ -466,80 +552,12 @@ def main(argv: list[str] | None = None) -> int:
             args.sdk_root = local_sdk
         if any(registry[name].group == "sdk" for name in selected) and not args.sdk_root:
             raise ValueError("Selected build requires --sdk-root")
-        if "camera-from-persist" in selected:
-            dest = camera_destination(tag)
-            if os.path.lexists(dest) or os.path.lexists(dest.with_name("stage-" + dest.name)):
-                raise ValueError("Camera run already exists")
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            staging._private_normal_path(dest.parent, True)
-        sdk_root = args.sdk_root.resolve() if args.sdk_root else None
-        private_root = (
-            args.private_camera_root.resolve() if args.private_camera_root else None
-        )
-        run_root = ROOT / "out/source_build" / tag
-        if run_root.exists():
-            raise ValueError("Run tag already exists; choose a fresh --run-name")
-        run_root.mkdir(parents=True)
-        environment = dict(os.environ)
-        environment["PYTHONDONTWRITEBYTECODE"] = "1"
-        environment["PYTHONUTF8"] = "1"
-        results = []
-        for name in selected:
-            lane = registry[name]
-            print(f"[{len(results) + 1}/{len(selected)}] {name}: {lane.description}", flush=True)
-            command, timeout = command_for(
-                name, tag, run_root, sdk_root, private_root
-            )
-            if name == "system-art" and args.art_backend == "quest":
-                command.append("--quest")
-            script_sha256 = hashlib.sha256((ROOT / lane.script).read_bytes()).hexdigest()
-            completed = subprocess.run(
-                command,
-                cwd=ROOT,
-                env=environment,
-                stdin=subprocess.DEVNULL,
-                # The ARM64 compiler can take over an hour. Forward its heartbeat.
-                stdout=None if name == "system-art" else subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                check=False,
-            )
-            row = {"lane": name, "script": lane.script, "script_sha256": script_sha256,
-                   "exit_code": completed.returncode}
-            if completed.returncode != 0:
-                row["error"] = "lane_failed"
-                results.append(row)
-                print(json.dumps({
-                    "status": "source_build_failed",
-                    "failed_lane": name,
-                    "exit_code": completed.returncode,
-                    "stdout_tail": (completed.stdout or "")[-4000:],
-                    "stderr_tail": completed.stderr[-4000:],
-                    "results": results,
-                }, ensure_ascii=False))
-                return 1
-            if hashlib.sha256((ROOT / lane.script).read_bytes()).hexdigest() != script_sha256:
-                raise ValueError(f"Build script changed during execution: {lane.script}")
-            if name == "camera-from-persist":
-                publish_camera(tag)
-            results.append(row)
-        receipt = json.dumps({
-            "status": "source_build_passed",
-            "run_name": tag,
-            "lanes": results,
-            "outputs_gitignored": True,
-            "device_access": args.art_backend == "quest" and "system-art" in selected,
-            "art_backend": args.art_backend if "system-art" in selected else None,
-            "readback_used_as_input": False,
-            "full_package_created": False,
-        }, ensure_ascii=False)
-        with (run_root / "result.json").open("x", encoding="utf-8", newline="\n") as stream:
-            stream.write(receipt + "\n")
+        with build_retention.publication(ROOT, tag, selected, args.image):
+            receipt = execute_build(args, tag, selected, registry)
         print(receipt)
         return 0
+    except RecipeFailed:
+        return 1
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(json.dumps({
             "status": "source_build_rejected",

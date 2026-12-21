@@ -1,4 +1,4 @@
-"""Offline replay of the VRX factory transform and both production pose headers."""
+"""Quest controller provider, OEM calibration, optical geometry and offline log analysis."""
 import hashlib
 import io
 import json
@@ -119,22 +119,15 @@ def factory_matrices(sensor):
     raise RuntimeError("S1154 transform did not return")
 
 
-def compile_probe(folder, system_ext, *, timing=False):
-    output = folder / ("system_ext" if system_ext else "odm")
-    extra = []
-    if timing:
-        for path in ("src/system_ext/controller/gateway_native/sources",
-                     "src/system_ext/pose_gateway/native", "src/system_ext/native_services",
-                     "src/system", "src/odm/qvr_pose_probe/include"):
-            extra.extend(("-I", ROOT / path))
+def compile_probe(folder):
+    output = folder / "controller"
     subprocess.run([
         NDK / "bin/clang++.exe", "--target=aarch64-linux-android32", "-std=c++20", "-O2",
         "-fno-stack-protector", "-ffreestanding", "-fno-exceptions", "-fno-rtti",
-        "-fno-math-errno", "-nostdlib", "-static", "-Wl,-e,probe", "-I", folder,
-        *(["-DSYSTEM_EXT", "-I", ROOT / "src/system_ext/controller",
-           "-I", ROOT / "src/system_ext/controller/gateway_native/sources",
-           "-I", ROOT / "src/system_ext/controller/gateway_state/source"] if system_ext else []),
-        *extra, ROOT / "tests/controller_registration" / ("timing.cpp" if timing else "probe.cpp"), "-lm",
+        "-fno-math-errno", "-nostdlib", "-static", "-Wl,-e,probe",
+        "-I", ROOT / "src/system_ext/controller/gateway_native",
+        "-I", ROOT / "src/system_ext/controller/gateway_native/sources",
+        ROOT / "tests/controller_registration/timing.cpp", "-lm",
         NDK / "lib/clang/18/lib/linux/libclang_rt.builtins-aarch64-android.a", "-o", output,
     ], check=True, env=dict(os.environ, TMP=str(folder), TEMP=str(folder)))
     return output.read_bytes()
@@ -196,94 +189,12 @@ def yaw(degrees, xyz=(0, 0, 0)):
     return (0, math.sin(half), 0, math.cos(half), *xyz)
 
 
-class S1154Publication:
-    """Run the S1154 pose publication path with an isolated, already-solved body."""
-
-    def __init__(self, sensor):
-        stock = ROOT / "inputs/vrx_1154/filesystem"
-        with ZipFile(stock / "vendor/app/ScHandShankService/ScHandShankService.apk") as apk:
-            solver = apk.read("lib/arm64-v8a/libsctrl.so")
-            camera = apk.read("lib/arm64-v8a/libhandshankservicehelper.so")
-        client = (stock / "system_ext/priv-app/ScHandShankOpenxrPlugin/lib/arm64/libsctrlclient.so").read_bytes()
-        vm = self.vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
-        vm.mem_map(0x200000, 0x60000)
-        vm.mem_map(0x400000, 0x500000)
-        for base, image, expected in (
-            (0x400000, solver, "6c728c3882ada707a2d521a6dd51d1f37b995538278ecdf0b7bac1a77f542e8c"),
-            (0x700000, camera, "75b73297e128a98e35d022ab8953e8df8e98f2b9da4b66f8c75b4357b8a84e3b"),
-            (0x800000, client, "ecb198426f4d4c487dc53f4b36f1e67bd96e13bcc87828641681c1dfa138bb99"),
-        ):
-            if hashlib.sha256(image).hexdigest() != expected:
-                raise ValueError("Changed S1154 publication ABI")
-            vm.mem_write(base, image)
-        # Start after the JSON reader. Supply the real private calibration in
-        # the same registers/stack slots. Only the external sincosf is hosted.
-        self.context, self.stack = 0x210000, 0x240000
-        vm.reg_write(reg.UC_ARM64_REG_SP, self.stack)
-        vm.reg_write(reg.UC_ARM64_REG_X19, self.context)
-        x, y, z = sensor["sensorOrientationCorrect"]
-        dx, dy, dz = sensor["sensorHeadOffset"]
-        vm.reg_write(reg.UC_ARM64_REG_D9, int.from_bytes(struct.pack("<ff", x, y), "little"))
-        vm.reg_write(reg.UC_ARM64_REG_S8, int.from_bytes(struct.pack("<f", z), "little"))
-        vm.mem_write(self.stack + 0x10, struct.pack("<ff", dx, dy))
-        vm.mem_write(self.stack + 0x30, struct.pack("<f", dz))
-        self.run(0x533184, 0x6889A0)
-        theta, = struct.unpack("<f", struct.pack("<I", vm.reg_read(reg.UC_ARM64_REG_S0)))
-        vm.mem_write(vm.reg_read(reg.UC_ARM64_REG_X0), struct.pack("<f", math.sin(theta)))
-        vm.mem_write(vm.reg_read(reg.UC_ARM64_REG_X1), struct.pack("<f", math.cos(theta)))
-        self.run(0x533250, 0x53336C)
-
-    def run(self, start, stop):
-        self.vm.emu_start(start, stop, count=500)
-        if self.vm.reg_read(reg.UC_ARM64_REG_PC) != stop:
-            raise RuntimeError(f"Unexpected S1154 path from {start:x}")
-
-    def delta(self, observation):
-        vm = self.vm
-        head, body, data = 0x215000, 0x212000, 0x220000
-        # SC::toMatrix. A constant translation of the input world origin
-        # cancels in the difference below. Only the measured rotation matters.
-        vm.mem_write(0x735F28, struct.pack("<Q", 0x736E7C))
-        vm.mem_write(data, struct.pack("<7f", *observation))
-        for i, value in enumerate((data, data + 16, head + 16)):
-            vm.reg_write(reg.UC_ARM64_REG_X0 + i, value)
-        self.run(0x723D80, 0x723E7C)
-        # SolverThread::publish, after checking the config and normal tracking
-        # mode. Skip its two mutex calls. Stop at Pose::set_pose's matrix input.
-        vm.reg_write(reg.UC_ARM64_REG_X19, body + 0x2000)
-        vm.reg_write(reg.UC_ARM64_REG_X20, self.context)
-        vm.reg_write(reg.UC_ARM64_REG_X21, body)
-        vm.mem_write(body + 0x20F8, struct.pack("<Q", head + 0x2000))
-        vm.mem_write(head + 0x2028, struct.pack("<Q", head))
-        vm.mem_write(body + 0x50, struct.pack("<16f", *matrix(yaw(40, (.3, -.7, .4)))))
-        self.run(0x525D6C, 0x525DB8)
-        self.run(0x525DBC, 0x525E14)
-        self.run(0x525E18, 0x525F50)
-        published = bytes(vm.mem_read(vm.reg_read(reg.UC_ARM64_REG_X1), 64))
-
-        def exported():
-            # Pose::to_qvr_pose, normal S1154 mode, followed by libprediction's
-            # world Rz(+90). Its right multiplication leaves translation intact.
-            for i, value in enumerate((body, data, 1)):
-                vm.reg_write(reg.UC_ARM64_REG_X0 + i, value)
-            vm.reg_write(reg.UC_ARM64_REG_S0, 0)
-            self.run(0x87DBA0, 0x87DD70)
-            x, y, z = struct.unpack("<3f", vm.mem_read(data + 48, 12))
-            return -y, x, z
-
-        before = exported()
-        vm.mem_write(body + 0x50, published)
-        return tuple(a - b for a, b in zip(exported(), before))
-
-
 class Registration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         original_path = sys.path[:]
         try:
-            sys.path.insert(0, str(ROOT / "src/odm"))
-            from build_controller_head_helper import factory_header
-            header, _ = factory_header(PERSIST)
+            sys.path.insert(0, str(ROOT / "toolchain/local/python-ext4"))
             from ext4 import Volume
             with PERSIST.open("rb") as stream:
                 volume = Volume(stream)
@@ -305,10 +216,7 @@ class Registration(unittest.TestCase):
         (ROOT / "out").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / "out") as tmp:
             folder = Path(tmp)
-            (folder / "vrx_factory_head.inc").write_text(header, encoding="ascii")
-            cls.odm = compile_probe(folder, False)
-            cls.ext = compile_probe(folder, True)
-            cls.timing = compile_probe(folder, False, timing=True)
+            cls.timing = compile_probe(folder)
 
     def test_pairing_confirmation_cancel_and_timeout_by_hand(self):
         for hand in (0, 1):
@@ -324,24 +232,18 @@ class Registration(unittest.TestCase):
                     result = execute(self.timing, (IDENTITY,), t0=stable, t1=action, flags=9)
                     self.assertEqual(result[0], 0)
 
-    def test_common_head_turn_and_relocalization(self):
-        self.assertEqual(execute(self.ext, (), flags=1 << 39)[0], 0)
+    def test_nordic_vectors_and_freshness(self):
+        code, _, stamp = execute(self.timing, (), t0=NOW-1, t1=7, flags=11)
+        self.assertEqual((code, stamp), (0, (NOW-1) & ~255))
+        for raw, address in ((NOW + 256, 7), (NOW - 101*MS, 7), (NOW, 0)):
+            self.assertNotEqual(execute(self.timing, (), t0=raw, t1=address, flags=11)[0], 0)
 
-    def test_head_service_generation_change(self):
-        self.assertEqual(execute(self.ext, (), flags=1 << 38)[0], 0)
-
-    def test_qvr_progress_reports_each_active_stall_once(self):
-        self.assertEqual(execute(self.odm, (IDENTITY,), flags=1 << 41)[0], 0)
-
-    def test_controller_reacquisition(self):
-        # First two accepted positions in wrist.log were 495 mm apart at 17 ms.
-        old = (*IDENTITY[:4], -0.031, 0.001, 0.017)
-        new = (*IDENTITY[:4], 0.117, -0.189, 0.450)
-        self.assertEqual(execute(self.ext, (old, new), flags=1 << 34)[0], 0)
-
-    def test_independent_hands_and_release(self):
-        for side in (0, 1):
-            self.assertEqual(execute(self.ext, (), flags=(1 << 35) | side)[0], 0)
+    def test_radio_pulse_matches_s1154_native_command(self):
+        for hand in range(2):
+            for duration, ticks in ((100*MS, 1), (500*MS, 5), (4000*MS, 32)):
+                code, _, word = execute(self.timing, (), t0=hand, t1=duration, flags=10)
+                self.assertEqual((code, word), (0, 0x82000004 | (ticks << 3) | (200*3840) | 61440 | hand))
+        self.assertNotEqual(execute(self.timing, (), t0=2, t1=100*MS, flags=10)[0], 0)
 
     def test_trigger_contact_and_pressure_against_stock_v74(self):
         # The Pro and Quest 2 share this packing sequence. Quest 3 schedules
@@ -365,7 +267,7 @@ class Registration(unittest.TestCase):
                 travel = 0 if raw >= 9 else (10 - raw) / 10
                 for side in (0, 1):
                     with self.subTest(side=side, raw=raw, touch=touch):
-                        rc, _, sent = execute(self.ext, (), t0=raw, t1=touch, flags=(1 << 45) | side)
+                        rc, _, sent = execute(self.timing, (), t0=raw, t1=touch, flags=12 + side)
                         self.assertEqual(rc, 0)
                         masks = tuple((sent & 0xffffffff).to_bytes(4, "little"))
                         level, = struct.unpack("<f", struct.pack("<I", sent >> 32))
@@ -382,269 +284,7 @@ class Registration(unittest.TestCase):
                             self.assertEqual(name, prefix if travel else prefix + "_rest" if touch else None)
                             self.assertAlmostEqual(weight, travel or float(touch), places=6)
 
-    def test_gateway_classifies_each_hand_without_rebinding(self):
-        jdk = ROOT / "toolchain/local/android-sdk/jdk17tmp/jdk-17.0.20.1+1/bin"
-        with tempfile.TemporaryDirectory(dir=ROOT / "out") as folder:
-            subprocess.run([jdk / "javac.exe", "-J-XX:-UsePerfData", "--release", "8", "-d", folder,
-                            ROOT / "src/system_ext/pose_gateway/java/ControllerPoseHealth.java",
-                            ROOT / "tests/controller_registration/PoseHealthTest.java"], check=True)
-            subprocess.run([jdk / "java.exe", "-XX:-UsePerfData", "-ea", "-cp", folder,
-                            "local.vrx.bridge.PoseHealthTest"], check=True)
-
-    def test_s1154_clock_query_reaches_requested_time_on_both_controller_modes(self):
-        # Native gateway -> OEM clock translation -> timestamp at the actual
-        # SCTRL_CLI_getPredictPoseWithQuality call. Also verify a suspend offset.
-        plugin = ROOT / ("inputs/vrx_1154/filesystem/system_ext/priv-app/"
-                         "ScHandShankOpenxrPlugin/lib/arm64/libprediction.so")
-        code = plugin.read_bytes()
-        self.assertEqual(hashlib.sha256(code).hexdigest(),
-                         "8ca4930de3eb1393199055bdb181d7690e1370acbce001492a3526bfebcf9af0")
-        base, sp, imu = 0x100000, 0x208000, 0x300000
-        vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
-        vm.mem_map(base, 0x10000)
-        vm.mem_write(base, code)
-        vm.mem_map(sp - 0x8000, 0x10000)
-        vm.mem_map(imu, 0x80000)
-        vm.reg_write(reg.UC_ARM64_REG_SP, sp)
-        vm.reg_write(reg.UC_ARM64_REG_X25, base + 0x9000)
-        vm.mem_write(base + 0x90a0, struct.pack("<Q", imu))
-        target = 311201 * MS
-        for mode, lag in ((0, 11), (1, 22), (2, 11)):
-            ring = bytearray(512008)
-            ring[0x3e888] = mode
-            vm.mem_write(imu, bytes(ring))
-            status, _, query = execute(self.timing, bytes(ring), t0=target, flags=4)
-            self.assertEqual((status, query - target), (0, lag * MS))
-            for hand in (0, 1):
-                for suspend in (0, 119300 * MS):
-                    vm.reg_write(reg.UC_ARM64_REG_X20, hand)
-                    vm.reg_write(reg.UC_ARM64_REG_X21, query)
-                    for offset, clock in ((0x28, 311200 * MS), (0x50, 311200 * MS + suspend)):
-                        vm.mem_write(sp + offset, struct.pack("<QQ", *divmod(clock, 10**9)))
-                    vm.emu_start(base + 0x1e38, base + 0x1eb4, count=42)
-                    self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), base + 0x1eb4)
-                    bits = vm.reg_read(reg.UC_ARM64_REG_D0)
-                    seconds, = struct.unpack("<d", bits.to_bytes(8, "little"))
-                    self.assertAlmostEqual(seconds * 1e9, target + suspend, delta=1.)
-        for bad in (0, 2**63 - 1):
-            self.assertNotEqual(execute(self.timing, bytes(ring), t0=bad, flags=4)[0], 0)
-
-    def test_single_snapshot_keeps_coordinates_and_status_together(self):
-        memory = bytearray(27208)
-        struct.pack_into("<ii", memory, 0, 99, 0)
-        for index, quality in ((99, 0.), (100, 1.)):
-            start = 8 + 136 * index
-            struct.pack_into("<d", memory, start, float(index))
-            struct.pack_into("<fff", memory, start+8+4*4, index, -2., 3.)
-            struct.pack_into("<ff", memory, start+8+23*4, quality*2, quality)
-        left, values, capture = execute(self.timing, bytes(memory), t0=0, flags=3)
-        self.assertEqual((left, values[:5], capture), (0, (100, 3, 2, 1, 2), 100_000_000_000))
-        right, values, capture = execute(self.timing, bytes(memory), t0=1, flags=3)
-        self.assertNotEqual(right, 0)
-        self.assertEqual((values[:5], capture), ((99, 3, 2, 0, 0), 99_000_000_000))
-        struct.pack_into("<f", memory, 8 + 100*136 + 8 + 4*4, float("nan"))
-        self.assertNotEqual(execute(self.timing, bytes(memory), t0=0, flags=3)[0], 0)
-
-    def test_camera_ring_transition(self):
-        # The first timestamp is a safe lower bound for freshness, but
-        # cannot tell us which head attitude was used at publication.
-        first, last = 224763363328, 224796721152
-        status, _, anchor = execute(self.timing, (IDENTITY,), first, last, last + 28*MS)
-        self.assertEqual((status, anchor), (0xfffffff5, 0))  # Android -EAGAIN
-        # A new read/predict/read after the rollover can safely identify slot zero.
-        status, _, anchor = execute(self.timing, (IDENTITY,), last, last, last + 28*MS, 5)
-        self.assertEqual((status, anchor), (0, last))
-        for end, target, mode in [(first, first + 81*MS, 5), (first, first - 1, 5),
-                                  (first, last + 28*MS, 1), (first, last + 28*MS, 2),
-                                  (first, last + 28*MS, 6), (first, last + 28*MS, 7),
-                                  (last, last + 28*MS, 5),
-                                  (first + 66*MS, first + 76*MS, 0),
-                                  (first + 300*MS, first + 314*MS, 0)]:
-            self.assertNotEqual(execute(self.timing, (IDENTITY,), first, end, target, mode)[0], 0)
-        source = ROOT / "src/system_ext/pose_gateway/java"
-        code = (source / "ControllerPoseGateway.java").read_text(encoding="utf8")
-        self.assertIn("PoseSample pose = evidence.sample", code)
-        self.assertNotIn("source.prediction.read(", code)
-        self.assertIn("reading.measurementNs == -android.system.OsConstants.EAGAIN", code)
-        self.assertIn("out.measurementNs = correlate(first, last, maxAgeNs);",
-                      (source / "LenovoControllerPoseBridge.java").read_text(encoding="utf8"))
-
-    def test_s1154_publish_removed_at_observation_before_quest_mapping(self):
-        solver = S1154Publication(self.sensor)
-        flag = 1 << 44
-        body = yaw(20, (.15, -.24, -.29))
-        points = (body, yaw(61, (.154, -.22, -.32)), yaw(20, (.155, -.24, -.29)))
-        for observation, later in ((IDENTITY, yaw(30)), (yaw(-45), yaw(-60)),
-                                   ((.5, .5, .5, .5, .3, -.7, .4), yaw(10))):
-            added = solver.delta(observation)
-            stamp = NOW - 40 * MS
-            rc, delta, echo = execute(self.odm, (observation, later), stamp, NOW, NOW, flag | stamp)
-            self.assertEqual((rc, echo), (0, stamp))
-            self.assertLess(math.dist(added, delta[4:]), 1e-6)
-            self.assertGreater(math.dist(added, solver.delta(later)), .003)
-            published = [(*p[:4], *(x+y for x, y in zip(p[4:], added))) for p in points]
-            for i, point in enumerate(points):
-                rc, restored, _ = execute(self.ext, (*published, delta), t0=i, flags=flag)
-                self.assertEqual(rc, 0)
-                self.assertLess(math.dist(restored, point), 1e-6)
-
-    def test_s1154_publish_interpolates_and_rejects_missing_measurements(self):
-        solver = S1154Publication(self.sensor)
-        flag = 1 << 44
-        interval = NOW - 60 * MS
-        poses = (yaw(-25), yaw(35))
-        rc, delta, _ = execute(self.odm, poses, interval, NOW, NOW, flag | (NOW - 30 * MS))
-        self.assertEqual(rc, 0)
-        self.assertLess(math.dist(delta[4:], solver.delta(yaw(5))), 1e-6)
-        for stamp in (interval - 1, NOW - 81 * MS, NOW + 1):
-            self.assertNotEqual(execute(self.odm, poses, interval, NOW, NOW, flag | stamp)[0], 0)
-        self.assertNotEqual(execute(self.odm, poses, interval, NOW, NOW + MS, flag | (NOW + 1))[0], 0)
-
-    def test_head_history_delayed_second_hand(self):
-        # Actual rejected request and newest timestamp. The intermediate
-        # captures are synthetic because the old helper never logged them.
-        target, newest = 658651757768, 658653852820
-        t0, t1 = target - 7 * MS, target + MS
-        first = yaw(12, (0, .5, 0))
-        second = yaw(16, (.02, .52, -.01))
-        third = yaw(17, (.03, .53, -.02))
-        self.assertNotEqual(execute(self.odm, (second, third), t1, newest, target)[0], 0)
-        expected = execute(self.odm, (first, second), t0, t1, target)
-        self.assertEqual((expected[0], expected[2]), (0, t0))
-        actual = execute(self.odm, (first, second, third), t0, t1, target, flags=1 << 42)
-        self.assertEqual(actual, expected)
-
-    def test_head_history_wrap_expiry_and_6dof_loss(self):
-        self.assertEqual(execute(self.odm, (IDENTITY,), t0=NOW, flags=1 << 43)[0], 0)
-
-    def test_factory_order_and_prediction(self):
-        for degrees, delta in ((0, 0), (47, -10), (-137, 20), (174, 10)):
-            with self.subTest(degrees=degrees, delta=delta):
-                raw = yaw(degrees, (0.3, -0.2, 0.4))
-                prev = yaw(degrees - 30, (0.28, -0.2, 0.4))
-                status, result, anchor = execute(self.odm, (prev, raw), NOW-20*MS, NOW, NOW+delta*MS)
-                self.assertEqual(status, 0)
-                self.assertEqual(anchor, NOW-20*MS if delta < 0 else NOW)
-                expected = yaw(degrees + 1.5*delta, (0.3+0.001*delta, -0.2, 0.4))
-                target = product(product(self.left, matrix(expected)), self.right)
-                self.assertLess(max(abs(a-b) for a, b in zip(matrix(result), target)), 2e-6)
-
-    def test_static_hands_through_head_motion_and_recenter(self):
-        hands = (yaw(17, (-0.21, 1.14, -0.32)), yaw(-34, (0.27, 1.25, -0.51)))
-        for angle in (0, 63, -112):
-            world = yaw(angle, (0.5, -0.04, 0.2))
-            for tilt in (-90, 0, 65):
-                raw = yaw(tilt, (0.31, 1.52, 0.03))
-                status, head, _ = execute(self.odm, (IDENTITY, raw))
-                self.assertEqual(status, 0)
-                # Independent VRX world -> Quest world yaw and translation.
-                x, y, z, w = head[:4]
-                s, c = world[1], world[3]
-                quest = (c*x+s*z, c*y+s*w, c*z-s*x, c*w-s*y,
-                         *product(matrix(world), matrix(head))[12:15])
-                for body in hands:
-                    status, result, _ = execute(self.ext, (quest, head, body))
-                    self.assertEqual(status, 0)
-                    expected = product(matrix(world), matrix(body))
-                    self.assertLess(max(abs(a-b) for a, b in zip(matrix(result), expected)), 2e-6)
-
-    def test_rigid_registration_preserves_head_relative_pose(self):
-        # Both table observations are ring-down. Also test a deliberately
-        # tilted moving hand: a per-controller leveling filter would fail.
-        for raw in ((0.241, 0.379, 0.887, -0.105), (0.125, 0.394, 0.908, -0.064),
-                    (0.5, 0.5, 0.5, 0.5)):
-            body = (*[v/math.hypot(*raw) for v in raw], 0.23, -0.37, -0.49)
-            for degrees in (-7, 0, 9):
-                roll = math.radians(degrees) / 2
-                s, c = math.sin(roll), math.cos(roll)
-                _, y, _, w, *_ = yaw(65)
-                # Heading followed by an inconsistent HMD roll estimate.
-                quest = (y*s, y*c, w*s, w*c, 0, 0, 0)
-                result, pose, _ = execute(self.ext, (quest, IDENTITY, body))
-                self.assertEqual(result, 0)
-                expected = product(matrix(quest), matrix(body))
-                self.assertLess(max(abs(a-b) for a, b in zip(matrix(pose), expected)), 2e-6)
-                relative = product(inverse(matrix(quest)), matrix(pose))
-                self.assertLess(max(abs(a-b) for a, b in zip(relative, matrix(body))), 2e-6)
-
-    def test_calibrated_ray_and_grip_use_same_floor_even_when_looking_down(self):
-        # S1154 gives both hands the same local 5 mm aim offset.
-        s = math.sqrt(0.5)
-        for sign in (-1, 1):
-            head = (-s, 0, 0, s, 0, 1.5, 0)
-            quest = (-s*sign, 0, 0, s*sign, 0, 0.5, 0)
-            wrist = (0, 0, s, s, .2, .82, -.6)
-            for offset in ((.005, 0, 0), (0, -.012, .008)):
-                xyz = product(matrix(wrist), matrix(IDENTITY[:4] + offset))[12:15]
-                point = (*wrist[:4], *xyz)
-                rc, mapped, _ = execute(self.ext, (quest, head, wrist, IDENTITY, point),
-                                        flags=1 << 40)
-                self.assertEqual(rc, 0)
-                self.assertLess(math.dist(mapped[4:], (xyz[0], xyz[1]-1, xyz[2])), 1e-6)
-
-    def test_body_gyro_uses_wrist_and_head_registration(self):
-        # A local X spin after +90 degrees about Z is world Y.
-        # A second +90 degree Z turn in the Quest reference makes it -X.
-        s = math.sqrt(.5)
-        wrist = (0, 0, s, s, 0, 0, 0)
-        for quest, vrx, expected in ((IDENTITY, IDENTITY, (0, 1, 0)),
-                                     (wrist, IDENTITY, (-1, 0, 0)),
-                                     (IDENTITY, wrist, (1, 0, 0))):
-            for sign in (-1, 1):
-                q = tuple(x * sign for x in wrist)
-                poses = [quest, vrx, q, IDENTITY, (0, 0, 0, 1, 1, 0, 0)]
-                rc, result, _ = execute(self.ext, poses, flags=1 << 33)
-                self.assertEqual(rc, 0)
-                for a, b in zip(result[4:], expected):
-                    self.assertAlmostEqual(a, b, places=5)
-
-    def test_delivery_compensates_transport_only(self):
-        pose = yaw(90, (.15, .33, -.48))
-        def delivered(ms, linear=IDENTITY, angular=IDENTITY):
-            return execute(self.ext, (pose, linear, angular), target=NOW,
-                           t1=NOW + ms * MS, flags=1 << 37)[:2]
-        for dt in (-1, 0, 9, 60):
-            status, actual = delivered(dt)
-            self.assertEqual(status, 0)
-            for a, b in zip(actual, pose):
-                self.assertAlmostEqual(a, b, places=6)
-        for ms in (0, 3, 10, 40):
-            status, actual = delivered(ms, (0,0,0,1,1,-2,3), (0,0,0,1,2,0,0))
-            self.assertEqual(status, 0)
-            dt = min(ms / 1000, 1 / 90)
-            a, b = math.sin(dt) / math.sqrt(2), math.cos(dt) / math.sqrt(2)
-            expected = (a,b,a,b,.15+dt,.33-2*dt,-.48+3*dt)
-            for value, want in zip(actual, expected):
-                self.assertAlmostEqual(value, want, places=6)
-        self.assertNotEqual(delivered(81)[0], 0)
-        self.assertNotEqual(delivered(5, (0,0,0,1,math.nan,0,0))[0], 0)
-
-    def test_injection_rechecks_after_binder_wait(self):
-        for delay, latest, valid, expected in (
-                (1, 7, True, True), (80, 7, True, True), (81, 7, True, False),
-                (100, 7, True, False), (0, 8, True, False), (1, 7, False, False),
-                (-5, 7, True, True), (-6, 7, True, False)):
-            with self.subTest(delay=delay, latest=latest, valid=valid):
-                flags = (1 << 32) | (int(valid) << 16) | latest
-                status, _, _ = execute(self.ext, (IDENTITY,), t0=7, t1=NOW+delay*MS,
-                                       target=NOW, flags=flags)
-                self.assertEqual(status == 0, expected)
-
-    def test_timing_and_invalid_tracking(self):
-        valid = (IDENTITY,) * 3
-        bad = (0, 0, 0, 0, 0, 0, 0)
-        for index in range(3):
-            poses = list(valid)
-            poses[index] = bad
-            self.assertNotEqual(execute(self.ext, poses)[0], 0)
-        for delta, accepted in ((-81, False), (-80, True), (5, True), (6, False)):
-            self.assertEqual(execute(self.ext, valid, target=NOW+delta*MS)[0] == 0, accepted)
-        for previous, delta, accepted in ((0, 6, False), (0, 5, True), (1990, -11, False),
-                                          (1990, 101, False), (1990, 100, True), (1800, 6, False)):
-            self.assertEqual(execute(self.odm, valid, previous*MS, NOW, NOW+delta*MS)[0] == 0, accepted)
-        self.assertNotEqual(execute(self.odm, (IDENTITY, bad))[0], 0)
-
-    def test_s1154_emitted_led_points_and_normals_reproject_in_the_injected_body(self):
+    def test_s1154_emitted_led_points_and_normals_reproject_in_the_quest_body(self):
         """Run Lenovo's two ARM64 basis changes independently of the profile writer."""
         stock = ROOT / "inputs/vrx_1154/filesystem"
         with ZipFile(stock / "vendor/app/ScHandShankService/ScHandShankService.apk") as apk:
@@ -725,17 +365,12 @@ class Registration(unittest.TestCase):
             camera_from_a = rigid([rows[i:i+3] for i in (0, 3, 6)], numbers(rig, "translation"))
             body_from_camera = product(body_from_a, inverse(camera_from_a))
             quest_from_camera = product(matrix(quest), product(self.cpf_from_body, body_from_camera))
-            for pose in (IDENTITY, (0.5, -0.5, 0.5, 0.5, 0.23, -0.34, 0.51)):
-                status, head, _ = execute(self.odm, (IDENTITY, pose))
-                self.assertEqual(status, 0)
-                vrx_from_camera = product(product(self.left, matrix(pose)), body_from_camera)
-                for point in ((-0.1, 0.12, 0.36), (0.27, -0.15, 0.9)):
-                    with self.subTest(lens=name, point=point):
-                        vrx_point = product(vrx_from_camera, matrix(yaw(0, point)))[12:15]
-                        status, body, _ = execute(self.ext, (quest, head, yaw(47, vrx_point)))
-                        self.assertEqual(status, 0)
-                        observed = product(inverse(quest_from_camera), matrix(body))[12:15]
-                        self.assertLess(math.dist(point, observed), 2e-6)
+            for point in ((-0.1, 0.12, 0.36), (0.27, -0.15, 0.9)):
+                with self.subTest(lens=name, point=point):
+                    at_head = product(self.cpf_from_body, product(body_from_camera, matrix(yaw(0, point))))
+                    at_world = product(matrix(quest), at_head)
+                    observed = product(inverse(quest_from_camera), at_world)[12:15]
+                    self.assertLess(math.dist(point, observed), 2e-6)
 
     def test_passthrough_rgb_lines_and_depth_in_factory_frame(self):
         # Forward via the original XML. Decode via the independent generated
@@ -796,24 +431,14 @@ class Registration(unittest.TestCase):
         self.assertLess(origins[0], 0)
         self.assertGreater(origins[1], 0)
 
-    def test_matching_wire_contract(self):
-        self.assertEqual((ROOT / "src/odm/vrx_controller_qvr_protocol.h").read_text(),
-                         (ROOT / "src/system_ext/controller/vendor_protocol/vrx_controller_qvr_protocol.h").read_text())
-        for elf in (self.odm, self.ext):
-            for age, seq, flags, ok in ((0, 1, 4, True), (60, 1, 4, True), (101, 1, 4, False),
-                                        (-1, 1, 4, False), (10, 2, 4, False), (10, 1, 1, False)):
-                result = execute(elf, (IDENTITY,), NOW-age*MS, seq, NOW, flags)[0]
-                self.assertEqual(result == 0, ok)
-
-    def test_transport_uses_only_registered_body(self):
-        source = ROOT / "src/system_ext/controller/gateway_state/source/vrx_controller_state_stream.cpp"
-        code = source.read_text(encoding="utf-8")
-        self.assertIn("RegisterControllerSample(", code)
-        self.assertIn("body.position = samples[hand].body.position;", code)
-        self.assertIn("ControllerAngularVelocityInQuest(", code)
-        self.assertNotIn("head_bias", code)
-        self.assertNotIn("aligned = body", code)
-        self.assertNotIn("identity_fallback", code)
+    def test_controller_has_no_external_pose_producer(self):
+        root = ROOT / "src/system_ext"
+        lock = json.loads((root / "controller-source-lock.json").read_bytes())
+        for name in lock["entries"]:
+            source = (root / "controller" / name).read_text("utf8")
+            self.assertNotRegex(source, r"QuestTrackingInjection|ControllerGatewayPose|StartTrackingMonitor|SCTRL_CLI")
+        for path in (root / "config/policy").glob("*.cil"):
+            self.assertNotIn("vrx_controller_scaffold tracking_injection_service", path.read_text("utf8"))
 
 
 class MotionAxes(unittest.TestCase):
@@ -948,6 +573,54 @@ class ControllerProfiles(unittest.TestCase):
 
 
 class LogAudit(unittest.TestCase):
+    def test_room_uses_mapped_head_for_geometry_and_reports_live_residual(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        try:
+            from verify_controller_alignment import inspect_lines
+        finally:
+            sys.path.pop(0)
+        row = ("controller align hand=0 source=quest-qvr target_ns=100 "
+               "quest_head=.017,0,0 lenovo_head=0,0,0 raw_body=.5,0,0 final_body=.5,0,0 "
+               "head_side_y=0,0 room_head=0,0,0 room_start=1")
+        report = inspect_lines([row], required_hand=0)
+        self.assertTrue(report["geometry_passed"])
+        self.assertEqual(report["max_head_disagreement_mm"], [17, None])
+        bad = row.replace("quest_head=.017", "quest_head=.25")
+        self.assertFalse(inspect_lines([bad], required_hand=0)["geometry_passed"])
+
+    def test_body_drift_includes_depth_and_rejects_new_reference(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        try:
+            from verify_controller_alignment import stationary_drift
+        finally:
+            sys.path.pop(0)
+        rows = []
+        for t, z in ((100, 0), (200, .008), (300, .025)):
+            key = f"hand=1 target={t} capture={t-1}"
+            rows.extend([
+                f"VrxCompat contact {key} ref=2 up=0,1,0 qvr_up=0,1,0 body_y=.5 head_y=1 source_y=.5",
+                f"VrxCompat floor_ray {key} epoch=4 dy=0",
+                f"VrxCompat displacement {key} anchor=100 head=0,0,{z*10} source=0,0,{z} mapped=0,0,{z*2}",
+            ])
+        report = stationary_drift(rows, 100, 300, 1)["right"]
+        delta = report["body_xyz_last_minus_first_mm"]
+        self.assertEqual(delta["head"], [0, 0, 250])
+        self.assertEqual(delta["corrected_body"], [0, 0, 25])
+        self.assertEqual(delta["registration_contribution"], [0, 0, 25])
+        # The whole sweep is missed by the endpoint metric. Source and
+        # mapped spans agree here, but the two motions are anti-correlated.
+        sweep = rows.copy()
+        sweep[5] = ("VrxCompat displacement hand=1 target=200 capture=199 anchor=100 "
+                    "head=.2,0,0 source=.01,0,0 mapped=-.01,0,0")
+        sweep[-1] = rows[2].replace("target=100 capture=99", "target=300 capture=299")
+        report = stationary_drift(sweep, 100, 300, 1)["right"]
+        self.assertEqual(report["body_xyz_last_minus_first_mm"]["registration_contribution"], [0, 0, 0])
+        self.assertEqual(report["body_xyz_span_mm"]["head"], [200, 0, 0])
+        self.assertEqual(report["body_xyz_span_mm"]["registration_contribution"], [20, 0, 0])
+        rows[-1] = rows[-1].replace("anchor=100", "anchor=300")
+        with self.assertRaises(ValueError):
+            stationary_drift(rows, 100, 300, 1)
+
     def test_separate_source_motion_from_registration(self):
         sys.path.insert(0, str(ROOT / "tools"))
         try:
@@ -1096,6 +769,49 @@ class LogAudit(unittest.TestCase):
         self.assertEqual(report([clamped, request, sample])["max_time_error_us"], [None, 8000.])
         self.assertEqual(report([clamped, request, sample])["error_count"], 1)
         self.assertEqual(report([native, request.replace("311041", "311030"), sample])["error_count"], 1)
+
+    def test_missing_first_pose_is_not_a_tracking_timeout(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        try:
+            from verify_controller_alignment import inspect_lines
+        finally:
+            sys.path.pop(0)
+        lines = ["controller session active hand=1", "SCTRL: Controller0 status: NotInitialized",
+                 "OEM pose fault hand=1 reason=FIRST_POSE", "controller session closed hand=1",
+                 "controller session active hand=1", "SCTRL: Controller0 status: Updated 1",
+                 "OEM first pose hand=1", "SCTRL: Controller1 status: Lost"]
+        trace = inspect_lines(lines)["tracking"]
+        self.assertEqual(trace["timeouts_by_hand"], [0, 0])
+        self.assertEqual(trace["first_pose_faults_by_hand"], [0, 1])
+        self.assertEqual(trace["first_poses_by_hand"], [0, 1])
+        self.assertEqual(trace["sctrl_states_by_hand"], [{"Lost": 1}, {"NotInitialized": 1, "Updated": 1}])
+        self.assertIsNone(trace["sessions"][0]["first_pose"])
+        self.assertEqual(trace["sessions"][1]["first_pose"], 7)
+
+    def test_optical_residual_uses_distinct_stereo_spots_and_real_exposures(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        try:
+            from measure_controller_stereo import intersect, fit, add, inputs, spots
+        finally:
+            sys.path.pop(0)
+        axis = lambda x: (x/math.hypot(x, .5), 0, -.5/math.hypot(x, .5))
+        left, right = ((-.05, 0, 0), axis(.05)), ((.05, 0, 0), axis(-.05))
+        self.assertLess(math.dist(intersect(left, right), (0, 0, -.5)), 1e-8)
+        self.assertIsNone(intersect(left, left))
+        self.assertIsNone(intersect(left, ((.05, .01, 0), axis(-.05))))
+        self.assertIsNone(intersect(None, right))
+        self.assertEqual(spots("105,216;130,178")[0], (10.5, 21.6))
+        shape = [(0, 0, -.5), (.05, .03, -.5), (-.03, .01, -.52), (.02, -.02, -.46)]
+        offset = (.01, -.03, -.04)
+        pairs = [(i, i, add(p, offset)) for i, p in enumerate(shape)]
+        count, _, diff = fit(pairs, shape)
+        self.assertEqual(count, 4)
+        self.assertLess(math.dist(diff, offset), 1e-8)
+        self.assertIsNone(fit([(i, 1, p) for i, _, p in pairs], shape))
+        self.assertIsNone(fit(pairs+[(i+4, j+4, add(p, (.04, 0, 0))) for i, j, p in pairs], shape))
+        line = "VrxCompat spots frame=1 mid=200 peer=201 a10=- b10=-"
+        frames, _ = inputs([line.replace("peer=201", "peer=0"), line, line])
+        self.assertEqual([f["peer"] for f in frames.values()], ["201"])
 
     def test_last_submission_projection_is_per_hand_and_bound_to_loss_time(self):
         sys.path.insert(0, str(ROOT / "tools"))

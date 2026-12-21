@@ -1,3 +1,0 @@
-; VRX controllers publish finalized poses through Quest's existing controller host.
-(allow vrx_controller_scaffold tracking_injection_service (service_manager (find)))
-(allow vrx_controller_scaffold trackingserver (binder (call transfer)))

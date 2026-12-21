@@ -24,9 +24,7 @@ VIEWPORT = b"ro.ovr.timewarpViewportWidth=4560"
 SLICE_COUNT = b"ro.ovr.sliceCountY=1"
 # v74's Guardian reads these numeric overrides before fetching the remote
 # defaults. Keep manual setup available even when no room floor was found.
-GUARDIAN_SETUP = (b"persist.oculus.auto_stationary_in_vr_home=0",
-                  b"persist.oculus.auto_stationary_in_vr_home_v2=0")
-VRX_SETTINGS = b"\n".join((VIEWPORT, SLICE_COUNT, *GUARDIAN_SETUP))
+VRX_SETTINGS = b"\n".join((VIEWPORT, SLICE_COUNT))
 V2_IMAGE_SHA = "d496483c7dc33a2dfa10d49d21bb485176735fe1df31c98fe7b7527f9f05eb76"
 TIMEWARP_IMAGE_SHA = "34d454887be1f89ec79d29c7afe899f0bfbf02904804962ab13a214ea75eff69"
 STAGE1_TIME = "20261116141020"  # probe_usb_v2 build: 2026-11-16 14:10:20 UTC
@@ -202,13 +200,12 @@ def tree_diff(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
 
 
 def vrx_properties(data: bytes) -> bytes:
-    """Select single-slice scanout and interactive Guardian setup on VRX."""
+    """Select single-slice scanout and leave Quest boundary preferences untouched."""
     width = b"ro.ovr.timewarpViewportWidth=3600"
     usb = b"persist.sys.usb.config=none"
     lines = data.splitlines()
     for key, expected in ((width.split(b"=")[0], [width]), (usb.split(b"=")[0], [usb]),
-                          (b"ro.ovr.sliceCountY", []), (b"debug.oculus.sliceCountY", []),
-                          *((setting.partition(b"=")[0], []) for setting in GUARDIAN_SETUP)):
+                          (b"ro.ovr.sliceCountY", []), (b"debug.oculus.sliceCountY", [])):
         matches = [line for line in lines if line.partition(b"=")[0].strip() == key]
         require(matches == expected, "Unexpected or duplicate property: " + key.decode())
     require(b"\r" not in data and data.endswith(b"\n"), "Unexpected product line endings")
@@ -251,7 +248,7 @@ def stage_properties(candidate: Path, output: Path, toolchain: Path) -> dict[str
     with candidate.open("rb") as stream:
         require(Volume(stream).inode_at("/etc/build.prop").open().read() == updated,
                 "Installed product properties differ from source recipe")
-    return {"viewport_width": 4560, "slice_count_y": 1, "auto_stationary": False,
+    return {"viewport_width": 4560, "slice_count_y": 1,
             "properties_sha256": hashlib.sha256(updated).hexdigest()}
 
 

@@ -31,7 +31,7 @@ struct MetaCameraFmqSource {
     struct Slot { MetaCameraFmqSource* capture; } slots_[1]{{this}};
     struct Config {
         int connection, tolerance_ns;
-        bool watch_iot_start = false;
+        bool watch_iot_progress = false;
         struct { unsigned output_rate_hz = 30; } binding;
     } config_{};
     unsigned healthy_pairs = 0;
@@ -42,7 +42,7 @@ struct MetaCameraFmqSource {
     unsigned capture_reopens_ = 0, starts = 0, stops = 0, release_reopens = 0;
     unsigned committed_since_start_ = 0, returned_since_start_ = 0;
     int publication_ = 0;
-    IotFirstFrame first_frame_{};
+    IotPublicationProgress progress_{};
     uint64_t fault_since_ms_ = 0;
     bool iot_start_failed_ = false;
     unsigned signals = 0;
@@ -53,7 +53,8 @@ struct MetaCameraFmqSource {
     int StopLocked() { ++stops; accepting_ = false; return 0; }
     int StartLocked() {
         ++starts; native = 0; committed_since_start_ = 0; accepting_ = !reopen;
-        first_frame_ = {};
+        progress_ = {};
+        returned_since_start_ = 0;
         return reopen;
     }
     void Fail(int e) { error_ = e; accepting_ = false; }
@@ -224,7 +225,7 @@ extern "C" int probe(void*, long, long, long, void*, unsigned scenario) {
     if (scenario >= 24 && scenario <= 32) {
         s.native = 0;
         s.queue.result = 0;
-        s.config_.watch_iot_start = scenario != 25;
+        s.config_.watch_iot_progress = scenario != 25;
         if (scenario == 26) s.queue.writable = false;
         if (scenario == 27) s.committed_since_start_ = 1;
         if (scenario == 29) s.queue.fault = -71;
@@ -247,6 +248,23 @@ extern "C" int probe(void*, long, long, long, void*, unsigned scenario) {
         s.committed_since_start_ = 1;
         s.DrainReturned();
         return s.error_ || !s.accepting_ || s.fault_since_ms_ || s.stops != 2;
+    }
+    if (scenario >= 33 && scenario <= 39) {
+        s.config_.watch_iot_progress = scenario != 39;
+        s.native = s.queue.result = 0;
+        s.committed_since_start_ = 6102;
+        s.returned_since_start_ = scenario == 38 ? 89 : 90;
+        if (scenario >= 37) s.capture_reopens_ = 2;
+        for (unsigned i = 0; i <= 50; ++i) {
+            clock_ms = 100 + i * 10;
+            if (scenario == 34 && !(i % 4)) ++s.committed_since_start_;
+            if (scenario == 35) s.queue.writable = i != 44;
+            if (scenario == 36 && i == 45) ++s.committed_since_start_;
+            if (s.DrainReturned() || (i < 45 && s.starts)) return 13;
+        }
+        const unsigned expected = scenario == 33 || scenario == 37;
+        return s.starts != expected || s.stops != expected || !s.accepting_
+            || s.signals || s.error_ || (expected && s.capture_reopens_ != 1);
     }
     return 99;
 }

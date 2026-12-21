@@ -21,7 +21,7 @@ def body(name, signature, end):
 
 
 def compile_probe(folder):
-    first = body("vrx_meta_camera_fmq_source.h", "struct IotFirstFrame", "// Continuous Lenovo")
+    first = body("vrx_meta_camera_fmq_source.h", "struct IotPublicationProgress", "// Continuous Lenovo")
     exposure = body("vrx_meta_camera_fmq_source.cpp", "constexpr bool ExposureCenter(",
                     "\n}\n}")
     reader = body("vrx_qvr_camera.cpp", "constexpr int TrackingReadStatus(", "constexpr bool RetryDroppedFrame(")
@@ -61,30 +61,42 @@ class CameraRecovery(unittest.TestCase):
         self.assertEqual(code, 0, f"failure injection {case}, check {code}")
 
     def test_hand_camera_catalog_matches_production_for_either_exposure_phase(self):
-        mode, = json.loads(current_catalog())["cameraSystems"]["worldTracking"]["modes"]
+        mode, combined = json.loads(current_catalog())["cameraSystems"]["worldTracking"]["modes"]
+        self.assertEqual(mode["purposes"], combined["purposes"])
         slots = {p["name"]: p["slots"] for p in mode["purposes"]}
         self.assertEqual(slots["hand"], slots["iot"])
+        self.assertEqual(slots["constellation"], [1, 3])
+        self.assertEqual(slots["ambient_controller"], slots["iot"])
         mask = sum(1 << slot for slot in slots["hand"])
         code = r"""
 #include "vrx_camera_slots.h"
 using namespace vrx;
 static_assert(VrxSlotMask("hand") == HAND_MASK);
 static_assert(VrxSlotMask("iot") == HAND_MASK);
+static_assert(VrxSlotMask("ambient_controller") == HAND_MASK);
+static_assert(VrxSlotMask("constellation") == 0x0a);
+static_assert(VrxSlotMask("active_slots") == 0x0f);
 static_assert(VrxExposureSlot(HAND_MASK, -1, false) == -1);
 static_assert([] {
     for (int phase : {0, 1}) {
-        unsigned seen = 0;
+        unsigned seen = 0, observed_ir = 0;
         for (int frame = 0; frame < 8; ++frame) {
             bool ir = (frame & 1) == phase;
             auto pulse = ir ? VrxFixedPulse(309344, 98) : VrxFixedPulse(2000000, 200);
             int slot = VrxExposureSlot(HAND_MASK, frame, pulse);
+            int led = VrxExposureSlot(VrxSlotMask("constellation"), frame, pulse);
+            if (!ir && led != -1) return false;
+            if (ir) {
+                if ((led != 1 && led != 3) || kVrxFrameTags[led] != 0) return false;
+                observed_ir |= 1u << led;
+            }
             if (ir && slot != -1) return false;
             if (!ir) {
                 if ((slot != 0 && slot != 2) || kVrxFrameTags[slot] != 1) return false;
                 seen |= 1u << slot;
             }
         }
-        if (seen != HAND_MASK) return false;
+        if (seen != HAND_MASK || observed_ir != 0x0a) return false;
     }
     return true;
 }());
@@ -176,3 +188,15 @@ static_assert([] {
     def test_iot_native_error_budget_preserves_witness_only_for_startup(self):
         self.check_case(31)
         self.check_case(32)
+
+    def test_worn_iot_detects_empty_channel_after_6102_commits(self):
+        self.check_case(33)
+
+    def test_worn_iot_respects_live_packets_backpressure_and_purpose(self):
+        for scenario in (34, 35, 36, 39):
+            with self.subTest(scenario=scenario):
+                self.check_case(scenario)
+
+    def test_worn_iot_rearms_only_after_both_publication_and_recycle(self):
+        self.check_case(37)
+        self.check_case(38)

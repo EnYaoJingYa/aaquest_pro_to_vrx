@@ -211,13 +211,13 @@ def stationary_drift(lines, first, last, required_hand=None):
         raise ValueError("Expected an increasing range of monotonic target timestamps")
     sys.path.insert(0, str(ROOT / "src/system_ext/config"))
     try:
-        from guardian_mr_button import SCTRL_CONFIG, ring_vertices
+        from vrx_controller_geometry import SCTRL_CONFIG, ring_vertices
         rings = ring_vertices(SCTRL_CONFIG.read_bytes())
     finally:
         sys.path.pop(0)
     rows = {}
     for line in lines:
-        match = re.search(r"VrxCompat (prediction|local_q|local|contact|floor_ray) hand=([01]) target=(\d+) ", line)
+        match = re.search(r"VrxCompat (prediction|local_q|local|contact|floor_ray|displacement) hand=([01]) target=(\d+) ", line)
         if not match or not first <= int(match[3]) <= last:
             continue
         key = int(match[2]), int(match[3])
@@ -232,6 +232,7 @@ def stationary_drift(lines, first, last, required_hand=None):
     result = {}
     for hand in ([required_hand] if required_hand is not None else [0, 1]):
         heights, generations, predictions = [], set(), []
+        motion, anchors = [], set()
         corrected = []
         direct = 0
         for (index, target), row in sorted(rows.items()):
@@ -284,13 +285,40 @@ def stationary_drift(lines, first, last, required_hand=None):
             if not all(map(math.isfinite, (original, mapped, head))):
                 raise ValueError("Invalid stationary heights")
             heights.append((target, int(c["capture"]), head, original, mapped, mapped-original))
+            if "displacement" in row:
+                change = row["displacement"]
+                anchor = int(change["anchor"])
+                if not 0 < anchor <= target or change["capture"] != c["capture"]:
+                    raise ValueError("Mismatched controller displacement sample")
+                anchors.add(anchor)
+                h, src, dst = (_vector(change[k], 3) for k in ("head", "source", "mapped"))
+                motion.append((h, src, dst, tuple(y - x for x, y in zip(src, dst))))
         if len(generations) != 1 or len(heights) < 2 or heights[-1][1] <= heights[0][1]:
             raise ValueError(f"Need distinct captures in one reference and epoch for hand {hand}")
         if corrected and (len(corrected) != direct or
                           max(v[2] for v in corrected) - min(v[2] for v in corrected) > .000002):
             raise ValueError("Mixed or inconsistent SCTRL publication transforms")
         names = ("head", "lenovo_ring", "quest_ring", "registration_contribution")
+        if len(anchors) > 1:
+            raise ValueError("Controller acquisition changed during stationary interval")
+        stages = ("head", "corrected_body", "registered_body", "registration_contribution")
+        displacement = None
+        spans = None
+        if len(motion) >= 2:
+            displacement = {
+                name: [round(1000 * (end - start), 2) for start, end in zip(a, b)]
+                for name, a, b in zip(stages, motion[0], motion[-1])
+            }
+            # A head sweep can return to its starting point. Take the range
+            # of the paired residuals, never the difference of two ranges.
+            spans = {
+                name: [round(1000 * (max(axis) - min(axis)), 3) for axis in zip(*samples)]
+                for name, samples in zip(stages, zip(*motion))
+            }
         result[("left", "right")[hand]] = {
+            "displacement_samples": len(motion),
+            "body_xyz_span_mm": spans,
+            "body_xyz_last_minus_first_mm": displacement,
             "pairs": len(heights), "direct_source_heights": direct,
             "publication_inverse_samples": len(corrected),
             "published_vs_corrected_drift_y_mm": (
@@ -316,8 +344,8 @@ def stationary_drift(lines, first, last, required_hand=None):
     return result
 
 
-def factory_led_projector():
-    """Project a head-relative body into the four grey cameras. No occlusion or intensity data."""
+def factory_tracking_rig():
+    """Use a single physical rig for projection and independent stereo measurements."""
     previous = sys.path[:]
     try:
         sys.path[:0] = [str(ROOT / p) for p in ("toolchain/local/python-ext4",
@@ -361,6 +389,32 @@ def factory_led_projector():
     def apply(rows, v):
         return tuple(dot(row, v) for row in rows)
 
+    def ray(name, pixel):
+        # Invert the same four-coefficient fisheye law, then undo Rig, Stateinit
+        # and CPF-from-IMU in reverse order. Positions are metres, +Y up, -Z forward.
+        rotation, offset, limit, coeff, size, focal, center = lenses[name]
+        if not all(0 <= n < end for n, end in zip(pixel, size, strict=True)):
+            return None
+        x, y = ((n-c)/f for n, c, f in zip(pixel, center, focal, strict=True))
+        r = math.hypot(x, y)
+        def radius(t):
+            return t + sum(k * t**(3+2*i) for i, k in enumerate(coeff))
+        if r > radius(limit):
+            return None
+        lo, hi = 0., limit
+        for _ in range(30):
+            mid = (lo+hi)/2
+            if radius(mid) < r:
+                lo = mid
+            else:
+                hi = mid
+        scale = math.sin(lo)/r if r else 0.
+        def direction(v):
+            v = apply(zip(*rotation), v)
+            return rotate(imu.rotation_xyzw, apply(zip(*a_from_imu), v))
+        origin = add(imu.translation_m, rotate(imu.rotation_xyzw, a_origin))
+        return sub(origin, direction(offset)), direction((scale*x, scale*y, math.cos(lo)))
+
     def project(hand, body, q):
         points = []
         for p, normal in markers[hand]:
@@ -386,7 +440,12 @@ def factory_led_projector():
                     facing += int(dot(position, apply(rotation, normal)) < 0)
             counts[name] = {"in_frame": inside, "facing_lens": facing}
         return counts
-    return project
+    return project, ray, markers
+
+
+def factory_led_projector():
+    """Project a head-relative body into the four grey cameras. No occlusion or intensity data."""
+    return factory_tracking_rig()[0]
 
 
 class PredictionClock:
@@ -466,12 +525,41 @@ class TrackingTrace:
         self.resumptions = []
         self.losses = []
         self.no_prior_pose = []
+        self.states = [{}, {}]
+        self.first_faults = [0, 0]
+        self.first_poses = [0, 0]
+        self.sessions = []
+        self.active = [None, None]
         self.timeouts = [0, 0]
         self.recovered = [0, 0]
         self.last_submit = {}
         self.project = None
 
     def read(self, number, line):
+        if "controller session " in line or "OEM " in line:
+            phase = re.search(r"\b(controller session active|controller session closed|OEM first pose|OEM pose fault) hand=([01])\b", line)
+            if phase:
+                event, side = phase[1], int(phase[2])
+                if event == "controller session active":
+                    self.last_submit.pop(side, None)
+                    self.last_state.pop(side, None)
+                    self.active[side] = {"hand": side, "start": number, "closed": None,
+                                         "first_pose": None, "first_fault": None}
+                    self.sessions.append(self.active[side])
+                elif event == "controller session closed":
+                    if self.active[side]:
+                        self.active[side]["closed"] = number
+                    self.active[side] = None
+                    self.last_submit.pop(side, None)
+                    self.last_state.pop(side, None)
+                elif event == "OEM first pose":
+                    self.first_poses[side] += 1
+                    if self.active[side]:
+                        self.active[side]["first_pose"] = number
+                elif "reason=FIRST_POSE" in line:
+                    self.first_faults[side] += 1
+                    if self.active[side]:
+                        self.active[side]["first_fault"] = number
         if "VrxCompat last_submit " in line:
             fields = dict(re.findall(r"(\w+)=([^\s]+)", line))
             hand, loss, target, capture = (int(fields[k]) for k in ("hand", "loss", "target", "capture"))
@@ -495,7 +583,10 @@ class TrackingTrace:
             state = re.search(r"Controller([01]) status: (\w+)", line)
             if state:
                 # SCTRL index 0 = type 1 = right. App hand 0 is left.
-                self.last_state[1-int(state[1])] = state[2]
+                side = 1-int(state[1])
+                self.last_state[side] = state[2]
+                counts = self.states[side]
+                counts[state[2]] = counts.get(state[2], 0) + 1
         event = re.search(r"\b(pose_timeout|pose_loss|OEM pose resumed) hand=([01])\b", line)
         if not event:
             return
@@ -538,6 +629,8 @@ class TrackingTrace:
                     event["image_gap_ms"] = gap
                     break
         return {"loss_count": len(self.losses), "losses": self.losses[:50],
+                "sctrl_states_by_hand": self.states, "first_pose_faults_by_hand": self.first_faults,
+                "first_poses_by_hand": self.first_poses, "sessions": self.sessions[:100],
                 "timeouts_by_hand": self.timeouts,
                 "no_prior_pose_count": len(self.no_prior_pose),
                 "no_prior_pose": self.no_prior_pose[:50],
@@ -574,6 +667,7 @@ def inspect_lines(lines, *, allow_legacy=False, required_hand=None):
     sides = [0, 0]
     counts = [0, 0]
     peaks = [0.0, 0.0]
+    head_residuals = [[], []]
     last_target = [0, 0]
     missing_times = 0
     rejected = 0
@@ -608,7 +702,19 @@ def inspect_lines(lines, *, allow_legacy=False, required_hand=None):
                     raise ValueError
                 positions.append(xyz)
             quest, vrx, raw, final = positions
-            difference = abs(math.dist(quest, final) - math.dist(vrx, raw)) * 1000
+            # The world transform keeps the VRX head-to-body distance
+            # relative to the transformed VRX head. Report disagreement
+            # with the live Quest observer separately.
+            reference = quest
+            if "room_head" in fields or "room_start" in fields:
+                reference = _vector(fields["room_head"], 3)
+                if int(fields["room_start"]) <= 0:
+                    raise ValueError
+                residual = math.dist(reference, quest) * 1000
+                if residual > 120 + ROUNDING_MM:
+                    errors.append([number, "room_reference_discontinuity"])
+                head_residuals[hand].append(residual)
+            difference = abs(math.dist(reference, final) - math.dist(vrx, raw)) * 1000
             if not math.isfinite(difference):
                 raise ValueError
             side_key = "head_side_y" if "head_side_y" in fields else "side_y"
@@ -639,13 +745,15 @@ def inspect_lines(lines, *, allow_legacy=False, required_hand=None):
         errors.append([None, "missing_target_time"])
     if any(sides) and sides != counts:
         errors.append([None, "partial_gravity_evidence"])
-    return {"passed": not (errors or trace.losses or trace.no_prior_pose or clock.errors),
+    return {"passed": not (errors or trace.losses or trace.no_prior_pose or clock.errors
+                           or any(trace.first_faults)),
             "geometry_passed": not errors, "prediction_clock": clock.summary(),
             "local_points_by_hand": [len(r) for r in local_range],
             "source_body_range_m": [[round(min(r), 4), round(max(r), 4)] if r else None
                                     for r in local_range],
             "tracking": trace.summary(), "gravity_samples_by_hand": sides, "samples_by_hand": counts,
             "max_distance_change_mm": [round(x, 4) for x in peaks],
+            "max_head_disagreement_mm": [round(max(x), 3) if x else None for x in head_residuals],
             "missing_target_times": missing_times, "stale_rejection_log_lines": rejected,
             "errors": errors[:10], "error_count": len(errors), "physical_alignment_verified": False}
 
@@ -657,7 +765,7 @@ def replay_ring_models(lines, frames, system_ext, interval, required_hand=None):
         from ext4 import Volume
         import controller_models as models
         import controller_ring as ring
-        import guardian_mr_button as guardian
+        import vrx_controller_geometry as geometry
     finally:
         del sys.path[:2]
     with system_ext.open("rb") as stream:
@@ -679,7 +787,7 @@ def replay_ring_models(lines, frames, system_ext, interval, required_hand=None):
             raise ValueError("Duplicate target or invalid gravity vector")
         samples[hand][time] = (fields["ref"], ring.unit(up))
     grip = frames["grip"]
-    leds = guardian.ring_vertices(guardian.SCTRL_CONFIG.read_bytes())
+    leds = geometry.ring_vertices(geometry.SCTRL_CONFIG.read_bytes())
     results = {}
     with ZipFile(io.BytesIO(overlay)) as package:
         for name, original, _ in models.inputs():

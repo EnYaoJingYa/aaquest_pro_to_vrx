@@ -20,7 +20,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = "tests/offline_components/reviewed-inputs.json"
-CATALOG_SHA256 = "94121d1adb69d4b8e9dea758326f6e2e8b3cea0d4bbcc6e97862403115fad346"
+CATALOG_SHA256 = "86c2007a4ba979fa59c8b5196148e4a504d71e78adaacd5fe9352dbfa917314a"
 TARGETS = ("product", "clocks", "controller-session")
 REPARSE_POINT = 0x400
 ORIGINAL_IMAGES = {
@@ -32,7 +32,7 @@ ORIGINAL_IMAGES = {
 BUILDS = {
     "product": {
         "script": "recipes/images/product_b/build_product_b.py",
-        "script_sha256": "d2d92f33d74930072e4d15202266f046b2e50c3c934f3d9bb1856fc2c0d652e8",
+        "script_sha256": "fca06d410ecf09f133c7c212d13647a18ff9e2685577e5fc69c254b5b77423a4",
         "args": ["--source", "inputs/quest_pro_v74/partitions/quest_product.img", "--toolchain", "toolchain/local/ext4",
                  "--ext4-module", "toolchain/local/python-ext4", "--output", "out/product/driver"],
         "receipt": "out/product/driver/result.json", "artifact": "out/product/driver/product.candidate.img",
@@ -227,7 +227,6 @@ def validate_result(project: Path, target: str) -> dict[str, Any]:
                  and receipt.get("candidate_sha256") == actual["sha256"]
                  and receipt.get("geometry_change", {}).get("slice_count_y") == 1
                  and receipt["geometry_change"].get("viewport_width") == 4560
-                 and receipt["geometry_change"].get("auto_stationary") is False
                  and receipt.get("reference_compared") is False
                  and receipt.get("originals_unchanged") is True
                  and receipt.get("deployable") is False

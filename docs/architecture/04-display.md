@@ -4,6 +4,8 @@
 
 系统在 VRX 上运行 Quest 原有的 XR 合成器。构建时读取面板几何，运行时读取真实刷新事件。两者决定的参数不同，单看应用 FPS 无法判断最终画面有没有重复。
 
+[主屏方向配置](../../src/system_ext/config/display_rotation.py)在 SYSTEM_EXT 中将 Android 框架的 `config_supportAutoRotation` 设为关闭。侧倾头显时应由 XR 合成器依据头姿绘制，Android 主屏保持横向。该配置不修改应用自己的方向请求、IMU 坐标或用户设置。检查 `cmd overlay lookup android android:bool/config_supportAutoRotation` 的结果与 WindowManager 的 `mSupportAutoRotation`，单独记录用户方向锁，避免用手动锁屏代替配置验收。
+
 ```mermaid
 flowchart TB
     subgraph build["构建 · 固定参数"]

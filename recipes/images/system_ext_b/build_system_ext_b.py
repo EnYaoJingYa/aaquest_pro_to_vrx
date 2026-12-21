@@ -16,9 +16,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUT = ROOT / "out/system_ext_b"
 sys.path[:0] = [str(ROOT / "src/system_ext/config"), str(HERE), str(ROOT / "tools")]
-import guardian_mr_button as guardian
 import controller_models
 import controller_prompts
+import display_rotation
 import vrx_controller_geometry as geometry
 TOOLS = ROOT / "toolchain/local/ext4"
 READER = ROOT / "toolchain/local/python-ext4"
@@ -30,7 +30,7 @@ from ext4 import Volume
 import verify_system_ext_members as sources
 import build_camera_factory_pair as camera_pair
 
-LAYOUT = "c3af05a647887696341c654b93fc6796b0ef70ae27579780474c3ac96dd90d90"
+LAYOUT = "b6aecae8b7189b133a368b74db538d73d5959184ddedd04357cd054b9de6befa"
 SIZE = 1357778944
 BS = 4096
 UPDATER = "/priv-app/OSUpdater/oat/arm64/OSUpdater.odex"
@@ -235,6 +235,20 @@ def schedule(work: Path, volume, info: dict, files: dict) -> list[str]:
     return commands
 
 
+def verify_stock_guardian(volume):
+    """Guardian must load its embedded Quest Pro library and original resources."""
+    app = "/priv-app/Guardian"
+    with QUEST.open("rb") as stream:
+        donor = Volume(stream)
+        def names(fs):
+            return sorted(entry.name_bytes for entry, _ in fs.inode_at(app).opendir())
+
+        require(names(donor) == names(volume), "Unexpected Guardian library override")
+        path = app + "/Guardian.apk"
+        require(volume.inode_at(path).open().read() == donor.inode_at(path).open().read(),
+                "Guardian APK differs from Quest Pro")
+
+
 def assemble(work: Path, info: dict, files: dict) -> tuple[Path, dict]:
     for name, pin in base.TOOLS.items():
         require(base.sha256(TOOLS / name) == pin, "Unverified tool " + name)
@@ -250,9 +264,9 @@ def assemble(work: Path, info: dict, files: dict) -> tuple[Path, dict]:
         detach(stream, volume)
         batch = schedule(work, Volume(stream), info, files)
         batch.extend(install_keys(work))
-        batch.extend(guardian.stage(work, Volume(stream)))
         batch.extend(controller_models.stage(work))
         batch.extend(controller_prompts.stage(work))
+        batch.extend(display_rotation.stage(work))
     script = work / "install.txt"
     script.write_text("\n".join(batch) + "\n", encoding="ascii")
     log = work / "debugfs.log"
@@ -262,8 +276,7 @@ def assemble(work: Path, info: dict, files: dict) -> tuple[Path, dict]:
     if errors:
         print("debugfs diagnostics", len(errors), errors[:16], flush=True)
     require(code == 0 and not errors, "debugfs failed")
-    with image.open("r+b") as stream:
-        guardian.link_pages(stream, Volume(stream))
+    with image.open("rb") as stream:
         volume = Volume(stream)
         sb = volume.superblock
         free_blocks = sb.s_free_blocks_count_lo
@@ -315,9 +328,10 @@ def main() -> int:
         key = "/bin/vrx-controller-scaffold"
         with image.open("rb") as stream:
             fs = Volume(stream)
-            report["guardian_mr_button"] = guardian.verify(fs)
+            verify_stock_guardian(fs)
             report["controller_models"] = controller_models.verify(fs, work)
             report["controller_prompts"] = controller_prompts.verify(fs, work)
+            report["display_rotation"] = display_rotation.verify(fs, work)
             require(fs.inode_at(KEYLAYOUT).open().read() == KEY_SOURCE.read_bytes(), "Incorrect GPIO mapping")
             for name, source in files.items():
                 require(sha256(fs.inode_at(name).open().read()).hexdigest() == base.sha256(source),

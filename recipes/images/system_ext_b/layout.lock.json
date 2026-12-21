@@ -45,14 +45,14 @@
     "/priv-app/OSUpdater"
   ],
   "members": {
-    "/app/VrxPoseGatewayV7": {
-      "mtime": 1797522193,
+    "/app/VrxControllerPairing": {
+      "mtime": 1797865572,
       "gid": 0,
       "mode": "0o40755",
       "label": "system_file"
     },
-    "/app/VrxPoseGatewayV7/PoseGateway.apk": {
-      "mtime": 1797522193,
+    "/app/VrxControllerPairing/VrxControllerPairing.apk": {
+      "mtime": 1797865572,
       "gid": 0,
       "mode": "0o100644",
       "label": "system_file",
@@ -294,14 +294,14 @@
       "gid": 0,
       "mode": "0o100644",
       "label": "system_file",
-      "sha256": "b1ad98cd64ffe28477200d2cd1b9c8bd43ebccc0aeb7093c6f4901d1b3f2fbf7"
+      "sha256": "3cc6e3cc01990a2116e084915c82cf4236809d0ddfb36d08bd7c6a08b3b154ed"
     },
     "/etc/selinux/system_ext_sepolicy_and_mapping.sha256": {
       "mtime": 1797524243,
       "gid": 0,
       "mode": "0o100644",
       "label": "system_file",
-      "sha256": "4dca0e237d572f25cd9a0e9ddf72e272788a758d58421a83bf137511623f62a8"
+      "sha256": "9a8be4e24b15d31166bc1951b236b8d5e96e4462dbf3c5ff9f8148e8c5c3e6a7"
     },
     "/etc/selinux/system_ext_service_contexts": {
       "mtime": 1795099737,

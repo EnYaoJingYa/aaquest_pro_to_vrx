@@ -260,7 +260,23 @@ public:
                 else if (fatal_) result = fatal_;
                 else if ((result = return_error_.load()) == 0) {
                     result = InitialIotMux(state);
-                    if (!result) config_handler_ = handler;
+                    if (!result && config_.world_mux) {
+                        auto& mux = *config_.world_mux;
+                        std::lock_guard mux_lock(mux.mutex);
+                        WorldMux::Describe(state, mux.active.load());
+                        auto observer = std::make_shared<WorldMux::Observer>();
+                        observer->initial = state;
+                        observer->callback = handler;
+                        result = -ENOSPC;
+                        for (auto& entry : mux.observers) {
+                            if (entry.expired() || entry.lock() == config_handler_) {
+                                entry = observer;
+                                config_handler_ = std::move(observer);
+                                result = 0;
+                                break;
+                            }
+                        }
+                    } else if (!result) result = -ENODEV;
                 }
             } catch (const std::bad_alloc&) { result = -ENOMEM; }
               catch (...) { result = -EFAULT; }
@@ -391,10 +407,16 @@ private:
         if (config.cameras.size() != streams.size() * 2) return -EPROTO;
         // v74 service 0xcd4b0..0xcd524 divides the base frequency by ALL
         // slots in the configuration. Only 0 and 2 carry iot frames.
-        state.mode_index = kVrxIotModeIndex;
+        if (!config_.world_mux) return -ENODEV;
+        WorldMux::Describe(state, config_.world_mux->active.load());
         state.cycle_rate_hz = config.frame_rate_hz / 4.0;
-        state.mode.name = kVrxIotModeName;
         state.mode.configuration = "default";
+        state.mode.illuminations.resize(1);
+        state.mode.illuminations[0].field0 = "constellation_led";
+        auto& pulses = state.mode.illuminations[0].field16;
+        pulses.resize(2);
+        pulses[0] = 1;
+        pulses[1] = 3;
         state.mode.purposes.resize(kVrxWorldPurposes.size());
         for (size_t i = 0; i < kVrxWorldPurposes.size(); ++i) {
             auto& purpose = state.mode.purposes[i];
@@ -522,7 +544,7 @@ private:
             const auto status = client_->unlinkToDeath(death_);
             if (!status.isOk()) __android_log_write(ANDROID_LOG_WARN, tag, "unlinkToDeath failed");
         }
-        config_handler_.clear();
+        config_handler_.reset();
         client_.clear();
         death_.clear();
         recycle_queue_.reset();
@@ -564,7 +586,7 @@ private:
     meta::FmqConfig recycle_notification_{};
     std::mutex control_;
     sp<meta::ISensorClient> client_;
-    sp<meta::IFrameConfigCallback> config_handler_;
+    std::shared_ptr<WorldMux::Observer> config_handler_;
     sp<Death> death_;
     sp<CameraStreamEndpoint> prepared_owner_;
     std::thread return_worker_;

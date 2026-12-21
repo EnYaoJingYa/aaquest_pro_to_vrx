@@ -3,8 +3,7 @@
 ```powershell
 .\vrx.ps1 plan -Target system-b
 .\vrx.ps1 build -Target system-b -RunName system-first
-.\vrx.ps1 build -Target system-b -RunName system-second
-.\vrx.ps1 verify -Target system-b -RunName system-first -SecondRunName system-second
+.\vrx.ps1 verify -Target system-b -RunName system-first
 ```
 
 输出为 `out/system_b/source-<运行名>/system_b.img`。每次使用新的运行名。只查某一步时，把 `-Target` 换为下列目标。
@@ -14,7 +13,13 @@
 | `system-base` | [build_system_base.py](../recipes/images/system_base/build_system_base.py) | `out/system_base/source-<运行名>/system.base.img` |
 | `system-services-jar` | [build_services_jar.py](../recipes/images/system_services_jar/build_services_jar.py) | 修改后的 `services.jar` |
 | `system-art` | [build_system_art.py](../recipes/images/system_art/build_system_art.py) | 框架和系统服务使用的八份 ART 文件 |
-| `system-b` | [build_system_b.py](../recipes/images/system_b/build_system_b.py) | 写入 JAR、SYSTEM 使用的五个编译结果，移除 `/system/etc/init/watchdogd.rc` |
+| `system-b` | [build_system_b.py](../recipes/images/system_b/build_system_b.py) | 写入 JAR、SYSTEM 使用的五个编译结果，移除 `/system/etc/init/watchdogd.rc`，配置 Quest 带环手柄追踪 |
+
+## 带环手柄的光学追踪
+
+[系统装配器](../recipes/images/system_b/build_system_b.py)在 Quest Pro v74 的 `/system/etc/trackingservice.cfg` 第一个配置段之前加入顶层 `nice_constellation = "jedi"`，其余配置原样保留。Quest 2 的原厂镜像用于核对字段语义，构建不读取该镜像。Quest 3 对应值是 `ruby`。Quest Pro 的原配 Touch Pro 手柄使用自追踪，原厂文件中没有这个选择项。
+
+服务启动时根据配置决定是否创建光学追踪引擎。检查镜像中的配置、运行中的引擎、相机取帧和单手有效位姿是四个独立步骤，见[手柄追踪](architecture/03-controllers.md)。
 
 <a id="base"></a>
 ## 原厂底板

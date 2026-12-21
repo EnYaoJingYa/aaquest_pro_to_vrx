@@ -1,6 +1,6 @@
-// Exercise the actual PoseGateway clock correlation on Android/AArch64.
-#include "vrx_controller_pose_bridge.h"
-#include "vrx_controller_prediction_time.h"
+// Run the Quest controller provider's radio-facing contracts on ARM64.
+#include "vrx_controller_buttons.h"
+#include "vrx_controller_haptic.h"
 #include "vrx_controller_pairing.h"
 #include "vrx_controller_identity_cache.h"
 #include "vrx_controller_state_changes.h"
@@ -117,29 +117,46 @@ extern "C" int probe(void* data, uint64_t first, uint64_t last, uint64_t now,
                      uint64_t* measurement, uint64_t mode) {
     if (mode == 8) return pairingProbe(int(first), int(last));
     if (mode == 9) return independentSlotProbe(unsigned(first), unsigned(last));
-    if (mode == 4) {
-        *measurement = vrx::PredictorRequestNs(static_cast<const uint8_t*>(data), first);
-        return *measurement ? 0 : -1;
+    if (mode == 10) {
+        uint32_t word = 0;
+        const int rc = vrx::EncodeNordicPulse(first, last, 0, 1.f, word);
+        *measurement = word;
+        return rc;
     }
-    if (mode == 3) {
-        vrx::PoseEvidence e{};
-        int result = vrx::ReadPoseEvidence(data, vrx::controller_pose_bytes, first, e);
-        *measurement = e.capture_ns;
-        auto* out = static_cast<float*>(data) + 21;
-        out[0] = e.x;
-        out[1] = e.y;
-        out[2] = e.z;
-        out[3] = e.quality;
-        out[4] = e.status;
-        return result;
+    if (mode == 11) {
+        vrx::NordicImuSample raw{};
+        raw.stamp_ns = first;
+        raw.acceleration = {1,2,3};
+        raw.gyro = {4,5,6};
+        vrx::ControllerImuPacket p{};
+        if (vrx::StampControllerRecord(raw, last, now, p)) return 1;
+        if (vrx::EncodeControllerImu(raw, p)) return 2;
+        if (p.acceleration != std::array<float,3>{1,3,-2} ||
+            p.gyro != std::array<float,3>{4,6,-5}) return 3;
+        *measurement = p.tracking_ns;
+        raw.gyro[1] = __builtin_nanf("");
+        vrx::ControllerButtonPacket radio{};
+        raw.trigger = 0;
+        if (vrx::EncodeControllerImu(raw, p) != -EBADMSG ||
+            vrx::EncodeButtons(raw, 0, p, radio) || radio.controls.trigger != 1.f ||
+            radio.tracking_ns != p.tracking_ns || radio.address != last) return 4;
+        return 0;
     }
-    const int64_t first_cursor = mode == 5 ? 0 : mode == 6 ? 100 : 99;
-    const int64_t cursor = mode == 1 ? 1 : mode == 0 ? 0 : first_cursor;
-    const int64_t offset = mode == 2 ? 1000000 : 0;
-    const int64_t a[7] = {int64_t(first), 2, 1, first_cursor, 0, 0, int64_t(now)-500000};
-    const int64_t b[7] = {int64_t(last), 2, mode == 7 ? 0 : 1, cursor, offset, offset, int64_t(now)};
-    const int64_t result = vrx::CorrelatePoseClock(a, b, 80000000);
-    if (result <= 0) return int(result);
-    *measurement = result;
-    return 0;
+    if (mode == 12 || mode == 13) {
+        const unsigned hand = mode - 12;
+        vrx::NordicImuSample raw{};
+        raw.touches = last ? 4 : 0;
+        raw.trigger = float(first);
+        raw.squeeze = 5;
+        raw.stick_x = raw.stick_y = 8;
+        vrx::ControllerButtonPacket radio{};
+        if (vrx::EncodeButtons(raw, hand, {}, radio)) return 2;
+        const auto sent = radio.controls;
+        if (sent.clicks || sent.squeeze != 0.5f) return 3;
+        *measurement = sent.touches | (uint64_t(sent.proximity) << 8) |
+                  (uint64_t(sent.touches_alt) << 16) | (uint64_t(sent.proximity_alt) << 24) |
+                  (uint64_t(__builtin_bit_cast(uint32_t, sent.trigger)) << 32);
+        return 0;
+    }
+    return -EINVAL;
 }

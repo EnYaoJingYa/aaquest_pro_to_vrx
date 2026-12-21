@@ -10,26 +10,26 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 TAG = "log.tag.VrxCompat"
-INPUT_FILTER = ("VrxCompat:D", "vrx-controller-scaffold:I", "ControllerPoseGateway:I", "*:S")
+INPUT_FILTER = ("VrxCompat:D", "vrx-controller-scaffold:I", "*:S")
 HAND_FILTER = ("TrackingFidelityService:I", "TrackingService:D", "HandTracker:I",
                "VrxMetaCameraStream:D", "VrxMetaCameraProvider:I", "ControllerNotifications:I",
                "ClientInputSettings:I", "ClientInputInterface:I", "InputDeviceManager:D",
                "ServiceInputManager:D", "InputSystemSettingsHelper:D", "XRINPUT:D",
                "ModalityTransitionsPolicyManager:D", "ControllerHandsTransitionObserver:D",
                "PinchObserver:I", "OpenXR_Hands:I", "Tracking:I", "AndroidRuntime:E", "*:S")
-FILTER = ("VrxCompat:D", "SCTRL_CLIENT:D",
-          "vrx-controller-scaffold:I", "ControllerPoseGateway:I", "VrxControllerHeads:I",
-          "VrxControllerPrediction:I", "QVRServiceTrackerNative:E", "VrxControllerQvrHead:I",
-          "MRSS:I", "UsbDeviceManager:E",
-          "ControllerManagement:D", "HandShankService:I", "VrxMetaCameraPlatform:I",
-          "VrxDisplay:I", "CompositorVR:I", "SCTRL:I", "GuardianTelemetry:I",
+FILTER = ("VrxCompat:D", "vrx-controller-scaffold:I", "VrxNordic:I",
+          "TrackingFidelityService:I", "TrackingService:D", "CameraMuxModeService:I",
+          "VrxMetaCameraStream:I", "VrxMetaCameraProvider:I", "VrSensors-HidlWrapper:I",
+          "MRSS:I", "UsbDeviceManager:E", "ControllerManagement:D",
+          "ControllerNotifications:I", "ModalityTransitionsPolicyManager:I", "VrxMetaCameraPlatform:I",
+          "VrxDisplay:I", "CompositorVR:I", "GuardianTelemetry:I",
           "GuardianMapMgr:I", "AutoStationaryHelper:I", "GuardianSystem:I",
           "SetFloorHeightChildStateMachine:I", "GuardianMapDataMgr:I",
           "GuardianGatekeeperAndSysPropMgr:I", "SafetyBoundMgr:I", "DisplaySurface:I",
           "Telemetry:W", "[CT]:W", "Tracking:I", "VrxMetaCameraSource:I",
           "VrxMetaColorStream:I", "VrxQvrCamera:W", "VrxMetaImu:I", "VrxDirectImu:W", "VrApi:I", "SurfaceFlinger:E",
           "GuardianPassthroughMgr:I", "GuardianRender:I", "VrGuardianService:I",
-          "VrSensors-HidlWrapper:W", "libsensortelemetry:E", "AndroidRuntime:E", "libc:F", "*:S")
+          "libsensortelemetry:E", "AndroidRuntime:E", "libc:F", "*:S")
 
 
 def optical_hand_state(raw):
@@ -103,7 +103,8 @@ def snapshot(raw, power):
             continue
         for item in messages:
             name = item.get("event")
-            if name not in ("LocalizationAttempt", "HMD-Tracking Level Update", "Camera Data Issue"):
+            if name not in ("LocalizationAttempt", "HMD-Tracking Level Update", "Camera Data Issue",
+                            "Loss of 6DoF due to lack of image data"):
                 continue
             data = item.get("additional_data") or {}
             if not isinstance(item.get("ts"), (float, int)):

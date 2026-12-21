@@ -17,7 +17,6 @@ namespace {
 constexpr char kEndpoint[] = "vrx.controller.management";
 std::mutex changes;
 Pairing pairing;
-std::atomic<int64_t> submitted[2]{};
 std::atomic<bool> panel{false};
 
 int64_t Now() {
@@ -40,8 +39,7 @@ int Radio(PairOp op, int hand) {
     }
 }
 
-// Only accept the signer-selected PoseGateway domain. Keep this endpoint
-// separate from the pose stream so a UI operation cannot replace its client.
+// Only the signer-selected pairing UI may operate the radio.
 bool IsGateway(int fd) {
     char sid[256]{};
     socklen_t length = sizeof(sid);
@@ -68,18 +66,12 @@ void Refresh(int fd, PairRequest request) {
     if (fd < 0) return;
     if (request.op != PairOp::Status && (!rc || request.op == PairOp::Cancel)) {
         rc = pairing.Request(request.op, request.hand, mask, now, Radio);
-        if (!rc && request.op != PairOp::Cancel) submitted[request.hand] = 0;
         __android_log_print(ANDROID_LOG_INFO, "VrxPair", "op=%d hand=%d request=%d",
                             int(request.op), request.hand, rc);
     }
-    int tracked = 0;
-    for (int i = 0; i < 2; ++i) {
-        const auto t = submitted[i].load();
-        if (t && t <= now && now-t < 250) tracked |= 1 << i;
-    }
     const int live = hasConnection ? Mask(online) & mask : -1;
     PairReply reply{kPairMagic, rc, mask, live, int(pairing.active), pairing.hand,
-                    pairing.result, live < 0 ? 0 : tracked & live};
+                    pairing.result, 0};
     send(fd, &reply, sizeof(reply), MSG_NOSIGNAL);
 }
 
@@ -130,10 +122,6 @@ void Listen(int server) {
     close(server);
 }
 } // namespace
-
-void NoteControllerPose(unsigned hand, bool valid) {
-    if (hand < 2) submitted[hand] = valid ? Now() : 0;
-}
 
 void RequestPairingPanel() { panel = true; }
 
@@ -188,7 +176,6 @@ int UnpairConfirmedAddress(uint64_t address) {
     int mask;
     if (int rc = LookupAddress(address, side, mask)) return rc;
     const int rc = pairing.Request(PairOp::Unbind, side, mask, Now(), Radio);
-    if (!rc) submitted[side] = 0;
     return rc;
 }
 } // namespace vrx

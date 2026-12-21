@@ -89,6 +89,6 @@ S1154 的 `trinity.txt` 对两组 OV7251 使用曝光中点同步。配对后分
 
 ## 运行控制
 
-[头姿进度监测](../../src/system_ext/controller/gateway_state/source/vrx_controller_heads.cpp)在控制器服务的独立线程中运行，位姿路径只读取一个原子标志。它只提取追踪状态、时间和计数，不保存原始转储。主机侧 `capture_vrx_compat.py` 使用 `dumpsys --pid TrackingService` 在采样前后确认进程一致，USB 中断时标注缺口并在同一启动内重新订阅日志。控制流程见[运行控制图](08-runtime.md)。IMU 两个通道独立判断停更，达到 250 毫秒时检查佩戴和订阅状态。相机帧池满时等待客户端归还。
+[相机目录](../../src/system_recovery/camera_catalog/generate_camera_catalog.py)区分头显定位的常规曝光与手柄光学追踪的短曝光。两路消费进度分别记录，手柄服务不读取头姿。
 
 IMU 的两个直连缓冲区各为 16 KiB，每路容纳 157 条真实样本。环形缓冲被写满并覆盖未读样本时，重新检查佩戴状态和两路原生采样率，清空旧的插值历史，不重复使用被覆盖的样本。停止订阅时先在锁内停写该客户端，最后一个订阅退出后等待采集线程结束。已完成的停止请求返回成功，之前的采集或队列错误单独记录为 `stop complete prior_error=`。无效客户端和启动失败仍返回错误。

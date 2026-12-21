@@ -2,9 +2,15 @@
 
 #include "vrx_meta_camera_fmq_source.h"
 #include "vrx_camera_slots.h"
+#include <atomic>
+#include <memory>
+#include <mutex>
 
 namespace vendor::oculus::hardware::sensors::V1_0 {
-struct IFrameConfigCallback : IBase {};
+struct MuxState;
+struct IFrameConfigCallback : IBase {
+    virtual Return<void> handleCameraConfigUpdate(const MuxState&) = 0;
+};
 enum class CameraSyncMode : uint32_t;
 enum class Resolution : uint32_t;
 
@@ -119,6 +125,25 @@ struct ICameraStream : IBase {
 namespace vrx {
 inline constexpr uint8_t kVrxIotModeIndex = 0;
 inline constexpr char kVrxIotModeName[] = "handTracking";
+inline constexpr char kVrxCombinedModeName[] = "handsAndControllers";
+
+// Both modes use the same physical cameras. Publish the logical index and
+// transition sequence as one word across IOT, hands, MR and controller FMQs.
+struct WorldMux {
+    struct Observer {
+        ::android::sp<meta::IFrameConfigCallback> callback;
+        meta::MuxState initial;
+    };
+    std::atomic<uint32_t> active{0};
+    std::mutex mutex;
+    std::array<std::weak_ptr<Observer>, 32> observers{};
+
+    static void Describe(meta::MuxState& state, uint32_t word) {
+        state.mode_index = static_cast<uint8_t>(word);
+        state.mode_sequence_id = static_cast<uint16_t>(word >> 8);
+        state.mode.name = state.mode_index ? kVrxCombinedModeName : kVrxIotModeName;
+    }
+};
 struct MetaExposureGainPair { double duration; double gain; };
 struct MetaExposureGainRequest {
     uint32_t count;
@@ -135,6 +160,7 @@ int ValidateMetaCameraConfiguration(const meta::CameraStreamConfiguration& confi
     const MetaCameraFmqSourceConfig& source,
     std::span<const MetaCameraImageLayout> layouts) noexcept;
 struct MetaCameraEndpointConfig {
+    std::shared_ptr<WorldMux> world_mux;
     MetaCameraFmqSourceConfig source;
     // Only the iot producer may submit native exposure controls on this rig.
     std::string world_purpose;

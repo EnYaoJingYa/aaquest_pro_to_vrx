@@ -19,6 +19,18 @@ from art_guest import Guest, PAGE
 
 
 class WriterTests(unittest.TestCase):
+    def test_ring_tracking_is_selected_at_root_and_keeps_pro_tables(self):
+        source = writer.ROOT / "inputs/quest_pro_v74/filesystem/system" / writer.TRACKING.lstrip("/")
+        pro = source.read_bytes()
+        result = writer.tracking_config(pro)
+        root, tables = result.split(b"\n\n", 1)
+        self.assertEqual(root, b'nice_constellation = "jedi"')
+        self.assertEqual(tables, pro)
+        with self.assertRaises(ValueError):
+            writer.tracking_config(result)
+        with self.assertRaises(ValueError):
+            writer.tracking_config(b'nice_constellation = "ruby"\n' + pro)
+
     def setUp(self):
         self.attrs = dict.fromkeys(writer.PATHS, (0, 0, 0o100644,
                                                  {"security.selinux": b"u:object_r:system_file:s0\0"}))

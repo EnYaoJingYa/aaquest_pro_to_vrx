@@ -130,11 +130,7 @@ try {
         }
         'build' {
             if ($Image) {
-                if ($Image -cmatch '^(system|system_ext|product|vendor|odm)(?:_[ab])?\.img$') {
-                    $lane = $Matches[1].Replace('_','-') + '-b'
-                    Invoke-VrxLocalPython @('tools/build_sources.py','--lanes',$lane,'--sdk-root',$sdk,'--run-name',$RunName,'--art-backend',$ArtBackend)
-                }
-                Invoke-VrxLocalPython @('tools/build_firmware.py','--image',$Image,'--run-name',$RunName)
+                Invoke-VrxLocalPython @('tools/build_sources.py','--image',$Image,'--sdk-root',$sdk,'--run-name',$RunName,'--art-backend',$ArtBackend)
                 return
             }
             if (!$RunName) { throw '请用 -RunName 提供未用过的运行名' }

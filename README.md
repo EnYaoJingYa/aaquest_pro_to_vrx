@@ -2,6 +2,14 @@
 
 在工程根目录用 PowerShell 7 执行 `.\vrx.ps1 build`。默认离线构建一份 Virtual A/B 固件候选，自动生成运行名。删除整个 `out` 后可重新构建，需保留工程内的原厂输入、工具链、签名材料和 `reference/local/vrx_1154`。
 
+## 输出保留规则
+
+`.\vrx.ps1 build` 和 `tools/build_sources.py` 按目标只保留最新成功的一版。运行名用来区分构建过程，指定运行名也执行替换。查看 `out/latest.json` 的 `latest` 可找到当前运行名。
+
+- 完整固件和加 `-IncludeStock` 的固件共用一个位置。单独生成的 super 及各分区可以独立更新。单编分区不改已经发布的整包，更新整包须再次执行完整构建。
+- 新版完成后才清理被替换的旧版。失败时保留上次成功结果，中断后下一轮会重试清理。构建期间需要容纳新旧两版的空间。
+- 保留当前分区复验依赖的源码构建结果。只清理统一入口登记的目录。独立运行配方、手动放入的资料和诊断日志不参与自动清理。遇到目录链接会停止清理。
+
 ## 日常开发与验证
 
 五张逻辑镜像按当前源码构建。旧回读摘要仅作参考。原厂输入、工具链、签名和组件来源继续校验。开发时运行 `.\vrx.ps1 check` 和 `.\vrx.ps1 test`，再构建受影响的分区。
@@ -80,14 +88,13 @@
 ```powershell
 $parts = 'system-b','system-ext-b','product-b','vendor-b','odm-b'
 .\vrx.ps1 plan -Target $parts
-.\vrx.ps1 build -Target $parts -RunName rebuild-a
-.\vrx.ps1 build -Target $parts -RunName rebuild-b
-.\vrx.ps1 verify -RunName rebuild-a -SecondRunName rebuild-b
+.\vrx.ps1 build -Target $parts -RunName rebuild
+.\vrx.ps1 verify -RunName rebuild
 ```
 
-`rebuild-a` 和 `rebuild-b` 是两次运行名，目标都是 B 槽。单分区复验时，给上面三条构建和验收命令都加上同一个 `-Target`。每轮共享依赖只执行一次。查看 `out/source_build/<运行名>/result.json` 了解本次实际执行的脚本。验证器逐份检查构建结果，另用 `identical_images` 记录两次输出是否相同。日常验证不读取[历史回读](docs/LOCAL_MANUAL_REFERENCE.md)。
+单分区复验时，构建和验收命令使用同一个 `-Target` 和运行名。查看 `out/source_build/<运行名>/result.json` 了解本次实际执行的脚本。日常验证不读取[历史回读](docs/LOCAL_MANUAL_REFERENCE.md)。
 
-以上命令跳过固件导出。已有两轮完整构建时，可直接用各自的运行名执行最后一行。`verify` 只检查五个 B 槽逻辑分区，不检查整个 `super.img`、原厂配套分区或设备启动。五张逻辑镜像的核验要求见[验收规则](docs/B_SLOT_VERIFICATION_STATUS.md)。[实机功能](docs/FUNCTIONAL_ACCEPTANCE.md)仍待验证。
+以上命令跳过固件导出。`verify` 只检查五个 B 槽逻辑分区，不检查整个 `super.img`、原厂配套分区或设备启动。五张逻辑镜像的核验要求见[验收规则](docs/B_SLOT_VERIFICATION_STATUS.md)。[实机功能](docs/FUNCTIONAL_ACCEPTANCE.md)仍待验证。
 
 ## 迁移开发环境
 

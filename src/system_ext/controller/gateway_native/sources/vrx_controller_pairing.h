@@ -13,7 +13,7 @@ struct PairRequest {
     int32_t hand;
 };
 struct PairReply {
-    int32_t magic, error, stored, online, active, hand, result, tracked;
+    int32_t magic, error, stored, online, active, hand, result, reserved;
 };
 constexpr int32_t kPairMagic = 0x31585256;
 static_assert(sizeof(PairRequest) == 12 && sizeof(PairReply) == 32);
@@ -68,7 +68,6 @@ struct Pairing {
 
 int StartPairingService();
 void RequestPairingPanel();
-void NoteControllerPose(unsigned hand, bool valid);
 int MatchControllerAddress(uint64_t address, unsigned& side);
 int UnpairConfirmedAddress(uint64_t address);
 } // namespace vrx

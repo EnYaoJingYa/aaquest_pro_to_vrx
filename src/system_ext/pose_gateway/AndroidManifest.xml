@@ -1,16 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="local.vrx.posegateway.v2"
-    android:versionCode="33"
-    android:versionName="1.5.0">
+    android:versionCode="34"
+    android:versionName="2.0.0">
   <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="32" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-  <uses-permission android:name="com.shadowcreator.service.handshank.ScHandshankPermission" />
-  <queries>
-    <package android:name="com.shadowcreator.apps.schandshankopenxrplugin" />
-    <package android:name="com.shadowcreator.service.handshank" />
-  </queries>
-  <application android:hasCode="true" android:extractNativeLibs="true"
+  <application android:hasCode="true"
       android:allowBackup="false"
       android:directBootAware="true">
     <activity android:name="local.vrx.bridge.ControllerPairActivity"
@@ -22,9 +17,9 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
-    <service android:name="local.vrx.bridge.ControllerPoseGateway"
+    <service android:name="local.vrx.bridge.ControllerPairService"
         android:exported="false" android:directBootAware="true" />
-    <receiver android:name="local.vrx.bridge.ControllerPoseBootReceiver"
+    <receiver android:name="local.vrx.bridge.ControllerPairBootReceiver"
         android:enabled="true" android:exported="true" android:directBootAware="true">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

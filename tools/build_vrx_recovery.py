@@ -166,10 +166,6 @@ def recipes(tag: str) -> dict:
             f"out/camera_qvr_pure/{tag}/verification.json",
             {2: "three_pure_helpers_linked_nine_qvr_control_symbols_still_missing"},
         ),
-        "controller": (
-            "src/controller_pose_core/build_controller_pose_codec.py", ["--android-only", "--run-name", tag],
-            f"out/controller_pose_core/{tag}/verification.json", "android_object_built_host_not_run",
-        ),
         "vendor-stock": (
             "recipes/images/vendor_stock/build_vendor_stock.py", ["--run-name", tag],
             f"out/vendor-stock/{tag}/receipt.json", "verified_stock_baseline_not_current_vendor",
@@ -179,11 +175,6 @@ def recipes(tag: str) -> dict:
             ["build", "--run-name", f"system-ext-stock-ui-{tag}"],
             f"out/system_recovery/system-ext-stock-ui-{tag}/build.json",
             "stock_system_ext_ui_subset_built",
-        ),
-        "controller-gateway": (
-            "src/controller_gateway_core/build_controller_gateway_core.py", ["--run-name", tag],
-            f"out/controller_gateway_core/{tag}/verification.json",
-            "android_link_and_elf_audit_passed",
         ),
         "space": (
             "src/system_recovery/build_local_space_bridge.py", ["--run-name", f"space-bridge-{tag}"],

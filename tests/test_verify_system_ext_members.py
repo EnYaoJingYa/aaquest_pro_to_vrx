@@ -87,7 +87,12 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(len(set(inventory)), 55)
         inventory.extend(pair.TARGETS)
         self.assertEqual(len(set(inventory)), 57)
+        # The readback contains the old pose sender. The current image only
+        # installs the pairing UI at a separate package path.
+        self.assertEqual(verifier.POSE, "app/VrxControllerPairing/VrxControllerPairing.apk")
         self.assertEqual(changed ^ {"/" + p for p in inventory}, {
+            "/app/VrxPoseGatewayV7/PoseGateway.apk",
+            "/" + verifier.POSE,
             "/framework/oat/arm64/oculus-system-services.art",
             "/framework/oat/arm64/oculus-system-services.odex",
         })

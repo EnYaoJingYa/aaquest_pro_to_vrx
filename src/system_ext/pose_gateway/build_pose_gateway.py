@@ -1,4 +1,4 @@
-"""Build and verify the source-only PoseGateway APK for SYSTEM_EXT_B."""
+"""Build and verify the controller pairing APK for SYSTEM_EXT_B."""
 
 from __future__ import annotations
 
@@ -18,20 +18,26 @@ ROOT = HERE.parents[2]
 OUT = ROOT / "out"
 KEYS = ROOT / "inputs/device/rom_runtime_dev_keys"
 JDK = "jdk17tmp/jdk-17.0.20.1+1"
-NDK = "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64"
 TOOLS = "build-tools/35.0.0"
 CERT_SHA = "221ee7de12fd99a6fe531d8e5c75e8190a82be7946fd779650e98a26393e0e68"
 LOCKS = {
-    "sources.lock.json": "c958af89985c7f01060714d1574d85fef3070f8f65c81c413bf3685a0a71f000",
-    "toolchain.lock.json": "6e478ec9aa4a49e05e725337486d239cc5f95bc6bc258739b6d61adeec48526a",
+    "sources.lock.json": "75d99b2b8bbb3cc3e43c9a9675535884a540d748aa300bc8e168ae4239bd4efa",
+    "toolchain.lock.json": "b0070e04b505baeae12cd38894f2ba9af72454d4542de260199eb84d205d0a29",
 }
-# Original ZIP entry order and local DOS times, independent of the build host clock.
-MEMBERS = {
-    "classes.dex": (2026, 12, 17, 23, 41, 58),
-    "lib/arm64-v8a/libvrx_controller_prediction.so": (2026, 12, 17, 23, 41, 48),
-    "lib/arm64-v8a/libvrx_controller_pose_bridge.so": (2026, 12, 17, 23, 41, 54),
-}
-FLAGS = ("--target=aarch64-linux-android32", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-O2", "-fPIC")
+# Keep a deterministic entry time without including any native pose code.
+MEMBERS = {"classes.dex": (2026, 12, 17, 23, 41, 58)}
+
+
+def verify_ui(package: ZipFile) -> None:
+    names = package.namelist()
+    require([n for n in names if n.endswith(".dex")] == ["classes.dex"] and
+            not any(n.startswith("lib/") or n.endswith(".so") for n in names),
+            "Expected a single pairing DEX without native code")
+    dex = package.read("classes.dex")
+    require(b"ControllerPairActivity;" in dex and b"ControllerPairService;" in dex
+            and not any(k in dex for k in (b"ControllerPoseGateway;", b"LenovoController",
+                                            b"com.shadowcreator.service.handshank")),
+            "Unexpected controller data path in pairing UI")
 
 
 def require(condition: bool, message: str) -> None:
@@ -100,47 +106,14 @@ def _run(work: Path, *args: str | Path, signing: bool = False) -> bytes:
     return result.stdout
 
 
-def _headers(work: Path, sdk: Path, compiler: Path, expected: dict) -> None:
-    # Clang reports all transitive system headers. Hash their SDK-relative paths and contents.
-    deps = _run(work, compiler, *FLAGS, "-I.", "-M", "-MT", "deps", *sorted(p.name for p in work.glob("*.cpp")))
-    headers = set()
-    for word in deps.decode().replace("\\\r\n", " ").replace("\\\n", " ").split():
-        if word == "deps:":
-            continue
-        path = Path(os.path.normpath(word.replace("\\:", ":")))
-        if path.is_absolute():
-            headers.add(path.relative_to(sdk).as_posix())
-        else:
-            require((work / path).resolve().is_relative_to(work) and (work / path).is_file(), "Unexpected header")
-    hasher = hashlib.sha256()
-    for name in sorted(headers):
-        hasher.update(name.encode() + b"\0" + bytes.fromhex(digest(sdk / name)))
-    require(expected == {"count": len(headers), "sha256": hasher.hexdigest()}, "NDK header closure mismatch")
-
-
-def verify_native(data: bytes, name: str) -> None:
-    require(len(data) >= 64 and data[:7] == b"\x7fELF\x02\x01\x01"
-            and data[16:20] == b"\x03\x00\xb7\x00", "Invalid arm64 bridge: " + name)
-
-
-def _compile(sdk: Path, work: Path, recipe: dict, tools: dict) -> None:
+def _compile(sdk: Path, work: Path, recipe: dict) -> None:
     for relative, pin in recipe["sources"].items():
         src = ROOT / relative
-        dst = work / ("openxr" if "/openxr/" in relative else ".") / src.name
+        dst = work / src.name
         dst.parent.mkdir(exist_ok=True)
         with dst.open("xb") as stream:
             stream.write(src.read_bytes())
         _verify(dst, pin)
-
-    compiler = sdk / NDK / "bin/clang++.exe"
-    _headers(work, sdk, compiler, tools["headers"])
-    link = ("-shared", "-static-libstdc++", "-Wl,--no-undefined")
-    prediction, bridge = "libvrx_controller_prediction.so", "libvrx_controller_pose_bridge.so"
-    _run(work, compiler, *FLAGS, *link, "vrx_controller_prediction.cpp", "-landroid", "-ldl", "-llog", "-o", prediction)
-    _run(work, compiler, *FLAGS, *link, "-I.", "vrx_controller_pose_bridge.cpp", "vrx_space_bridge.cpp",
-         "vrx_qvr_head.cpp", "-landroid", "-o", bridge)
-    for name in (prediction, bridge):
-        verify_native((work / name).read_bytes(), name)
 
     java = sdk / JDK / "bin"
     android = sdk / "platforms/android-32/android.jar"
@@ -173,6 +146,7 @@ def _package(sdk: Path, work: Path, apk: Path) -> None:
          "--out", apk, aligned, signing=True)
     _run(work, *signer, "verify", "--verbose", apk, signing=True)
     with ZipFile(apk) as package:
+        verify_ui(package)
         require(package.testzip() is None, "Damaged signed APK")
         for name in MEMBERS:
             require(hashlib.sha256(package.read(name)).hexdigest() == digest(work / Path(name).name),
@@ -192,7 +166,7 @@ def build(sdk: Path, output: Path) -> dict:
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT, prefix="pg32-") as folder:
         work = Path(folder)
-        _compile(sdk, work, recipe, tools)
+        _compile(sdk, work, recipe)
         apk = work / "pose-gateway.apk"
         _package(sdk, work, apk)
         require(source_hashes() == sources, "Source changed during build")

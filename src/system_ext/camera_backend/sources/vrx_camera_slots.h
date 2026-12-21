@@ -6,15 +6,17 @@
 
 namespace vrx {
 // Logical phases of the v74 handTracking mode. Lenovo controls physical exposure.
-inline constexpr std::array<const char*, 6> kVrxWorldPurposes{
-    "iot", "hand", "object", "iobt", "mr_monochrome", "active_slots"};
+inline constexpr std::array<const char*, 8> kVrxWorldPurposes{
+    "iot", "hand", "object", "iobt", "mr_monochrome", "active_slots",
+    "constellation", "ambient_controller"};
 inline constexpr std::array<uint8_t, 4> kVrxFrameTags{1, 0, 1, 0};
 
 constexpr uint8_t VrxSlotMask(std::string_view purpose) {
-    if (purpose == "object") return 0x02;
+    if (purpose == "constellation") return 0x0a;
+    if (purpose == "object" || purpose == "ambient_controller") return 0x05;
     if (purpose == "iot" || purpose == "hand" || purpose == "iobt" ||
             purpose == "mr_monochrome") return 0x05;
-    if (purpose == "active_slots") return 0x07;
+    if (purpose == "active_slots") return 0x0f;
     return 0;
 }
 
@@ -38,7 +40,7 @@ constexpr bool VrxMrPairAllowed(uint64_t left, uint64_t right, uint32_t left_ns,
 constexpr int VrxSlotForFrame(uint8_t mask, int64_t tracking_frame) {
     if (tracking_frame < 0) return -1;
     const int slot = static_cast<int>(tracking_frame % 4);
-    return (mask & 0x07 & (1u << slot)) ? slot : -1;
+    return (mask & (1u << slot)) ? slot : -1;
 }
 
 constexpr int VrxExposureSlot(uint8_t mask, int64_t counter, bool fixed_pulse) {

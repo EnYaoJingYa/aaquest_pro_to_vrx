@@ -159,6 +159,8 @@ def pins():
     ext = ROOT / "src/system_ext"
     gateway = json.loads(read_file(ext / "pose_gateway/toolchain.lock.json"))
     groups = {"gateway": gateway["sdk"]}
+    camera = json.loads(read_file(ext / "camera_backend/build2-ordinary-lock.json"))
+    groups["camera"] = {LIB + "/32/" + k: v for k, v in camera["driver_runtime"].items()}
     controller = json.loads(read_file(ext / "controller-local-toolchain-lock.json"))
     groups["controller"] = {NDK + "/" + r["path"]: r["sha256"] for r in controller["ndk"]["files"]}
     overlay = json.loads(read_file(ROOT / "src/odm/controller_session/ndk-overlay.lock.json"))

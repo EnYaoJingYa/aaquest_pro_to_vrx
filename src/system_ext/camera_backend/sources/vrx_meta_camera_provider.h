@@ -10,7 +10,9 @@ namespace vendor::oculus::hardware::sensors::V1_0 {
 // a complete declaration and endpoint in vrx_meta_camera_endpoint.h/.cpp.
 struct ICameraStreamControlTarget : IBase {};
 struct ICameraProviderClient : IBase {};
-struct IMuxModeTransitionCallback : IBase {};
+struct IMuxModeTransitionCallback : IBase {
+    virtual Return<void> handleMuxModeTransitionResult(uint8_t, uint16_t, Result) = 0;
+};
 struct ChannelSettings { hidl_vec<uint32_t> channels; };
 struct FrameRateSettings;
 struct PurposeMetadata {
@@ -107,7 +109,14 @@ public:
     virtual meta::ChannelSettings Channels() const = 0;
     virtual int CameraMuxCatalog(meta::hidl_string& output) const = 0;
     using MuxSelection = std::variant<uint8_t, std::string_view>;
-    virtual meta::Result SelectMuxMode(const meta::hidl_string& system, MuxSelection mode) const = 0;
+    struct MuxUpdate {
+        uint16_t sequence = 0;
+        uint8_t index = 0;
+        std::array<std::shared_ptr<WorldMux::Observer>, 32> observers{};
+        std::array<::android::sp<meta::IMuxModeTransitionCallback>, 8> subscribers{};
+    };
+    virtual meta::Result SelectMuxMode(const meta::hidl_string& system, MuxSelection mode,
+                                       MuxUpdate& update) = 0;
     virtual void RegisterMuxCallback(const ::android::sp<meta::ICameraProviderClient>&,
         const meta::hidl_string&, const ::android::sp<meta::IMuxModeTransitionCallback>&) = 0;
 };

@@ -24,9 +24,17 @@ def verify(run_id: str) -> dict:
             receipt["service"]["sha256"] == sha256(service.read_bytes()).hexdigest(),
             "The service receipt does not match this build")
     check_embedded(service, catalog)
-    mode = json.loads(catalog)["cameraSystems"]["worldTracking"]["modes"][0]
+    modes = json.loads(catalog)["cameraSystems"]["worldTracking"]["modes"]
+    require(len(modes) == 2 and {m["name"] for m in modes} == {"handTracking", "handsAndControllers"},
+            "Missing camera operation mode")
+    for mode in modes:
+        slots = {item["name"]: item["slots"] for item in mode["purposes"]}
+        require(slots.get("constellation") == [1, 3] and slots.get("ambient_controller") == [0, 2]
+                and mode["capabilities"]["constellation_led"]["slots"] == [1, 3],
+                "Controller observation schedule mismatch")
     return {"run_id": run_id, "catalog_bytes": len(catalog), "embedded": True,
-            "mode": mode["name"], "fidelities": mode["fidelities"], "runtime_verified": False}
+            "modes": [{key: m[key] for key in ("name", "purposes", "fidelities")} for m in modes],
+            "runtime_verified": False}
 
 
 def main() -> None:

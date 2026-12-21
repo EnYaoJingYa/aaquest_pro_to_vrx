@@ -77,22 +77,26 @@ struct MetaCameraFmqSourceConfig {
     // VRX 1154 configures its native stereo peer matcher to align mid-exposure
     // in the shared camera clock. Pair and publish at that same phase.
     bool align_exposure_midpoints = false;
-    bool watch_iot_start = false;
+    bool watch_iot_progress = false;
     size_t CameraCount() const { return 2 * streams.size(); }
 };
 
 // The SDK may supply both stereo readers continuously without a single
 // publishable IOT frame set. Measure only time with a free, healthy FMQ.
-struct IotFirstFrame {
-    uint64_t since_ms = 0, last_ms = 0;
-    bool Expired(uint64_t now, bool writable) {
+struct IotPublicationProgress {
+    uint64_t since_ms = 0, last_ms = 0, observed = 0;
+    bool Expired(uint64_t now, bool writable, uint64_t commits) {
         if (!writable || !now) {
             since_ms = last_ms = 0;
             return false;
         }
-        if (!last_ms || now < last_ms || now - last_ms > 1000) since_ms = now;
+        // ReturnFrames normally polls every 20 ms. A long scheduling gap
+        // cannot prove that the channel stayed empty throughout that gap.
+        if (!last_ms || now < last_ms || now - last_ms > (commits ? 200u : 1000u)
+                || commits != observed) since_ms = now;
+        observed = commits;
         last_ms = now;
-        return now - since_ms >= 3000;
+        return now - since_ms >= (commits ? 450u : 3000u);
     }
 };
 
@@ -136,12 +140,16 @@ private:
     int StartLocked();
     int StopLocked();
     void SignalIotStall(uint64_t now);
-    IotFirstFrame first_frame_{}; // control_ and the existing return worker
+    IotPublicationProgress progress_{}; // control_ and the existing return worker
     uint64_t fault_since_ms_ = 0, last_signal_ms_ = 0;
     bool iot_start_failed_ = false;
     unsigned capture_reopens_ = 0;
     unsigned returned_since_start_ = 0;  // guarded by control_
-    std::atomic<unsigned> committed_since_start_{0};
+    std::atomic<uint64_t> committed_since_start_{0};
+    // Count drops between complete IOT packets. Only read under publication_.
+    struct IotDrops {
+        uint64_t clock = 0, unmatched = 0, phase = 0, rejected = 0, queue = 0;
+    } drops_{};
     struct CaptureSlot {
         MetaCameraFmqSource* source = nullptr;
         size_t index = 0;

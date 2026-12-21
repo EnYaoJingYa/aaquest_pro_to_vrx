@@ -73,14 +73,14 @@ public final class ControllerPairActivity extends Activity {
                 .putInt(MAGIC).putInt(op).putInt(side).array());
     }
 
-    /** An explicit Quest CMS discovery opens a notification, never a bind window. */
+    /** A CMS scan does not tell us which controller is already paired. */
     static final class Watcher implements AutoCloseable {
         private volatile boolean closed;
         private volatile LocalSocket socket;
         void start(Context app) {
             NotificationManager service = app.getSystemService(NotificationManager.class);
             service.createNotificationChannel(new NotificationChannel(CHANNEL,
-                    tr("手柄配对", "Controller pairing"), NotificationManager.IMPORTANCE_HIGH));
+                    tr("手柄管理", "Controller management"), NotificationManager.IMPORTANCE_HIGH));
             new Thread(() -> {
                 long last = -30000;
                 while (!closed) {
@@ -94,9 +94,9 @@ public final class ControllerPairActivity extends Activity {
                             last = now;
                             service.notify(NOTICE, new Notification.Builder(app, CHANNEL)
                                     .setSmallIcon(android.R.drawable.ic_menu_manage)
-                                    .setContentTitle(tr("配对联想 VRX 手柄", "Pair VRX controllers"))
-                                    .setContentText(tr("点此选择手柄。左手 X + 三横键，右手 B + 方形键。",
-                                            "Select a hand. Left X + Menu, right B + square."))
+                                    .setContentTitle(tr("联想 VRX 手柄", "Lenovo VRX controllers"))
+                                    .setContentText(tr("点此查看左右手柄的连接和配对状态。",
+                                            "Check connection and pairing for each controller."))
                                     .setContentIntent(entry(app)).setAutoCancel(true)
                                     .setTimeoutAfter(60000).build());
                         }
@@ -145,7 +145,7 @@ public final class ControllerPairActivity extends Activity {
     // VRX face as seen from above. The right controller has A/B and a square key.
     private final class Pad extends View {
         final boolean left;
-        boolean pairing, live;
+        boolean pairing;
         final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
         Pad(int i) {
             super(ControllerPairActivity.this);
@@ -179,8 +179,8 @@ public final class ControllerPairActivity extends Activity {
                 pen.setColor(pressed ? BG : INK);
                 c.drawText(left ? (i==0 ? "Y" : "X") : (i==0 ? "A" : "B"), x, 84, pen);
             }
-            disc(c, 0, 112, 16, live ? BG : ACCENT);
-            pen.setColor(live ? INK : BG);
+            disc(c, 0, 112, 16, pairing ? ACCENT : BG);
+            pen.setColor(pairing ? BG : INK);
             pen.setStrokeWidth(2.5f);
             if (left) {
                 for (int y = 107; y<=117; y+=5) c.drawLine(-8,y,8,y,pen);
@@ -203,7 +203,7 @@ public final class ControllerPairActivity extends Activity {
         root.setPadding(dp(18), dp(12), dp(18), dp(16));
         scroll.addView(root, -1, -2);
         text(root, tr("联想 VRX 手柄", "Lenovo VRX controllers"), 25, INK).setTypeface(Typeface.DEFAULT_BOLD);
-        text(root, tr("每次配对一只。已配对的手柄只需开机。", "Pair one at a time. Power on a paired controller to reconnect."), 15, DIM);
+        text(root, tr("已配对的手柄按任意键即可激活。", "Press any button to wake a paired controller."), 15, DIM);
         LinearLayout row = new LinearLayout(this);
         root.addView(row, -1, -2);
         for (int i = 0; i < 2; i++) {
@@ -288,7 +288,6 @@ public final class ControllerPairActivity extends Activity {
             for (int i=0; i<2; i++) {
                 actions[i].setEnabled(false);
                 operations[i] = STATUS;
-                diagrams[i].live = false;
                 diagrams[i].pairing = false;
                 diagrams[i].invalidate();
                 states[i].setText(tr("状态未知", "Unavailable"));
@@ -302,17 +301,14 @@ public final class ControllerPairActivity extends Activity {
         for (int i=0; i<2; ++i) {
             boolean bound = (r[2] & (1 << i)) != 0;
             boolean live = r[3] >= 0 && (r[3] & (1 << i)) != 0;
-            boolean tracked = (r[7] & (1 << i)) != 0;
             boolean wait = active == i;
             diagrams[i].pairing = wait && r[4] == BIND;
-            diagrams[i].live = live;
             diagrams[i].invalidate();
             states[i].setText(wait ? (r[4] == BIND ? tr("配对中", "Pairing") : tr("正在解绑", "Unpairing"))
                     : !bound ? tr("未配对", "Not paired")
                     : r[3] < 0 ? tr("已配对 · 连接状态未知", "Paired · Connection unknown")
                     : !live ? tr("已配对 · 未连接", "Paired · Offline")
-                    : tracked ? tr("已连接 · 位姿已提交", "Connected · Pose sent")
-                    : tr("已连接 · 等待定位", "Connected · Locating"));
+                    : tr("无线已连接", "Radio connected"));
             int next = wait ? CANCEL : bound ? UNBIND : BIND;
             operations[i] = next;
             Button action = actions[i];
@@ -335,10 +331,14 @@ public final class ControllerPairActivity extends Activity {
             hint = tr("操作超时，请核对电池和手柄状态后再试。", "Timed out. Check batteries and controller status.");
         } else if (r[6] < 0 && r[6] != -125) {
             hint = tr("手柄操作未完成", "Controller operation failed") + " (" + r[6] + ")";
-        } else if (r[3] > 0 && (r[3] & ~r[7]) != 0) {
-            hint = tr("将手柄移到头显前方，保持灯环无遮挡。", "Move the controllers in front of the headset with the rings visible.");
+        } else if (r[2] == 0) {
+            hint = tr("请选择要配对的手柄。", "Select a controller to pair.");
+        } else if (r[3] < 0) {
+            hint = tr("正在读取连接状态。", "Checking the connection.");
+        } else if ((r[2] & ~r[3]) != 0) {
+            hint = tr("按一下未连接手柄上的任意按键即可激活。", "Press any button on the offline controller to wake it.");
         } else {
-            hint = tr("开机时长按左手三横菜单键或右手方形键约 2 秒。", "Hold left Menu or the right square button for 2 seconds to power on.");
+            hint = tr("已连接。请在头显前使用手柄。", "Connected. Use the controllers in view of the headset.");
         }
         footer.setText(hint);
     }

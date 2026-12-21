@@ -65,11 +65,8 @@ public:
         if (published != __atomic_load_n(head, __ATOMIC_ACQUIRE)) return -EAGAIN;
         last_ = next;
         if (!sample.stamp_ns || sample.stamp_ns <= stamp_) return -ESTALE;
-        float norm = 0;
-        for (float x : sample.rotation_xyzw) norm += x*x;
-        if (!(norm > 0.98f && norm < 1.02f)) return -EBADMSG;
-        for (float x : sample.gyro) if (!std::isfinite(x)) return -EBADMSG;
-        for (float x : sample.acceleration) if (!std::isfinite(x)) return -EBADMSG;
+        // The radio quaternion is not consumed. Keep button levels independent
+        // of malformed inertial vectors. The motion encoder validates both.
         stamp_ = sample.stamp_ns;
         result = sample;
         return 1;

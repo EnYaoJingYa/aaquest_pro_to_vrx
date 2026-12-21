@@ -17,8 +17,8 @@ sys.path[:0] = [str(HERE.parent / "native_services"), str(ROOT / "toolchain/loca
 from build_system_ext_native import member, sha_file, verify
 
 PINS = {
-    "etc/selinux/system_ext_sepolicy.cil": "b1ad98cd64ffe28477200d2cd1b9c8bd43ebccc0aeb7093c6f4901d1b3f2fbf7",
-    "etc/selinux/system_ext_sepolicy_and_mapping.sha256": "4dca0e237d572f25cd9a0e9ddf72e272788a758d58421a83bf137511623f62a8",
+    "etc/selinux/system_ext_sepolicy.cil": "3cc6e3cc01990a2116e084915c82cf4236809d0ddfb36d08bd7c6a08b3b154ed",
+    "etc/selinux/system_ext_sepolicy_and_mapping.sha256": "9a8be4e24b15d31166bc1951b236b8d5e96e4462dbf3c5ff9f8148e8c5c3e6a7",
     "etc/init/mrsystemservice.rc": "1ed1a3339d6218c51a29c6822b8d9662b3afba89dec0b83d99803a591cebe2ab",
     "etc/init/trackingservice.rc": "ac53bad551289553fdaf67362d904d05eae89bf2e9425fd8da999e6e02ca6fd3",
     "etc/selinux/system_ext_mac_permissions.xml": "370cb95e0b93a63625f9b88cea9f4bdc2b4deb2b7564cb95b54040fc41953365",
@@ -287,8 +287,8 @@ POLICY_ORDER = (
     "meta_dsp_property", "native_camera_validation", "devicecert_unavailable", "controller_unavailable",
     "hws_registration_policy", "controller_nordic_query", "meta_imu_service", "meta_camera_service",
     "tracking_clients_v244", "meta_iad_service", "nordic_source_v246", "nordic_allocator_v247",
-    "tracking_dsp_v262", "world_v274", "imu_mount_v284", "pose_gateway_policy_v296", "controller_head_aidl_v297",
-    "controller_mls_trust_v301", "controller_identity_cache", "quest_host_injection_policy_v327",
+    "tracking_dsp_v262", "world_v274", "imu_mount_v284", "controller_pairing",
+    "controller_mls_trust_v301", "controller_identity_cache",
     "complete_temp_formal_v332", "selinux_service_find_v338", "color_passthrough_v357", "four_log_fixes_v362",
 )
 

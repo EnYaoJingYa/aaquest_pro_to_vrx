@@ -1,4 +1,4 @@
-"""S1154 controller frames shared by the pose service, OpenXR and Guardian."""
+"""S1154 sensor geometry for Quest optical tracking, OpenXR and controller models."""
 from hashlib import sha256
 import json
 import math
@@ -12,7 +12,7 @@ SCTRL_PIN = "6d3273c9bddb538938c0e7cf0cd4a39edba4d5fa1d061f7e56e12000c1922a36"
 
 
 def factory_hands():
-    """Read the locked CMS records in the same left/right order as the pose stream."""
+    """Read the locked CMS records in the same left/right order as the radio adapter."""
     root = ROOT / "src/system_ext"
     key = "gateway_native/sources/vrx_controller_factory.h"
     source = (root / "controller" / key).read_bytes()
@@ -27,7 +27,7 @@ def factory_hands():
 
 
 def body_markers(raw):
-    """Return all 14 LED positions and outward normals per hand, in predicted body axes."""
+    """Return all 14 LED positions and outward normals per hand, in Quest controller body axes."""
     if sha256(raw).hexdigest() != SCTRL_PIN:
         raise ValueError("Unexpected S1154 controller geometry")
     records = factory_hands()
@@ -35,7 +35,7 @@ def body_markers(raw):
         rows = re.findall(field + rb":\s*\[([^\]]+)\]", raw)
         if len(rows) != 2:
             raise ValueError("Missing SCTRL marker array")
-        # SCTRL imu0 is right. CMS and the injection socket use left first.
+        # SCTRL imu0 is right. CMS and the adapter use left first.
         for hand, row in zip(records, reversed(rows), strict=True):
             values = [float(x) for x in row.split(b",")]
             if len(values) != 42 or [values[i:i+3] for i in range(0, 42, 3)] != hand[key]:
@@ -52,10 +52,23 @@ def body_markers(raw):
         h["ledMeters"], h["ledNormals"], strict=True)) for h in records)
 
 
+def ring_vertices(raw: bytes) -> tuple[tuple[tuple[float, ...], ...], ...]:
+    """Return physical outer LED positions in Quest slot order, left then right."""
+    rings = []
+    for hand, markers in enumerate(body_markers(raw)):
+        # Left starts on the inner row, right starts on the outer row.
+        leds = [p for p, _ in markers]
+        outer, inner = leds[1-hand::2], leds[hand::2]
+        if min(y-z for _, y, z in outer) <= max(y-z for _, y, z in inner):
+            raise ValueError("Unexpected S1154 outer ring")
+        rings.append(tuple(outer))
+    return tuple(rings)
+
+
 def tracking_profiles():
-    """Describe the same body as the injected pose. CMS retains raw ivctrl axes."""
+    """Use the controller IMU output basis for the v74 optical solver."""
     # Identity IMU and lens entries are part of the v74 parser contract.
-    # Optical/inertial estimation remains with SCTRL using its original calibration.
+    # S1154 returns physical units. No grip or aim transform belongs in the IMU stream.
     identity = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]
     profiles = []
     for markers in body_markers(SCTRL_CONFIG.read_bytes()):
@@ -95,6 +108,4 @@ def controller_frames():
             raise ValueError("Unexpected S1154 local frame")
         half = math.radians(pitch) / 2
         frames[role] = (math.sin(half), 0., 0., math.cos(half), *offset)
-    if frames["aim"][:4] != (0., 0., 0., 1.):
-        raise ValueError("Guardian contact projection requires the S1154 parallel aim axes")
     return frames

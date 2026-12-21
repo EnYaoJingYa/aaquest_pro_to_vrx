@@ -18,10 +18,13 @@ def fixture() -> dict:
     idle["name"] = "selfTrackedControllerTracking"
     idle["purposes"][1]["slots"] = []
     idle["fidelities"][0]["levelRange"] = [0, 0]
+    ruby = {"name": "rubyTracking", "configuration": "default", "frameTags": [1, 0, 1, 0],
+            "purposes": [{"name": "constellation", "slots": [1]}],
+            "capabilities": {"constellation_led": {"slots": [1]}}}
     return {"version": 3, "cameraSystems": {"worldTracking": {
         "niceEnabled": True, "configurations": {"default": {"slots": [
             {"label": f"{index}:0", "cameraIds": [0, 1, 2, 3]} for index in range(4)
-        ]}, "other": {}}, "modes": [mode, idle, {"name": "other"}],
+        ]}, "other": {}}, "modes": [mode, idle, ruby],
     }, "unrelated": {}}}
 
 
@@ -39,13 +42,21 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(list(rendered["cameraSystems"]), ["worldTracking"])
         tracking = rendered["cameraSystems"]["worldTracking"]
         self.assertEqual(list(tracking["configurations"]), ["default"])
-        self.assertEqual(len(tracking["modes"]), 1)
+        self.assertEqual([m["name"] for m in tracking["modes"]], ["handTracking", "handsAndControllers"])
+        self.assertEqual(tracking["modes"][0]["purposes"], tracking["modes"][1]["purposes"])
         mode = mode_of(rendered)
-        self.assertEqual([item["name"] for item in mode["purposes"]], list(PURPOSES))
+        self.assertEqual([item["name"] for item in mode["purposes"]],
+                         [*PURPOSES, "constellation", "ambient_controller"])
+        slots = {p["name"]: p["slots"] for p in mode["purposes"]}
+        self.assertEqual(slots["constellation"], [1, 3])
+        self.assertEqual(slots["ambient_controller"], [0, 2])
+        self.assertEqual(slots["active_slots"], [0, 1, 2, 3])
+        self.assertEqual(slots["object"], [0, 2])
+        self.assertEqual(mode["capabilities"]["constellation_led"]["slots"], slots["constellation"])
         self.assertEqual(mode["controlPurposes"], [])
         self.assertEqual({f["name"]: f["levelRange"] for f in mode["fidelities"]},
                          {"hands": [0, 4], "iot": [2, 5], "keyboard": [0, 0],
-                          "scene_reconstruction": [0, 0], "constellation": [0, 0], "iobt": [0, 0]})
+                          "scene_reconstruction": [0, 0], "constellation": [0, 4], "iobt": [0, 0]})
         self.assertEqual(mode["purposes"][1], {"name": "hand", "slots": [0, 2]})
         self.assertEqual(raw, fixture())
 
@@ -79,6 +90,12 @@ class CatalogTests(unittest.TestCase):
     def test_physical_slot_drift_refused(self) -> None:
         raw = fixture()
         mode_of(raw)["purposes"][0]["slots"] = [1, 2]
+        with self.assertRaises(ValueError):
+            transform(raw)
+
+    def test_reject_controller_label_on_ambient_frame(self) -> None:
+        raw = fixture()
+        raw["cameraSystems"]["worldTracking"]["modes"][2]["purposes"][0]["slots"] = [0]
         with self.assertRaises(ValueError):
             transform(raw)
 

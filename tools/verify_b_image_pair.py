@@ -106,6 +106,22 @@ def _check_system(row: dict) -> None:
             "Missing SYSTEM source runs")
 
 
+def _check_controller_tracking(row: dict, tree: dict) -> None:
+    """Verify the installed service input, independently of the build receipt."""
+    from recipes.images.system_b import build_system_b as system
+
+    original = ROOT / "inputs/quest_pro_v74/filesystem/system" / system.TRACKING.lstrip("/")
+    expected = system.tracking_config(original.read_bytes())
+    _expect(row, tracking_config_sha256=sha256(expected).hexdigest())
+    _expect(row["stages"]["tracking"], image_sha256=row["candidate_sha256"], e2fsck_exit=0, debugfs_exit=0)
+    _expect(tree["entries"][system.TRACKING], size=len(expected), mode="0o100644", uid=0, gid=0, links=1,
+            sha256=sha256(expected).hexdigest(),
+            xattrs=audit.digest_json([("security.selinux", system.TRACKING_ATTRS[3]["security.selinux"].hex())]))
+    require(system.WATCHDOG not in tree["entries"], "Unexpected watchdog service")
+    for key, path in system.PATHS.items():
+        _expect(tree["entries"][path], sha256=row["replacement_sha256"][key])
+
+
 def _check_system_ext(row: dict) -> None:
     from recipes.images.system_ext_b import build_system_ext_b as ext
 
@@ -365,10 +381,10 @@ def _check_current_ext_tree(ext, tree, row):
     require(ext.base.sha256(ext.QUEST) == ext.QUEST_SHA, "Stock SYSTEM_EXT changed")
     with ext.QUEST.open("rb") as stream:
         stock = audit.snapshot(audit.Volume(stream))
-    g = ext.guardian
     removed = set(plan["remove"] + plan["rmdir"])
-    installed = set(plan["members"]) | {"/usr", "/usr/keylayout", ext.KEYLAYOUT, g.APP + "/lib", g.DIR, g.LIB}
+    installed = set(plan["members"]) | {"/usr", "/usr/keylayout", ext.KEYLAYOUT}
     installed.add(ext.controller_models.APK)
+    installed.add(ext.display_rotation.APK)
     installed.update(ext.controller_prompts.PATHS.values())
     original = stock["entries"]
     require(removed <= original.keys(), "Unexpected stock removal")
@@ -385,7 +401,7 @@ def _check_current_ext_tree(ext, tree, row):
         require(saved == actual, "Unexpected stock mutation: " + name)
     groups = [[pair for pair in group if pair[0] not in removed] for group in stock["owners"]]
     retained = sorted(group for group in groups if len(group) > 1)
-    live = [[pair for pair in group if pair[0] != g.LIB] for group in tree["owners"]]
+    live = tree["owners"]
     require(retained == sorted(group for group in live if len(group) > 1), "Stock shared pages changed")
 
 
@@ -413,6 +429,9 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
         _expect(row, **{prefix + "sha256": digest, prefix + "bytes": size})
         with image.open("rb") as stream:
             tree = audit.snapshot(audit.Volume(stream))
+        if partition == "system_b":
+            _check_system(row)
+            _check_controller_tracking(row, tree)
         if partition == "odm_b":
             from recipes.images.odm_apex import build_xr_apex as xr
             _check_odm(row, image.parent)
@@ -446,19 +465,16 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
                 prop = audit.Volume(stream).inode_at("/etc/build.prop").open().read()
             _expect(row["geometry_change"], slice_count_y=1, viewport_width=4560,
                     properties_sha256=sha256(prop).hexdigest())
-            settings = product.VIEWPORT + b"\n" + product.SLICE_COUNT
-            if "auto_stationary" in row["geometry_change"]:
-                _expect(row["geometry_change"], auto_stationary=False)
-                settings = product.VRX_SETTINGS
+            settings = product.VRX_SETTINGS
             original = prop.replace(settings,
                                     b"ro.ovr.timewarpViewportWidth=3600").replace(
                                         b"persist.sys.usb.config=adb\n", b"persist.sys.usb.config=none\n")
-            require(sha256(original).hexdigest() == product.PROP_SHA and product.vrx_properties(original).replace(product.VRX_SETTINGS, settings) == prop,
+            require(sha256(original).hexdigest() == product.PROP_SHA and product.vrx_properties(original) == prop,
                     "Unexpected PRODUCT timewarp or unrelated property change")
         if partition == "system_ext_b":
-            require(all(key in row for key in ("controller_sha256", "camera_sha256", "guardian_mr_button",
+            require(all(key in row for key in ("controller_sha256", "camera_sha256",
                                                "keylayout_sha256", "config_run", "imu_run", "controller_models",
-                                               "controller_prompts")),
+                                               "controller_prompts", "display_rotation")),
                     "Incomplete SYSTEM_EXT receipt")
             _expect(tree["entries"]["/bin/vrx-controller-scaffold"], sha256=row["controller_sha256"])
             from recipes.images.system_ext_b import build_system_ext_b as ext
@@ -467,8 +483,13 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
             with image.open("rb") as stream:
                 volume = audit.Volume(stream)
                 ext.geometry.verify_installed_profiles(volume.inode_at("/bin/vrx-controller-scaffold").open().read())
+                ext.verify_stock_guardian(volume)
                 models = ext.controller_models.verify(volume)
                 prompts = ext.controller_prompts.verify(volume)
+                rotation = ext.display_rotation.verify(volume)
+            require(rotation == row["display_rotation"], "Display rotation overlay mismatch")
+            _expect(tree["entries"][ext.display_rotation.APK], mode="0o100644", uid=0, gid=0,
+                    sha256=rotation["sha256"], xattrs=tree["entries"]["/overlay/VrxXrcbPackageVisibility.apk"]["xattrs"])
             require(prompts == row["controller_prompts"], "Controller prompt overlay mismatch")
             for path, item in prompts.items():
                 _expect(tree["entries"][path], mode="0o100644", uid=0, gid=0,
@@ -488,23 +509,6 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
                 camera = ext.sources.private_camera(row["camera"])[ext.CAMERA[1:]]
                 require(audit.stream_sha(camera)[0] == row["camera_sha256"], "Camera receipt mismatch")
                 _expect(tree["entries"][ext.CAMERA], sha256=row["camera_sha256"])
-            if "guardian_mr_button" in row:
-                with image.open("rb") as stream:
-                    verified = ext.guardian.verify(audit.Volume(stream))
-                require(verified == row["guardian_mr_button"], "Guardian native adaptation mismatch")
-                _expect(tree["entries"][ext.guardian.LIB], mode="0o100644", uid=0, gid=0,
-                        sha256=verified["library_sha256"])
-                g = ext.guardian
-                pairs = [group for group in tree["owners"]
-                         if any(path == g.LIB for path, _ in group)]
-                expected = [sorted([(g.APK, g.HEADER // g.PAGE + i), (g.LIB, i)])
-                            for i in range(verified["shared_pages"] + len(g.CHANGED)) if i not in g.CHANGED]
-                require(tree["shared_blocks"] and pairs == sorted(expected),
-                        "Unexpected physical page sharing in Guardian library")
-                apk_label = tree["entries"][g.APK]["xattrs"]
-                _expect(tree["entries"][g.LIB], xattrs=apk_label)
-                for directory in (g.APP + "/lib", g.DIR):
-                    _expect(tree["entries"][directory], mode="0o40755", uid=0, gid=0, xattrs=apk_label)
             if "keylayout_sha256" in row:
                 require(audit.stream_sha(ext.KEY_SOURCE)[0] == row["keylayout_sha256"], "GPIO source changed")
                 _expect(tree["entries"][ext.KEYLAYOUT], mode="0o100644", uid=0, gid=0,

@@ -33,7 +33,7 @@ constexpr char kDescriptor[] = "vendor.shadowcreator.hardware.nordic@1.0::INordi
 
 // Transaction identifiers from the corresponding VRX 1154 BpHwNordic methods.
 enum class Query : uint32_t {
-    start = 2, memory = 3, bind = 7, unbind = 8, cancel = 9, binding = 10,
+    start = 2, memory = 3, bind = 7, unbind = 8, cancel = 9, binding = 10, vibration = 11,
     serial = 17, connection = 18, battery = 19, mac = 25
 };
 
@@ -301,5 +301,22 @@ int QueryNordicBattery(NordicControllerSlot slot, uint8_t& percent) {
     Parcel reply;
     err = ReadReply(binder, Query::battery, static_cast<int32_t>(slot), reply, level);
     return DecodeNordicBatteryReply(err, level, percent);
+}
+// BpHwNordic::_hidl_Nordic_Set_Vibration (0x2b1a8), int32 -> int32.
+int SendNordicPulse(unsigned hand, uint64_t expected, uint32_t word) {
+    if (hand > 1 || (word & 1u) != hand || !expected) return -EINVAL;
+    NordicControllerAddress mac{};
+    bool unavailable = false;
+    int rc = QueryNordicAddress(hand ? NordicControllerHand::right : NordicControllerHand::left,
+                                mac, unavailable);
+    if (rc) return rc;
+    uint64_t live = 0;
+    for (uint8_t byte : mac) live = (live << 8) | byte;
+    if (unavailable || live != expected) return -ENOTCONN;
+    sp<IBinder> binder;
+    if ((rc = GetNordic(binder))) return rc;
+    Parcel reply;
+    int32_t result = -1;
+    return Request(binder, Query::vibration, static_cast<int32_t>(word), reply, result);
 }
 }  // namespace vrx

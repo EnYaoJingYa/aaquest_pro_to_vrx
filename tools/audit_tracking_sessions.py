@@ -235,21 +235,6 @@ class BoundaryTrace:
         if self.active is None:
             return
         row = self.sessions[self.active]
-        brush = re.search(r"VrxCompat boundary event=(\w+) slot=(0|1|57) ink=([01]) "
-                          r"plane_mm=(-?\d+) hit_mm=(-?\d+)\b", line)
-        if brush:
-            event, slot, ink, plane, hit = brush.groups()
-            sample = {"time": ts, "event": event, "hand": {"1": 0, "57": 1}.get(slot)}
-            if ink == "1":
-                sample["plane_mm"] = int(plane)
-                if self.confirmed_m is not None:
-                    sample["minus_confirmed_mm"] = int(plane) - round(self.confirmed_m*1000)
-            if event in ("stroke_start", "rejoin", "plane_conflict"):
-                sample["hit_mm"] = int(hit)
-                if event == "plane_conflict" and self.confirmed_m is not None:
-                    sample["hit_minus_confirmed_mm"] = int(hit) - round(self.confirmed_m*1000)
-            row.setdefault("brush_events", []).append(sample)
-            return
         lost = re.search(r"pose_timeout hand=([01])\b", line)
         if lost:
             hand = int(lost[1])
@@ -419,7 +404,8 @@ def audit(log, snapshots):
     camera = []
     image_losses = []
     frame_reports = []
-    sctrl_gaps, resumed, rgb_starts = [], [], []
+    controller_path = collections.Counter()
+    imu_hands = set()
     # ADB can replay the buffer after a reconnect. Deduplicate only the
     # diagnostic records we count, retaining PID, TID and frame IDs.
     seen = set()
@@ -436,18 +422,19 @@ def audit(log, snapshots):
                                             "component enabled cannot be changed;",
                                             "Kicked off bulk re-registration",
                                             "oculus_boundary_set_up_events_", "VrxCompat input hand=",
-                                            "VrxCompat floor_ray ", "VrxCompat boundary event=",
-                                            "Failed to send ", "OEM first pose hand=",
-                                            "OEM pose fault hand=", "QVR no 6DoF progress while requested",
-                                            "Image delta time is abnormal:", "OEM pose resumed hand=",
-                                            "started color=rgb", "ctrlr det: no ctrlr", "HandShank client active=",
+                                            "VrxCompat floor_ray ",
+                                            "Failed to send ", "controller camera request purpose=",
+                                            "VRXTrace ControllerIMU delivered ", "VrxCompat imu hand=",
+                                            "Creating RemoteConstellationTrackedDevice", "VrxCompat spots frame=",
+                                            "started color=rgb",
                                             "SYSTEM_SHOULD_USE_GUARDIAN_RAY",
                                             "Updating user-preferred floor height from ",
                                             "ControllerPosePrediction:",
                                             "native read stopped", "fault stage=release",
                                             "Stop imu stream command failed", "VrxMetaImu",
                                             "Camera running ahead of IMU!", "tracking center skew_ns=",
-                                            "tracking fault cause=",
+                                            "tracking fault cause=", "iot publication stalled ",
+                                            "head sample unpositioned ",
                                             "native tracking stage=", "head session reset reason=",
                                             "Loss of 6DoF due to lack of image data",
                                             "FPS=", *markers)):
@@ -483,26 +470,24 @@ def audit(log, snapshots):
         boundary.feed(timestamp, line)
         travel.feed(line)
         hands_trace.feed(timestamp, line)
-        if "SCTRL" in line:
-            gap = re.search(r"Image delta time is abnormal: ([0-9]+(?:\.\d+)?)", line)
-            if gap:
-                sctrl_gaps.append({"time": timestamp, "ms": round(float(gap[1])*1000, 3)})
-            if "ctrlr det: no ctrlr" in line:
-                counts["sctrl_no_detection_reports"] += 1
-        if "started color=rgb" in line and "VrxMetaColorStream" in line:
-            rgb_starts.append(timestamp)
-        if "HandShank client active=" in line:
-            counts["handshank_registered" if "active=true" in line else "handshank_released"] += 1
-        pose = re.search(r"OEM pose resumed hand=([01]) gapMs=(\d+)", line)
-        if pose:
-            resumed.append({"time": timestamp, "hand": int(pose[1]), "gap_ms": int(pose[2])})
+        if "Creating RemoteConstellationTrackedDevice" in line:
+            controller_path["device_created"] += 1
+        if "VrxCompat spots frame=" in line:
+            controller_path["pulse_observations"] += 1
+        if "TrackingFidelityService: Request(s)=" in line and re.search(r"\bconstellation:[1-4]\b", line):
+            controller_path["positive_fidelity_requests"] += 1
+        req = re.search(r"controller camera request purpose=(constellation|ambient_controller) known=(\d+) mask=(\d+)", line)
+        if req:
+            mask = 10 if req[1] == "constellation" else 5
+            key = req[1] + "_requests" if req[2] == "1" and int(req[3]) == mask else "rejected_requests"
+            controller_path[key] += 1
+        written = re.search(r"VRXTrace ControllerIMU delivered .*?hand=([01]) seq=[1-9]\d* .*?wake=0\b", line)
+        if written:
+            imu_hands.add(int(written[1]))
+        if "VrxCompat imu hand=" in line:
+            controller_path["imu_diagnostics"] += 1
         if "QVRServiceTrackerNative:" in line and " frame to 6dof" in line and "Failed to send " in line:
             counts["qvr_6dof_send_failure"] += 1
-        for text, key in (("OEM first pose hand=", "controller_first_pose"),
-                          ("OEM pose fault hand=", "controller_pose_fault"),
-                          ("QVR no 6DoF progress while requested", "qvr_client_reopen")):
-            if text in line:
-                counts[key] += 1
         passthrough.feed(timestamp, line)
         # A native restart result only acknowledges Start, not image delivery.
         # Keep raw error, translated error and consumer backpressure separate.
@@ -519,6 +504,12 @@ def audit(log, snapshots):
         if restart:
             camera.append({"time": timestamp, "stage": "capture_fault", "status": int(restart[1]),
                            "attempt": int(restart[2]), "result": int(restart[3]), "retained": int(restart[4])})
+        if "iot publication stalled " in line:
+            fields = re.findall(r"\b(commits|idle_ms|clock|unmatched|phase|rejected|queue)=(\d+)", line)
+            camera.append({"time": timestamp, "stage": "iot_publication_stall",
+                           **{k: int(v) for k, v in fields}})
+        if "head sample unpositioned " in line:
+            counts["unpositioned_head_reports"] += 1
         if "Loss of 6DoF due to lack of image data" in line:
             image_losses.append(timestamp)
         if "head session reset reason=" in line:
@@ -590,6 +581,7 @@ def audit(log, snapshots):
     progress = HeadProgress()
     valid = 0
     samples = 0
+    worn = collections.Counter()
     cached = collections.Counter()
     for raw in snapshots:
         if not raw.strip():
@@ -604,6 +596,16 @@ def audit(log, snapshots):
         travel.sample(row)
         if "mWakefulness=Awake" in head and "Tracking Level:" in head:
             samples += 1
+            if row.get("mounted") is True and row.get("session") and not row.get("transport_gap"):
+                worn["samples"] += 1
+                if reported:
+                    worn["6dof"] += 1
+                    for side in ("left", "right"):
+                        data = row.get("controllers", {}).get(side, {})
+                        age = data.get("relative_age_ms")
+                        if (data.get("reported_valid") is True and type(age) in (float, int)
+                                and abs(age) <= 250):
+                            worn[side + "_fresh"] += 1
             for side, data in row.get("controllers", {}).items():
                 if (side in ("left", "right") and data.get("reported_valid") is True
                         and data.get("relative_age_ms", 0) > 250):
@@ -611,6 +613,13 @@ def audit(log, snapshots):
             if reported:
                 valid += 1
         for event in row["events"]:
+            if event["event"] == "Loss of 6DoF due to lack of image data":
+                # TrackingService keeps a short event history after logcat
+                # rolls over. Repeated snapshots describe the same outage.
+                loss = event["ts"] / 1_000_000
+                if not any(abs(loss - seen_loss) < .01 for seen_loss in image_losses):
+                    image_losses.append(loss)
+                continue
             if event["event"] == "LocalizationAttempt":
                 state = event.get("additional_data") or {}
                 if isinstance(state.get("loc_success"), bool):
@@ -633,19 +642,15 @@ def audit(log, snapshots):
     for t, value in frame_reports:
         group = "no_stop" if split is None else ("before_stop" if t < split else "from_stop")
         stale[group][value] += 1
-    # SCTRL's image delta is a shared input interval. Never attribute a
-    # particular hand's Lost status to RGB startup based on timing alone.
-    for gap in sctrl_gaps:
-        next_rgb = next((t for t in rgb_starts if 0 <= t - gap["time"] <= 1), None)
-        if next_rgb is not None:
-            gap["next_rgb_start_ms"] = round((next_rgb - gap["time"])*1000)
     return {"awake_samples": samples, "reported_6dof_samples": valid,
-            "sctrl_image_gaps": sctrl_gaps, "oem_pose_resumptions": resumed,
+            "mounted_tracking": {k: worn[k] for k in ("samples", "6dof", "left_fresh", "right_fresh")},
+            "controller_driver": {"observed": dict(controller_path), "imu_written_hands": sorted(imu_hands),
+                                  "alignment_verified": False},
             "head_progress": progress.report(), "to_3dof": transitions,
             "camera_events": camera, "imu_events": imu_events,
             "image_losses": [{"time": t, "tracking_stops_prior_2s": sum(
                 e["stage"] == "read_stop" and 0 <= t - e["time"] <= 2 for e in camera)}
-                for t in image_losses],
+                for t in sorted(image_losses)],
             "vrapi_stale_histogram_89_91_of_90": dict(stale),
             "events": dict(counts), "max_watchdog_delay_ms": worst,
             "immutable_component_requests": dict(component_events),

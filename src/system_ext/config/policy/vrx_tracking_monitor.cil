@@ -1,8 +1,3 @@
-(allow vrx_controller_scaffold oculus_prop (file (read getattr map open)))
-(allow vrx_controller_scaffold tracking_service (service_manager (find)))
-(allow trackingserver vrx_controller_scaffold (fd (use)))
-(allow trackingserver vrx_controller_scaffold (fifo_file (write getattr)))
-
 ; Only the camera HAL can publish the IOT startup fault heartbeat.
 (type vrx_iot_stall_prop)
 (roletype object_r vrx_iot_stall_prop)
@@ -13,4 +8,3 @@
 (allow vrx_meta_camera_hal vrx_iot_stall_prop (file (read getattr map open)))
 (allow vrx_meta_camera_hal property_socket (sock_file (write)))
 (allow vrx_meta_camera_hal init (unix_stream_socket (connectto)))
-(allow vrx_controller_scaffold vrx_iot_stall_prop (file (read getattr map open)))

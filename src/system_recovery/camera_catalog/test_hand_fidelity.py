@@ -101,7 +101,7 @@ class HandFidelityTests(unittest.TestCase):
         cls.tracking = json.loads(current_catalog())["cameraSystems"]["worldTracking"]
 
     def test_idle_active_and_resume(self):
-        mode, = self.tracking["modes"]
+        mode = self.tracking["modes"][0]
         self.assertEqual(self.tracking["configurations"][mode["configuration"]]["frameRateVariant"],
                          "utility")
         # The two startup requests differ by iobt:0. Positive hand requests
@@ -115,8 +115,20 @@ class HandFidelityTests(unittest.TestCase):
         self.assertLess(score, 0)  # no handTrackingExtraSlots on this rig
 
     def test_positive_minimum_excludes_the_only_mode_when_idle(self):
-        mode, = self.tracking["modes"]
+        mode = self.tracking["modes"][0]
         active_only = dict(mode, fidelities=[dict(name="hands", levelRange=[1, 4]),
                                             dict(name="iot", levelRange=[2, 5])])
         request = dict(hands=0, keyboard=0, scene_reconstruction=0, constellation=0)
         self.assertEqual(choose(self.service, active_only, request), (1, -(1 << 31)))
+
+    def test_controller_request_with_or_without_hand_tracking(self):
+        base, combined = self.tracking["modes"]
+        for hands in (0, 1, 4):
+            for level in (0, 1, 2, 3, 4):
+                request = dict(hands=hands, constellation=level, keyboard=0, iobt=0)
+                if hands and level:
+                    self.assertEqual(choose(self.service, base, request), (1, -(1 << 31)))
+                    mode = combined
+                else:
+                    mode = base
+                self.assertEqual(choose(self.service, mode, request), (0, 10 * len(request)))

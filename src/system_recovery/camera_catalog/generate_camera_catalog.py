@@ -67,15 +67,42 @@ def transform(config: dict) -> bytes:
     # request. A range including zero permits idle without starting a hand
     # client. TrackingService owns start/stop and the user's opt-in.
     # Level 5 needs extra automatic exposures. The VRX odd slots are IR pulses.
-    fidelities = [{"name": "hands", "levelRange": [idle_hands[0], hands[1]]}, iot]
+    # Keep the v74 name and mode index. Both VRX short exposures have
+    # real illuminations, like the Hollywood handsAndControllers schedule.
+    # The stock Pro rubyTracking mode establishes the local purpose name,
+    # tag and slot convention. No Quest 2 firmware is a build dependency.
+    ruby = exactly_one(tracking["modes"], "rubyTracking")
+    infrared = exactly_one(ruby["purposes"], "constellation")
+    require(ruby["configuration"] == mode["configuration"] and ruby["frameTags"] == mode["frameTags"]
+            and infrared == {"name": "constellation", "slots": [1]}
+            and ruby["capabilities"]["constellation_led"]["slots"] == [1],
+            "Unexpected donor controller exposure layout")
+    pulses = [slot for slot, tag in enumerate(mode["frameTags"]) if tag == 0]
+    automatic = purposes[0]["slots"]
+    layout_slots = {"object": automatic, "active_slots": list(range(len(mode["frameTags"])))}
+    purposes = [{**p, "slots": layout_slots.get(p["name"], p["slots"])} for p in purposes]
+    purposes.append({**infrared, "slots": pulses})
+    # The companion ambient stream is independent of IR, as in Eureka.
+    purposes.append({"name": "ambient_controller", "slots": automatic})
+    fidelities = [{"name": "hands", "levelRange": [idle_hands[0], hands[1]]}, iot,
+                  {"name": "constellation", "levelRange": [0, 4]}]
     # An omitted feature costs -1000 even for a request to leave it disabled.
     # Never advertise active support for these additional v74 startup requests.
     fidelities.extend({"name": name, "levelRange": [0, 0]}
-                      for name in ("keyboard", "scene_reconstruction", "constellation", "iobt"))
+                      for name in ("keyboard", "scene_reconstruction", "iobt"))
+    # QVR owns physical exposure and the VRX radio owns LED timing.
+    # No writable SyncBoss exposure endpoint is offered to clients.
+    base = {**mode, "purposes": purposes, "controlPurposes": [],
+            "capabilities": {"constellation_led": {"slots": pulses}}, "fidelities": fidelities}
+    # v74's dual-request filter requires positive minima for BOTH features.
+    # The client selects a logical mode without changing the OV7251 schedule.
+    combined = {**base, "name": "handsAndControllers", "fidelities": [
+        {**feature, "levelRange": [1, feature["levelRange"][1]]}
+        if feature["name"] in {"hands", "constellation"} else feature for feature in fidelities]}
     catalog = {"version": config["version"], "cameraSystems": {"worldTracking": {
         "niceEnabled": tracking["niceEnabled"],
         "configurations": {"default": layout},
-        "modes": [{**mode, "purposes": purposes, "controlPurposes": [], "fidelities": fidelities}],
+        "modes": [base, combined],
     }}}
     rendered = json.dumps(catalog, separators=(",", ":"), ensure_ascii=True)
     return rendered.encode("ascii")

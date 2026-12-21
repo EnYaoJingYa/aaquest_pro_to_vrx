@@ -110,13 +110,18 @@ int MapVrx1154IotFrames(std::span<const MetaCameraCapturedPair> frames,
         if (pair.lease.native_frame < 0) return -EPROTO;
         const auto& metadata = pair.lease.native_metadata;
         if (!pair.capture_processing_ns || !pair.secondary_capture_processing_ns ||
+                !metadata.primary_sensitivity_iso || *metadata.primary_sensitivity_iso <= 0 ||
+                !pair.timing.exposure_duration_ns ||
                 !pair.timing.exposure_midpoint_native_ns || !metadata.secondary_timestamp ||
                 !metadata.secondary_exposure || !metadata.secondary_exposure->duration_ns)
             return -ENODATA;
         const auto& sample = *metadata.secondary_exposure;
         if (sample.sensitivity_iso <= 0) return -ENODATA;
         const bool pulse = VrxFixedPulse(sample.duration_ns, sample.sensitivity_iso);
-        if (i && pulse != fixed_pulse) return -EAGAIN;
+        // All four actual sensor exposures must agree. A switch in the
+        // middle of a stereo pair must not label ambient pixels as LEDs.
+        if (pulse != VrxFixedPulse(pair.timing.exposure_duration_ns, *metadata.primary_sensitivity_iso) ||
+                (i && pulse != fixed_pulse)) return -EAGAIN;
         fixed_pulse = pulse;
         const uint64_t half_duration = sample.duration_ns / 2;
         if (*metadata.secondary_timestamp > std::numeric_limits<uint64_t>::max() - half_duration)
@@ -131,8 +136,6 @@ int MapVrx1154IotFrames(std::span<const MetaCameraCapturedPair> frames,
     // Type 10 is the common generic type written by the original Syncboss
     // v2 producer; the actual slot is a separate field in the FrameSet.
     MetaCameraFrameSetMapping ready{};
-    ready.mode_index = kVrxIotModeIndex;
-    ready.mode_sequence_id = 0;  // One fixed logical mode, no transition.
     ready.slot_index = static_cast<uint8_t>(slot);
     ready.frame_type = 10;
     ready.frame_tag = kVrxFrameTags[slot];
@@ -143,13 +146,20 @@ int MapVrx1154IotFrames(std::span<const MetaCameraCapturedPair> frames,
 void BindWorldPurpose(MetaCameraEndpointConfig& endpoint, std::string_view purpose) {
     endpoint.world_purpose = purpose;
     // Copies of the IOT endpoint also serve object, hand and MR clients.
-    // Only the head-tracking consumer owns first-frame recovery.
-    endpoint.source.watch_iot_start = purpose == "iot";
-    endpoint.source.map_frame = [window = endpoint.source.max_start_delta_ns, mask = VrxSlotMask(purpose),
+    // Only head tracking needs continuous four-camera publication.
+    endpoint.source.watch_iot_progress = purpose == "iot";
+    endpoint.source.map_frame = [mux = endpoint.world_mux,
+                                 window = endpoint.source.max_start_delta_ns, mask = VrxSlotMask(purpose),
                                  mono = purpose == "mr_monochrome"](
             std::span<const MetaCameraCapturedPair> frames, MetaCameraFrameSetMapping& mapping) {
         const int status = MapVrx1154IotFrames(frames, window, mask, mapping);
-        if (!status) mapping.mr_exposure_center = mono;
+        if (!status) {
+            if (!mux) return -ENODEV;
+            const uint32_t word = mux->active.load();
+            mapping.mode_index = static_cast<uint8_t>(word);
+            mapping.mode_sequence_id = static_cast<uint16_t>(word >> 8);
+            mapping.mr_exposure_center = mono;
+        }
         return status;
     };
 }
@@ -309,6 +319,7 @@ int BindVrx1154TrackingCamera(VrxMetaCameraSystem& system,
         constexpr uint64_t kMaxCaptureSpreadNs = 1'000'000;
         if (!source.max_start_delta_ns) source.max_start_delta_ns = kMaxCaptureSpreadNs;
         if (source.max_start_delta_ns > kMaxCaptureSpreadNs) return -ERANGE;
+        system.endpoint.world_mux = std::make_shared<WorldMux>();
         BindWorldPurpose(system.endpoint, "iot");
         const int configured = BindVrx1154IotConfiguration(system);
         if (configured) {
@@ -658,7 +669,11 @@ public:
                 purpose_name == "passthrough")
             return NewColorStream();
         auto* entry = FindPurpose(system, purpose);
-        return entry ? NewStream(*entry, std::string_view(purpose.c_str(), purpose.size())) : nullptr;
+        if (purpose_name == "constellation" || purpose_name == "ambient_controller")
+            __android_log_print(ANDROID_LOG_INFO, tag,
+                "controller camera request purpose=%s known=%d mask=%u",
+                purpose.c_str(), int(entry != nullptr), unsigned(VrxSlotMask(purpose_name)));
+        return entry ? NewStream(*entry, purpose_name) : nullptr;
     }
 
     int ReadPurposeMetadata(const meta::hidl_string& system, const meta::hidl_string& purpose,
@@ -724,7 +739,8 @@ public:
             return -ENOMEM;
         }
     }
-    meta::Result SelectMuxMode(const meta::hidl_string& system, MuxSelection mode) const override {
+    meta::Result SelectMuxMode(const meta::hidl_string& system, MuxSelection mode,
+                               MuxUpdate& update) override {
         const std::string_view name(system.c_str(), system.size());
         if (name == "color") {
             if (!color_enabled_) return meta::Result::error;
@@ -735,27 +751,49 @@ public:
             return current ? meta::Result::no_change
                            : meta::Result::invalid_request;
         }
-        // These entries exist only after both native pairs supplied calibration
-        // and the four-image endpoint was constructed. Its FMQ uses this one mode.
+        // Both logical configurations share the same four physical sensors.
         if (platform_.camera_mux_catalog.empty() || entries_.size() != 1 ||
                 !entries_.front().native_world_tracking_iot || entries_.front().system->name != name)
             return meta::Result::error;
         const auto* index = std::get_if<uint8_t>(&mode);
-        const bool current = index ? *index == kVrxIotModeIndex : std::get<std::string_view>(mode) == kVrxIotModeName;
-        return current ? meta::Result::no_change : meta::Result::invalid_request;
+        const uint8_t next = index ? *index :
+            std::get<std::string_view>(mode) == kVrxIotModeName ? 0 :
+            std::get<std::string_view>(mode) == kVrxCombinedModeName ? 1 : 0xff;
+        if (next > 1) return meta::Result::invalid_request;
+        auto mux = entries_.front().system->endpoint.world_mux;
+        if (!mux) return meta::Result::error;
+        std::lock_guard lock(mux->mutex);
+        const uint32_t previous = mux->active.load();
+        if (next == uint8_t(previous)) return meta::Result::no_change;
+        update.index = next;
+        update.sequence = uint16_t((previous >> 8) + 1);
+        if (!update.sequence) update.sequence = 1;
+        for (size_t i = 0; i < mux->observers.size(); ++i)
+            update.observers[i] = mux->observers[i].lock();
+        for (size_t i = 0; i < subscriptions_.size(); ++i) {
+            const auto& sub = subscriptions_[i];
+            if (!sub.color && sub.death && !sub.death->dead.load())
+                update.subscribers[i] = sub.callback;
+        }
+        mux->active.store((uint32_t(update.sequence) << 8) | next);
+        __android_log_print(ANDROID_LOG_INFO, tag, "worldTracking mode=%u sequence=%u",
+                            unsigned(next), unsigned(update.sequence));
+        return meta::Result::success;
     }
     void RegisterMuxCallback(const ::android::sp<meta::ICameraProviderClient>& client,
             const meta::hidl_string& system,
             const ::android::sp<meta::IMuxModeTransitionCallback>& callback) override {
-        // Serialized by the provider. No transition occurs for a no_change request.
-        if (!client || SelectMuxMode(system, kVrxIotModeIndex) != meta::Result::no_change) {
+        const std::string_view name(system.c_str(), system.size());
+        const bool color = name == "color";
+        if (!client || (color ? !color_enabled_ :
+                name != "worldTracking" || entries_.size() != 1 || !entries_.front().native_world_tracking_iot)) {
             __android_log_print(ANDROID_LOG_ERROR, tag, "invalid mux subscription system=%s", system.c_str());
             return;
         }
         Subscription* slot = nullptr;
         for (auto& sub : subscriptions_) {
             if (sub.death && sub.death->dead.load()) sub = {};
-            if (sub.client && ::android::hardware::interfacesEqual(sub.client, client)) {
+            if (sub.client && sub.color == color && ::android::hardware::interfacesEqual(sub.client, client)) {
                 sub.callback = callback;
                 if (!callback) {
                     auto status = client->unlinkToDeath(sub.death);
@@ -772,8 +810,8 @@ public:
             if (death) {
                 auto linked = client->linkToDeath(death, 0);
                 if (linked.isOk() && linked) {
-                    *slot = {client, callback, death};
-                    __android_log_print(ANDROID_LOG_INFO, tag, "mux subscribed system=%s fixed=1", system.c_str());
+                    *slot = {client, callback, death, color};
+                    __android_log_print(ANDROID_LOG_INFO, tag, "mux subscribed system=%s", system.c_str());
                     return;
                 }
             }
@@ -792,6 +830,7 @@ private:
         ::android::sp<meta::ICameraProviderClient> client;
         ::android::sp<meta::IMuxModeTransitionCallback> callback;
         ::android::sp<SubscriptionDeath> death;
+        bool color = false;
     };
     std::array<Subscription, 8> subscriptions_{};
     int ReadPhysicalCalibration(QvrCamera& camera, const MetaCameraFmqSourceConfig& source,

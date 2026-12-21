@@ -170,13 +170,30 @@ private:
     Return<void> SelectMuxMode(const meta::hidl_string& system, MetaCameraProviderBackend::MuxSelection mode,
                                const TransitionCallback& callback) {
         meta::Result result;
+        MetaCameraProviderBackend::MuxUpdate update;
         {
             std::lock_guard lock(mutex_);
-            result = backend_->SelectMuxMode(system, mode);
+            result = backend_->SelectMuxMode(system, mode, update);
         }
         Log("selectMuxMode", static_cast<int>(result));
-        // v74 returns sequence zero for an unchanged mode or a rejected request.
-        callback(result, 0);
+        // Never hold provider or stream locks across a remote callback.
+        callback(result, update.sequence);
+        if (result == meta::Result::success && update.sequence) {
+            const uint32_t word = (uint32_t(update.sequence) << 8) | update.index;
+            for (const auto& observer : update.observers) {
+                if (!observer) continue;
+                auto state = observer->initial;
+                WorldMux::Describe(state, word);
+                auto status = observer->callback->handleCameraConfigUpdate(state);
+                if (!status.isOk()) Log("frame config notification", -EPIPE);
+            }
+            for (const auto& subscriber : update.subscribers) {
+                if (!subscriber) continue;
+                auto status = subscriber->handleMuxModeTransitionResult(
+                    update.index, update.sequence, result);
+                if (!status.isOk()) Log("mux transition notification", -EPIPE);
+            }
+        }
         return {};
     }
     static void Log(const char* method, int result) {

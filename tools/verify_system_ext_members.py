@@ -29,7 +29,7 @@ LANES = {
     "system-ext-config": build_system_ext_config.PINS,
     "system-ext-xrcb": build_xrcb_overlay.PINS,
 }
-POSE = "app/VrxPoseGatewayV7/PoseGateway.apk"
+POSE = "app/VrxControllerPairing/VrxControllerPairing.apk"
 
 
 SERVICE_LANES = {
@@ -151,7 +151,7 @@ def art_members(run: Path) -> dict[str, Path]:
 
 
 def gateway(tag: str) -> dict[str, Path]:
-    """Accept only a fresh recipe output tied to the locked Java, C++ and tool sources."""
+    """Accept only a fresh recipe output tied to the locked pairing UI and tool sources."""
     import build_pose_gateway as pose
 
     validate_tag(tag)
@@ -165,17 +165,15 @@ def gateway(tag: str) -> dict[str, Path]:
     require(report["status"] == "pose_gateway_built" and report["artifact"] == apk.name
             and report["sha256"] == pose.digest(apk)
             and report["bytes"] == apk.stat().st_size > 0
-            and report["package"] == "local.vrx.posegateway.v2" and report["version_code"] == 33
+            and report["package"] == "local.vrx.posegateway.v2" and report["version_code"] == 34
             and report["sources"] == pose.source_hashes() and report["signature_verified"] is True
             and report["historical_binary_used_as_build_input"] is False
             and report["readback_used_as_build_input"] is False and report["device_access"] is False,
             "Invalid PoseGateway source receipt")
     with ZipFile(apk) as archive:
-        for member in pose.MEMBERS:
-            if member.endswith(".so"):
-                pose.verify_native(archive.read(member), member)
+        pose.verify_ui(archive)
         require(report["members"] == {name: sha256(archive.read(name)).hexdigest() for name in pose.MEMBERS},
-                "PoseGateway DEX or native member mismatch")
+                "Pairing DEX mismatch")
     return {POSE: apk}
 
 

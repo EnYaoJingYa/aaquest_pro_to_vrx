@@ -11,7 +11,6 @@
 #include "vrx_controller_identity_cache.h"
 #include "vrx_controller_paired.h"
 #include "vrx_controller_pairing.h"
-#include "vrx_controller_heads.h"
 #include "vrx_controller_factory.h"
 #include "vrx_controller_haptic.h"
 #include "vrx_controller_quest_calibration.h"
@@ -479,10 +478,7 @@ class ControllerService final : public IBase, public BnHwBase {
                         return Clock::now() < start + std::chrono::seconds(15);
                     });
             guard.unlock();
-            // Diagnostic HMD-tracked PoseInput path: leave the original
-            // bit-9 capability reported by vrx_controller_paired.cpp intact.
-            // This avoids the SelftrackedHeadsetSide map-sharing handshake
-            // that the Lenovo controller hardware does not implement.
+            // Only bit 9 applies. Quest tracks the physical VRX markers.
             if (!error && (current.address_unavailable[0] || current.address_unavailable[1]))
                 ALOGI("Nordic identity pending left=%d right=%d; monitoring state stream",
                       int(current.address_unavailable[0]), int(current.address_unavailable[1]));
@@ -582,7 +578,6 @@ int main() {
     ALOGI("registered IControllerProvider/default");
     if (const int error = vrx::StartPairingService())
         ALOGE("VRX pairing panel transport unavailable error=%d", error);
-    vrx::StartTrackingMonitor();
     android::hardware::joinRpcThreadpool();
     return 0;
 }

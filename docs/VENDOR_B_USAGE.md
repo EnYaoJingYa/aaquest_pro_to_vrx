@@ -3,8 +3,7 @@
 ```powershell
 .\vrx.ps1 plan -Target vendor-b
 .\vrx.ps1 build -Target vendor-b -RunName vendor-first
-.\vrx.ps1 build -Target vendor-b -RunName vendor-second
-.\vrx.ps1 verify -Target vendor-b -RunName vendor-first -SecondRunName vendor-second
+.\vrx.ps1 verify -Target vendor-b -RunName vendor-first
 ```
 
 [构建脚本](../recipes/images/vendor_b/build_vendor_b.py)以 VRX 原厂 `vrx_vendor_b.img` 为底板，核对 Quest `quest_vendor.img` 提供的依赖。顺序处理 CVP 和 Nordic、DisplayConfig 标签、DisplayConfig 依赖与可选 poweropt 服务。每一步检查整图摘要。正式输出是 `out/vendor_b/source-<运行名>/vendor.candidate.img`。

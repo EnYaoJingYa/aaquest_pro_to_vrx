@@ -1,8 +1,0 @@
-{
-  "vrx_controller_gateway_buttons.h": "80ae9c94d14e12e712281ca7d0c568fcf7384617a34473c02a1ffd4cb8781621",
-  "vrx_controller_buttons.h": "31d968bb2bf3c6de4a3238a3f8b8205f411ca9e0a8e9ea33430a6b5c6ae52049",
-  "vrx_controller_imu.h": "7f44fb58f80e60d372bd194f80e6b7f45c36f1151ead92340364145b46b48fbd",
-  "vrx_controller_ring.h": "4c3c8380d1839fabc6fd8594f11649875bce8d37a9bb95d9dd255ce822b07536",
-  "test_controller_input.cpp": "4c0fe3f995834b383a2ddf4d7d47f2e74066228fff1e8df2841ee41c36af44d2",
-  "../controller_pose_core/vrx_controller_pose_input.h": "a87c4c5a64e08354ee97d86e7116c9164fd581fd1ca3681b6cd22c0ca49fdf30"
-}

@@ -1,2 +1,0 @@
-# Preserve the exact historical excerpt, including its terminal blank line.
-LenovoControllerPrediction.pure.java.inc -text whitespace=-blank-at-eof

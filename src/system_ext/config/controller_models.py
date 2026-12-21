@@ -11,7 +11,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_STORED
 
 import controller_ring as ring
-import guardian_mr_button as guardian
+import vrx_controller_geometry as geometry
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -39,7 +39,7 @@ def inputs():
     """Only the six ring GLBs requested via Resources.openRawResourceFd."""
     original = FRAMEWORK.read_bytes()
     ring.require(sha256(original).hexdigest() == FRAMEWORK_PIN, "unexpected original resources")
-    leds = guardian.ring_vertices(guardian.SCTRL_CONFIG.read_bytes())
+    leds = geometry.ring_vertices(geometry.SCTRL_CONFIG.read_bytes())
     with ZipFile(BytesIO(original)) as assets:
         for side, markers in zip(SIDES, leds, strict=True):
             target = ring.reference(markers)
@@ -119,4 +119,4 @@ def verify(volume, staged=None):
             report[name] = ring.verify(original, archive.read(path), target)
         ring.require(sorted(archive.namelist()) == sorted(expected_files), "unexpected overlay files")
     return {"sha256": sha256(data).hexdigest(), "framework_sha256": FRAMEWORK_PIN,
-            "geometry_sha256": guardian.SCTRL_PIN, "models": report, "runtime_validated": False}
+            "geometry_sha256": geometry.SCTRL_PIN, "models": report, "runtime_validated": False}
