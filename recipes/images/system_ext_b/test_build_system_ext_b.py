@@ -90,6 +90,41 @@ def extract_contours(vm, code, grid, stack):
     return contours
 
 
+class ControllerPromptTests(unittest.TestCase):
+    def test_setup_preserves_unrelated_translations_and_replaces_both_buttons(self):
+        from zipfile import ZipFile
+        p = writer.controller_prompts
+        apk = writer.ROOT / "inputs/quest_pro_v74/filesystem/system_ext" / p.target_apk(p.NUX).lstrip("/")
+        with ZipFile(apk) as z:
+            for locale, filename in p.LOCALES.items():
+                with self.subTest(locale=locale):
+                    data = z.read("r/" + filename + ".json")
+                    before = json.loads(data)
+                    after = json.loads(p.setup_dictionary(data, locale))
+                    other = set(before) - p.GUIDE.keys()
+                    self.assertTrue(other)
+                    self.assertEqual(set(after), other | p.GUIDE.keys())
+                    self.assertTrue(all(before[k] == after[k] for k in other))
+                    for key, button in (("1meMf0", "X"), ("3z3Cnj", "B")):
+                        msg = json.loads(after[key])
+                        self.assertEqual(msg["__lvl"], 1)
+                        self.assertIn(button, msg["*"])
+                        self.assertNotIn("{=", msg["*"])
+                    del before["1meMf0"]
+                    with self.assertRaises(KeyError):
+                        p.setup_dictionary(json.dumps(before), locale)
+
+    def test_distinct_wake_locate_and_pair_instructions(self):
+        p = writer.controller_prompts
+        self.assertNotEqual(p.glyph(True), p.glyph(False))
+        self.assertIn("X", p.SETTINGS["settings_controllers_controller_pairing_subtitle"][0])
+        self.assertIn("2 秒", p.NOTIFICATIONS["controller_disconnected_text"][0])
+        for side in ("both", "left", "right"):
+            self.assertEqual(p.NOTIFICATIONS[f"dual_controller_{side}_controller_not_tracking_text"],
+                             p.FOLLOW)
+        self.assertNotIn("配对", p.GUARDIAN["guardian_surface_creation_controllers_req_body"][0])
+
+
 class LayoutTests(unittest.TestCase):
     def test_quest_ring_resources_in_s1154_grip(self):
         models = writer.controller_models

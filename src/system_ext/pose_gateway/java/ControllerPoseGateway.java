@@ -543,14 +543,6 @@ public final class ControllerPoseGateway extends Service {
         }
     }
 
-    private static boolean isConnected(LenovoControllerHost host, int slot) {
-        try {
-            return host.connected(slot);
-        } catch (android.os.RemoteException | RuntimeException failure) {
-            return false;
-        }
-    }
-
     private void logHandSessionFailure(int slot, int hand, int type, Exception failure) {
         long count = ++sessionFailureCounts[slot];
         long now = SystemClock.elapsedRealtime();
@@ -707,7 +699,23 @@ public final class ControllerPoseGateway extends Service {
                                 // 10 Hz instead of tying it to the live hand's rate.
                                 nextConnectProbeMs[slot] = now + 100;
                             }
-                            boolean connected = host.connected(slot);
+                            boolean connected;
+                            int currentType = 0;
+                            try {
+                                connected = host.connected(slot);
+                                if (connected && hand >= 0) currentType = host.controllerType(slot);
+                            } catch (android.os.RemoteException | RuntimeException unavailable) {
+                                // An empty or waking slot can fail independently. The
+                                // current slot has no new evidence. Retire only its session.
+                                logHandSessionFailure(slot, hand, 0, unavailable);
+                                if (hand >= 0) {
+                                    closeSlot(transport, host, sources, slot, "slot unavailable");
+                                    invalidBurstRemaining[hand] = sendInvalid(
+                                            transport, hand, lastInvalidMs) ? 4 : 5;
+                                }
+                                nextConnectProbeMs[slot] = now + 100;
+                                continue;
+                            }
                             if (!connected) {
                                 if (hand >= 0) {
                                     closeSlot(transport, host, sources, slot, "disconnected");
@@ -718,7 +726,7 @@ public final class ControllerPoseGateway extends Service {
                                 nextSourceRetryMs[slot] = 0;
                                 continue;
                             }
-                            if (hand >= 0 && host.controllerType(slot) != sources[hand].type) {
+                            if (hand >= 0 && currentType != sources[hand].type) {
                                 closeSlot(transport, host, sources, slot, "hand reassigned");
                                 transport.send(invalidate(hand));
                                 nextSourceRetryMs[slot] = now + 100;
@@ -909,6 +917,8 @@ public final class ControllerPoseGateway extends Service {
         transport.close();
     }
 
+    private final ControllerPairActivity.Watcher pairing = new ControllerPairActivity.Watcher();
+
     @Override public void onCreate() {
         super.onCreate();
         NotificationManager notifications = getSystemService(NotificationManager.class);
@@ -916,17 +926,20 @@ public final class ControllerPoseGateway extends Service {
                 CHANNEL, "VRX Controller Bridge", NotificationManager.IMPORTANCE_LOW));
         Notification notification = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-                .setContentTitle("VRX Controller Bridge")
-                .setContentText("Reading original VRX controller pose, input and haptics")
+                .setContentTitle("Lenovo VRX")
+                .setContentText("手柄配对与连接状态 · Controllers")
+                .setContentIntent(ControllerPairActivity.entry(this))
                 .setOngoing(true)
                 .build();
         startForeground(NOTIFICATION, notification);
+        pairing.start(this);
         running.set(true);
         worker = new Thread(this::work, "vrx-controller-pose-gateway");
         worker.start();
     }
 
     @Override public void onDestroy() {
+        pairing.close();
         running.set(false);
         if (worker != null) {
             try { worker.join(1000); } catch (InterruptedException interrupted) {

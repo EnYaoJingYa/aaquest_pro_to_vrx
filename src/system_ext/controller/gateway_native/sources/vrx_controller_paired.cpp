@@ -54,12 +54,13 @@ int ReadControllerObservations(MetaPairedControllers& output) {
         snapshot.controllers[snapshot.size++] = record;
     }
     {
-        // Separate Nordic queries can straddle a reconnect. Discard mixed snapshots.
+        // Reject only the slot that changed across the per-device transactions.
         NordicBindingState current_stored, current_live;
         result = QueryNordicSlots(current_stored, current_live);
         if (result) return result;
-        if (current_stored.slot_status != stored.slot_status ||
-                current_live.slot_status != live.slot_status) return -EAGAIN;
+        for (unsigned hand = 0; hand < stored.slot_status.size(); ++hand)
+            RecheckControllerSlot(snapshot, hand, stored.slot_status[hand], live.slot_status[hand],
+                                  current_stored.slot_status[hand], current_live.slot_status[hand]);
     }
     output = snapshot;
     return 0;
@@ -72,16 +73,17 @@ int ReadMetaPairedControllers(MetaPairedControllers& output) {
     MetaPairedControllers snapshot;
     const int rc = ReadControllerObservations(snapshot);
     if (rc) return rc;
-    // A missing first frame on one side cannot mask a hard error on the other.
-    if (!snapshot.size) {
-        for (int error : snapshot.errors)
-            if (error && !RetryableEnumerationError(error)) return error;
+    // A complete hand is independently usable even while the peer is still
+    // waking and cannot provide its serial, address or battery. Query failures
+    // affecting the entire slot snapshot were already rejected above.
+    if (snapshot.size) {
+        output = snapshot;
+        return 0;
     }
+    for (int error : snapshot.errors)
+        if (error && !RetryableEnumerationError(error)) return error;
     for (size_t i = 0; i < snapshot.errors.size(); ++i) {
         if (snapshot.AddressPending(i)) continue;
-        // The ABI has no verified battery-unknown encoding. Expose only
-        // complete records, without losing a healthy peer on this read.
-        if (snapshot.size && snapshot.BatteryPending(i)) continue;
         if (snapshot.errors[i]) return snapshot.errors[i];
     }
     output = snapshot;

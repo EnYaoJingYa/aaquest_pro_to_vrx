@@ -3,6 +3,7 @@
 
 #include "vrx_controller_identity_cache.h"
 #include "vrx_controller_paired.h"
+#include "vrx_controller_pairing.h"
 #include "vrx_controller_nordic_query.h"
 #include "vrx_controller_state_changes.h"
 #include "vrx_meta_fmq_signal.h"
@@ -565,13 +566,17 @@ private:
         return false;
     }
 
-    // Only the state worker queries the radio. Fail closed on an incomplete
-    // identity and discard the old ring cursor on every binding change.
+    // The Nordic shared memory contains two independently published cursors.
+    // Changing one identity must not reopen the other hand's IMU or buttons.
     void Bind(const MetaPairedControllers& observations) {
         const auto next = ResolveInputBindings(identities_, observations);
         if (identities_ == next) return;
-        for (unsigned hand = 0; hand < 2; ++hand)
-            if (identities_[hand] != next[hand]) ResetInputLocked(hand, "binding");
+        for (unsigned hand = 0; hand < 2; ++hand) {
+            if (identities_[hand] == next[hand]) continue;
+            NoteControllerPose(hand, false);
+            ResetInputLocked(hand, "binding");
+            binding_epochs_[hand] = generation_ + 1;
+        }
         identities_ = next;
         for (size_t i = 0; i < next.size(); ++i) addresses_[i] = next[i].address;
         ++generation_;
@@ -589,7 +594,7 @@ private:
         packet.controls = controls;
         for (const auto& stream : inputs_) {
             if (Selected(stream->client, stream->pid, address))
-                stream->Push(hand, packet, generation_);
+                stream->Push(hand, packet, binding_epochs_[hand]);
         }
     }
 
@@ -650,7 +655,7 @@ private:
                     pending.queued = false;
                     continue;
                 }
-                if (stream->queue->availableToWrite()) stream->Push(i, packet, generation_);
+                if (stream->queue->availableToWrite()) stream->Push(i, packet, binding_epochs_[i]);
             }
         }
     }
@@ -1041,6 +1046,7 @@ private:
                                 linear_acceleration)
                             ? 0 : -ENOTCONN;
                     if (!result) {
+                        NoteControllerPose(hand, true);
                         if (lost[hand])
                             ALOGI("controller reference resumed hand=%u epoch=%llu",
                                   hand, (unsigned long long)reference.epoch);
@@ -1096,15 +1102,18 @@ private:
         auto retry = steady_clock::time_point::min();
         uint64_t epoch = 0;
         int open_error = -EINPROGRESS;
-        std::array<uint64_t, 2> counts{}, stamps{}, rejects{};
+        std::array<uint64_t, 2> counts{}, stamps{}, rejects{}, cursors{};
         std::unique_lock lock(mutex_);
         while (!stopped_) {
             if (epoch != generation_) {
-                source.reset();
                 epoch = generation_;
-                stamps = {};
-                counts = {};
-                rejects = {};
+                for (unsigned i = 0; i < cursors.size(); ++i) {
+                    if (cursors[i] == binding_epochs_[i]) continue;
+                    cursors[i] = binding_epochs_[i];
+                    if (source) source->ResetCursor(i);
+                    stamps[i] = counts[i] = rejects[i] = 0;
+                }
+                if (addresses_ == Addresses{}) source.reset();
             }
             RetryInputsLocked();
             if (addresses_ == Addresses{}) {
@@ -1141,9 +1150,11 @@ private:
                     }
                     if (rc == -ENOTCONN) {
                         if (counts[i]) {
+                            NoteControllerPose(i, false);
                             ResetInputLocked(i, "radio");
                             identities_[i] = {};
                             addresses_[i] = 0;
+                            binding_epochs_[i] = ++generation_;
                             force_refresh_ = true;
                             condition_.notify_all();
                         }
@@ -1167,7 +1178,7 @@ private:
                               (unsigned long long)counts[i], (unsigned long long)sample.stamp_ns,
                               (unsigned long long)((now - stamps[i]) / 1000));
                     for (const auto& s : motions_)
-                        if (Selected(s->client, s->pid, packet.address)) s->Push(i, packet, epoch);
+                        if (Selected(s->client, s->pid, packet.address)) s->Push(i, packet, cursors[i]);
                     ControllerButtonPacket input;
                     if (EncodeButtons(sample, i, packet, input) == 0) {
                         auto& buttons = gateway_buttons_[i];
@@ -1177,7 +1188,7 @@ private:
                             buttons.controls = input.controls;
                             for (const auto& s : inputs_)
                                 if (Selected(s->client, s->pid, input.address))
-                                    s->Push(i, input, epoch);
+                                    s->Push(i, input, cursors[i]);
                         } else if (buttons.ReconcileTrigger(input.tracking_ns, input.controls.trigger)) {
                             PublishGatewayButtonsLocked(i, input.address, buttons.controls,
                                                         input.tracking_ns, now);
@@ -1242,10 +1253,8 @@ private:
             if (changed) {
                 MetaPairedControllers observed;
                 error = ReadControllerObservations(observed);
-                NordicBindingState finished_stored, finished_live;
-                if (!error) error = QueryNordicSlots(finished_stored, finished_live);
-                if (!error && (stored.slot_status != finished_stored.slot_status ||
-                               live.slot_status != finished_live.slot_status)) error = -EAGAIN;
+                // The outer mask is a change hint. ReadControllerObservations
+                // verifies each slot against its own final mask inside the read.
                 if (!error) {
                     if (latest.errors != observed.errors || !have_state) {
                         ALOGI("Nordic observed=%zu left_error=%d right_error=%d",
@@ -1262,12 +1271,12 @@ private:
                     previous_stored = stored;
                     previous_live = live;
                     have_state = true;
-                    refresh_after = now + std::chrono::seconds(
-                            observed.errors[0] || observed.errors[1] ? 2 : 15);
+                    refresh_after = now + std::chrono::milliseconds(
+                            observed.errors[0] || observed.errors[1] ? 300 : 15000);
                 }
             }
-            // A live-slot change during a multi-call snapshot is normal on second-hand
-            // wake. Re-read once immediately before dropping the first hand's binding.
+            // A transport-level transient affects both slots. Retry the radio
+            // once. Per-hand transitions have already been resolved above.
             if (error == -EAGAIN && !retry_snapshot) {
                 retry_snapshot = true;
                 lock.lock();
@@ -1300,6 +1309,7 @@ private:
     ControllerInputBindings identities_{};
     Addresses addresses_{};
     uint64_t generation_ = 0;
+    std::array<uint64_t, 2> binding_epochs_{};
     bool force_refresh_ = false;
     std::condition_variable condition_;
     std::vector<std::shared_ptr<Subscription>> streams_;

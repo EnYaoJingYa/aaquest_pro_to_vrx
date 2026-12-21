@@ -1,4 +1,4 @@
-"""Build and verify the source-only V32 PoseGateway APK for SYSTEM_EXT_B."""
+"""Build and verify the source-only PoseGateway APK for SYSTEM_EXT_B."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ NDK = "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64"
 TOOLS = "build-tools/35.0.0"
 CERT_SHA = "221ee7de12fd99a6fe531d8e5c75e8190a82be7946fd779650e98a26393e0e68"
 LOCKS = {
-    "sources.lock.json": "c58de3984c571b95de8fce9caaf38eb6b436be1d37f6a596b7b9f8caf204efa0",
+    "sources.lock.json": "c958af89985c7f01060714d1574d85fef3070f8f65c81c413bf3685a0a71f000",
     "toolchain.lock.json": "6e478ec9aa4a49e05e725337486d239cc5f95bc6bc258739b6d61adeec48526a",
 }
 # Original ZIP entry order and local DOS times, independent of the build host clock.

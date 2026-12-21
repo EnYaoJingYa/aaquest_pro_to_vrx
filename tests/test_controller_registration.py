@@ -65,7 +65,8 @@ def compile_probe(folder, system_ext, *, timing=False):
     output = folder / ("system_ext" if system_ext else "odm")
     extra = []
     if timing:
-        for path in ("src/system_ext/pose_gateway/native", "src/system_ext/native_services",
+        for path in ("src/system_ext/controller/gateway_native/sources",
+                     "src/system_ext/pose_gateway/native", "src/system_ext/native_services",
                      "src/system", "src/odm/qvr_pose_probe/include"):
             extra.extend(("-I", ROOT / path))
     subprocess.run([
@@ -250,6 +251,20 @@ class Registration(unittest.TestCase):
             cls.odm = compile_probe(folder, False)
             cls.ext = compile_probe(folder, True)
             cls.timing = compile_probe(folder, False, timing=True)
+
+    def test_pairing_confirmation_cancel_and_timeout_by_hand(self):
+        for hand in (0, 1):
+            for peer_mask in (0, 1 << (1 - hand)):
+                with self.subTest(hand=hand, peer=peer_mask):
+                    result = execute(self.timing, (IDENTITY,), t0=hand, t1=peer_mask, flags=8)
+                    self.assertEqual(result[0], 0)
+
+    def test_stable_hand_survives_peer_transition_during_radio_query(self):
+        for stable in (0, 1):
+            for action in range(5):
+                with self.subTest(stable=stable, action=action):
+                    result = execute(self.timing, (IDENTITY,), t0=stable, t1=action, flags=9)
+                    self.assertEqual(result[0], 0)
 
     def test_common_head_turn_and_relocalization(self):
         self.assertEqual(execute(self.ext, (), flags=1 << 39)[0], 0)

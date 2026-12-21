@@ -18,6 +18,7 @@ OUT = ROOT / "out/system_ext_b"
 sys.path[:0] = [str(ROOT / "src/system_ext/config"), str(HERE), str(ROOT / "tools")]
 import guardian_mr_button as guardian
 import controller_models
+import controller_prompts
 import vrx_controller_geometry as geometry
 TOOLS = ROOT / "toolchain/local/ext4"
 READER = ROOT / "toolchain/local/python-ext4"
@@ -75,7 +76,7 @@ def verified_imu(tag):
 
 
 def collect(args, data: dict) -> dict[str, Path]:
-    """Require disjoint source groups, including a verified V32 gateway build."""
+    """Require disjoint source groups, including a verified gateway build."""
     sources.validate_tag(args.run)
     tag = args.controller_run or args.run
     sources.validate_tag(tag)
@@ -251,6 +252,7 @@ def assemble(work: Path, info: dict, files: dict) -> tuple[Path, dict]:
         batch.extend(install_keys(work))
         batch.extend(guardian.stage(work, Volume(stream)))
         batch.extend(controller_models.stage(work))
+        batch.extend(controller_prompts.stage(work))
     script = work / "install.txt"
     script.write_text("\n".join(batch) + "\n", encoding="ascii")
     log = work / "debugfs.log"
@@ -291,7 +293,7 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--earlier", required=True)
     parser.add_argument("--camera", required=True)
     parser.add_argument("--art", required=True, type=Path)
-    parser.add_argument("--pose-run", required=True, help="Source-built V32 gateway run tag")
+    parser.add_argument("--pose-run", required=True, help="Source-built gateway run tag")
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args()
 
@@ -315,6 +317,7 @@ def main() -> int:
             fs = Volume(stream)
             report["guardian_mr_button"] = guardian.verify(fs)
             report["controller_models"] = controller_models.verify(fs, work)
+            report["controller_prompts"] = controller_prompts.verify(fs, work)
             require(fs.inode_at(KEYLAYOUT).open().read() == KEY_SOURCE.read_bytes(), "Incorrect GPIO mapping")
             for name, source in files.items():
                 require(sha256(fs.inode_at(name).open().read()).hexdigest() == base.sha256(source),

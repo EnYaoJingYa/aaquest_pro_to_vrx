@@ -185,6 +185,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | [vrx_controller_geometry.py](../src/system_ext/config/vrx_controller_geometry.py) | 从锁定的 S1154 手柄参数读取握持点和射线变换，生成左右手灯珠标定并核对成图内的手柄服务 | 由 ODM 和 SYSTEM_EXT 配方导入 |
 | [controller_ring.py](../src/system_ext/config/controller_ring.py) | 根据 VRX 外圈灯珠与 Quest 模型顶点计算握持坐标中的安装姿态 | 由模型资源配方导入 |
 | [controller_models.py](../src/system_ext/config/controller_models.py) | 编译、签名并验证左右手带环模型的资源覆盖包 | 由 SYSTEM_EXT 配方与核验器导入 |
+| [controller_prompts.py](../src/system_ext/config/controller_prompts.py) | 用联想手柄的按键和灯环提示覆盖通知、系统设置、初始引导与边界说明 | 由 SYSTEM_EXT 配方与核验器导入 |
 | [vrx_wm.sh](../src/system_ext/config/vrx_wm.sh) | 返回 VRX 面板尺寸 | `Android 系统脚本，不在 Windows 执行` |
 | [imu_profile.py](../src/system_ext/native_services/imu_profile.py) | 生成 IMU 工厂配置 | `由 system-ext-native 导入` |
 

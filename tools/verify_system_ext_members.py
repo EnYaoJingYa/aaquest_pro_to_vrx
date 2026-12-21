@@ -164,11 +164,11 @@ def gateway(tag: str) -> dict[str, Path]:
     require(report["status"] == "pose_gateway_built" and report["artifact"] == apk.name
             and report["sha256"] == pose.digest(apk)
             and report["bytes"] == apk.stat().st_size > 0
-            and report["package"] == "local.vrx.posegateway.v2" and report["version_code"] == 32
+            and report["package"] == "local.vrx.posegateway.v2" and report["version_code"] == 33
             and report["sources"] == pose.source_hashes() and report["signature_verified"] is True
             and report["historical_binary_used_as_build_input"] is False
             and report["readback_used_as_build_input"] is False and report["device_access"] is False,
-            "Invalid PoseGateway V32 source receipt")
+            "Invalid PoseGateway source receipt")
     with ZipFile(apk) as archive:
         for member in pose.MEMBERS:
             if member.endswith(".so"):

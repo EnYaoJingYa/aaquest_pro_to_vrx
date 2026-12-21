@@ -24,7 +24,7 @@ inline bool ResolveControllerObservations(const MetaPairedControllers& previous,
     for (size_t i = 0; i < previous.size; ++i) {
         const auto& old = previous.controllers[i];
         const size_t index = (old.capabilities & 0x10) ? 1 : 0;
-        if (!observed.errors[index] || observed.disconnected[index]) continue;
+        if (!observed.errors[index] || observed.disconnected[index] || observed.rebound[index]) continue;
         if (observed.BatteryPending(index)) {
             const auto& live = observed.identities[index];
             if (!old.connected || live.address != old.address || live.serial != old.serial) continue;

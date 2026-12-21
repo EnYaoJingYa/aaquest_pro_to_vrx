@@ -1,4 +1,4 @@
-"""Offline checks for V32 source locks and optional independent build outputs."""
+"""Offline checks for gateway source locks and optional independent build outputs."""
 
 from __future__ import annotations
 
@@ -22,8 +22,9 @@ class GatewayTests(unittest.TestCase):
 
     def test_sources(self) -> None:
         sources = gateway.source_hashes()
-        self.assertEqual(len(sources), 25)
-        self.assertEqual(len([p for p in sources if p.endswith(".java")]), 9)
+        self.assertEqual(len(sources), 27)
+        self.assertIn("src/system_ext/pose_gateway/java/ControllerPairActivity.java", sources)
+        self.assertEqual(len([p for p in sources if p.endswith(".java")]), 10)
         self.assertEqual(len([p for p in sources if p.endswith(".cpp")]), 4)
         for relative, pin in sources.items():
             path = gateway.ROOT / relative
@@ -44,8 +45,10 @@ class GatewayTests(unittest.TestCase):
         root = ElementTree.parse(gateway.HERE / "AndroidManifest.xml").getroot()
         attr = "{http://schemas.android.com/apk/res/android}"
         self.assertEqual(root.get("package"), "local.vrx.posegateway.v2")
-        self.assertEqual(root.get(attr + "versionName"), "1.4.0-vrx-pose-gateway-ring-window")
-        self.assertEqual(root.get(attr + "versionCode"), "32")
+        self.assertEqual(root.get(attr + "versionName"), "1.5.0")
+        self.assertEqual(root.get(attr + "versionCode"), "33")
+        self.assertEqual(root.find("application/activity").get(attr + "name"),
+                         "local.vrx.bridge.ControllerPairActivity")
         self.assertEqual(root.find("application/service").get(attr + "name"), "local.vrx.bridge.ControllerPoseGateway")
         receiver = root.find("application/receiver")
         self.assertEqual(receiver.get(attr + "name"), "local.vrx.bridge.ControllerPoseBootReceiver")

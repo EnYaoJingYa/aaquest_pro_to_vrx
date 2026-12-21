@@ -27,7 +27,8 @@
     "ControllerPoseTally.java",
     "ControllerPoseGateway.java",
     "ControllerPoseHealth.java",
-    "ControllerPoseBootReceiver.java"
+    "ControllerPoseBootReceiver.java",
+    "ControllerPairActivity.java"
   ],
   "sources": {
     "src/controller_channel_core/ControllerChannels1154.java": "12d5a1d5f80f1d0948cc58942416749df986c112ecd6eee6cad1cd836595fca7",
@@ -36,7 +37,7 @@
     "src/system_ext/pose_gateway/java/LenovoControllerPoseBridge.java": "3b4cc311e0261518d61b413a33f5216a4fd815aa176dcb57758665b6ea35d679",
     "src/system_ext/pose_gateway/java/LenovoControllerInput.java": "a2dac7fbdfbddc359d65f3a704634346bd75850599f168f4d8258fcb072cd956",
     "src/controller_channel_core/pose_tally/ControllerPoseTally.java": "a2620c155c91622b483d4f72c5b446ee007b82f313977ad1f29dbbd1c88d7da5",
-    "src/system_ext/pose_gateway/java/ControllerPoseGateway.java": "1692edc7e8ede3dacc4994bf40e2d17b37ae5f1a1a227ead237465981ef1af81",
+    "src/system_ext/pose_gateway/java/ControllerPoseGateway.java": "1178250c386140c74dff9bd228361048a16a71b12b0f6a1c4c5c281ce52c5a6e",
     "src/system_ext/pose_gateway/java/ControllerPoseBootReceiver.java": "fd2a25ec127459ac5f300f7cf6f0bba12011418e72dc0005f65d778854c2d43b",
     "src/system_ext/pose_gateway/native/vrx_controller_pose_bridge.cpp": "e0af1d31f540242be05d6a6ac67b28631e0b6a3648f4f27c7c3b5118d1666d45",
     "src/system_ext/pose_gateway/native/vrx_controller_pose_bridge.h": "99f3df6a9880cea48db179e916781345579101182710d67e04dbcf026d3a85d1",
@@ -50,11 +51,12 @@
     "src/system/vrx_quest_head_region.h": "46353d094b9c02c209377bb08d95afec375e1e2f1a028f85ce13b3cd3164b846",
     "src/odm/qvr_pose_probe/include/openxr/openxr.h": "2277c9426c1874e44b0fa0629381356204cf24b28707d1d023301f7d05955b8d",
     "src/odm/qvr_pose_probe/include/openxr/openxr_platform_defines.h": "7dc30ad27f1082a71f84f5f5adf10762558fc9fe57fdc7628d796d22be3b0dbe",
-    "src/system_ext/pose_gateway/AndroidManifest.xml": "0a666c6b6d2c21088faad4c81a0a4c8f863c73b041653bbdffa7d8a3117bbf47",
+    "src/system_ext/pose_gateway/AndroidManifest.xml": "59d4d4be738efa9138c7135744df4d7138ee8d41621fa449d1c7dce2a7779e9a",
     "src/system_ext/pose_gateway/java/ControllerPoseHealth.java": "1b9aaaf530c86caa9f95f2f97b325ffc589832ed4b64efb422d46e0c54854c6d",
-    "src/system_ext/pose_gateway/native/vrx_controller_prediction_time.h": "acff7f0be4e42f973926abe517212a8c223b9e44e3590d5e1c8300754793482f"
+    "src/system_ext/pose_gateway/native/vrx_controller_prediction_time.h": "acff7f0be4e42f973926abe517212a8c223b9e44e3590d5e1c8300754793482f",
+    "src/system_ext/pose_gateway/java/ControllerPairActivity.java": "a67060944ab64c845c06468f7e3046fdc20ae9d3b54038121b2848b452251c45"
   },
   "package": "local.vrx.posegateway.v2",
-  "version_code": 32,
-  "version_name": "1.4.0-vrx-pose-gateway-ring-window"
+  "version_code": 33,
+  "version_name": "1.5.0"
 }

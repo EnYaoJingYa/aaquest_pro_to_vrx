@@ -30,6 +30,7 @@ using NordicControllerSerial = std::array<char, 14>;
 int ReadNordicBindingState(NordicBindingState& output);
 int RequestNordicPairing(NordicControllerSlot slot);
 int CancelNordicPairing(NordicControllerSlot slot);
+int UnbindNordicController(NordicControllerSlot slot);
 
 // Uses the original controller address interface. Bytes are in the order
 // returned by the HAL, and output is updated only on success.

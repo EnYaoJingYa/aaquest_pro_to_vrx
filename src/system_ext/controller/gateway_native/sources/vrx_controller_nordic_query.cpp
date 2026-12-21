@@ -32,7 +32,10 @@ using android::sp;
 constexpr char kDescriptor[] = "vendor.shadowcreator.hardware.nordic@1.0::INordic";
 
 // Transaction identifiers from the corresponding VRX 1154 BpHwNordic methods.
-enum class Query : uint32_t { start = 2, memory = 3, binding = 10, serial = 17, connection = 18, battery = 19, mac = 25 };
+enum class Query : uint32_t {
+    start = 2, memory = 3, bind = 7, unbind = 8, cancel = 9, binding = 10,
+    serial = 17, connection = 18, battery = 19, mac = 25
+};
 
 struct NordicDeath final : IBinder::DeathRecipient {
     std::atomic<bool> dead{false};
@@ -50,6 +53,9 @@ public:
     ~Ring() override {
         owner_->unlinkToDeath(death_);
         if (base_ != MAP_FAILED) munmap(base_, NordicCursor::bytes);
+    }
+    void ResetCursor(unsigned hand) override {
+        if (hand < cursors_.size()) cursors_[hand] = {};
     }
     int Read(unsigned hand, uint64_t now_ns, NordicImuSample& sample) override {
         if (hand >= cursors_.size()) return -EINVAL;
@@ -204,6 +210,33 @@ int OpenNordicSource(std::unique_ptr<NordicSource>& source) {
     err = ring->Attach(handle->data[0]);
     if (err) return err;
     source = std::move(ring);
+    return 0;
+}
+
+// S1154 JoystickInterfaceManager uses slot 0/1, unlike the MAC selector 2/4.
+// The nonnegative response only acknowledges the request. Poll the slot mask
+// to determine whether the pairing actually completed.
+static int ChangeBinding(Query op, NordicControllerSlot slot) {
+    if (slot != NordicControllerSlot::first && slot != NordicControllerSlot::second)
+        return -EINVAL;
+    sp<IBinder> binder;
+    if (const int error = GetNordic(binder)) return error;
+    Parcel reply;
+    int32_t status;
+    return Request(binder, op, static_cast<int32_t>(slot), reply, status);
+}
+
+int RequestNordicPairing(NordicControllerSlot slot) { return ChangeBinding(Query::bind, slot); }
+int CancelNordicPairing(NordicControllerSlot slot) { return ChangeBinding(Query::cancel, slot); }
+int UnbindNordicController(NordicControllerSlot slot) { return ChangeBinding(Query::unbind, slot); }
+
+int ReadNordicBindingState(NordicBindingState& output) {
+    sp<IBinder> binder;
+    if (const int error = GetNordic(binder)) return error;
+    int32_t binding;
+    if (const int error = ReadBinding(binder, binding)) return error;
+    if (binding < 0 || binding > 0xff) return -EPROTO;
+    output = SlotNibbles(binding);
     return 0;
 }
 

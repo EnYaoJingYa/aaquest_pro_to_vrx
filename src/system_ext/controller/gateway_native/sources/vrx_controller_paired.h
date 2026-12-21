@@ -62,6 +62,9 @@ struct MetaPairedControllers {
     ControllerInputBindings identities{};
     // A stored slot exists even when the sleeping controller exposes no MAC.
     std::array<bool, 2> bound{};
+    // The stored slot changed while Nordic was answering per-hand queries.
+    // Nothing remembered about the previous owner may enter this observation.
+    std::array<bool, 2> rebound{};
     // Internal discovery metadata: record came from the verified identity cache.
     std::array<bool, 2> cached{};
     // Only Nordic's explicit missing-address reply to a live slot. Never
@@ -88,6 +91,27 @@ inline bool HasPairedController(const MetaPairedControllers& snapshot, size_t ha
         if (PairedControllerHand(snapshot.controllers[index]) == static_cast<int>(hand))
             return true;
     return false;
+}
+
+// The two slot masks are polled together, but queries for address, serial
+// and battery are separate transactions. Keep a stable peer's complete record
+// when the other slot changes. A rising edge needs an entirely new reading.
+inline void RecheckControllerSlot(MetaPairedControllers& snapshot, unsigned hand,
+        uint8_t initial_binding, uint8_t initial_live, uint8_t binding, uint8_t live) {
+    if (initial_binding == binding && initial_live == live) return;
+    for (size_t i = 0; i < snapshot.size; ++i) {
+        if (PairedControllerHand(snapshot.controllers[i]) != static_cast<int>(hand)) continue;
+        --snapshot.size;
+        if (i < snapshot.size) snapshot.controllers[i] = snapshot.controllers[snapshot.size];
+        snapshot.controllers[snapshot.size] = {};
+        break;
+    }
+    snapshot.bound[hand] = binding != 0;
+    snapshot.rebound[hand] = initial_binding != binding;
+    snapshot.disconnected[hand] = binding != 0 && live == 0;
+    snapshot.address_unavailable[hand] = false;
+    snapshot.identities[hand] = {};
+    snapshot.errors[hand] = binding && live ? -EAGAIN : 0;
 }
 
 int ReadControllerObservations(MetaPairedControllers& output);

@@ -10,6 +10,7 @@
 #include <log/log.h>
 #include "vrx_controller_identity_cache.h"
 #include "vrx_controller_paired.h"
+#include "vrx_controller_pairing.h"
 #include "vrx_controller_heads.h"
 #include "vrx_controller_factory.h"
 #include "vrx_controller_haptic.h"
@@ -189,11 +190,16 @@ class Description final : public IBase {
 // stored slots are already bonded and must never be advertised as new peers.
 class ManagementBinder final : public BnHwBase {
     const int owner_;
+    const bool cms_;
     std::atomic<bool> disposed_{false};
     std::atomic<unsigned> scans_{0};
 public:
     ManagementBinder() : BnHwBase(android::sp<IBase>(new Description(kManagement))),
-        owner_(android::hardware::IPCThreadState::self()->getCallingPid()) {}
+        owner_(android::hardware::IPCThreadState::self()->getCallingPid()),
+        cms_([] {
+            const char* sid = android::hardware::IPCThreadState::self()->getCallingSid();
+            return sid && std::strcmp(sid, "u:r:cms_app:s0") == 0;
+        }()) {}
 
     android::status_t onTransact(uint32_t code, const android::hardware::Parcel& request,
             android::hardware::Parcel* reply, uint32_t flags, TransactCallback callback) override {
@@ -204,11 +210,13 @@ public:
             return android::PERMISSION_DENIED;
         if (code < 1 || code > 7) return android::UNKNOWN_TRANSACTION;
         if (code != 1 && disposed_.load()) return android::DEAD_OBJECT;
+        uint64_t address = 0;
         if (code >= 3) {
             size_t handle;
             const void* raw = nullptr;
             if (request.readBuffer(sizeof(uint64_t), &handle, &raw) != android::OK || !raw)
                 return android::BAD_VALUE;
+            std::memcpy(&address, raw, sizeof(address));
             if (code == 7) {
                 uint32_t type;
                 android::sp<IBinder> progress;
@@ -224,20 +232,30 @@ public:
             disposed_.store(true);
             ALOGI("VRX management dispose pid=%d scans=%u", owner_, scans_.load());
         } else if (code == 2) {
-            // No unpaired advertisers from the Nordic backend. The v74
-            // vector header and zero-length child must live through callback.
+            // S1154 pairs by a user-selected hand and never exposes a list
+            // of unbound MACs. Offer the native panel once per CMS session.
+            // Never invent advertisers or send a radio command during a scan.
+            if (!scans_.fetch_add(1) && cms_) vrx::RequestPairingPanel();
             hidl_vec<uint8_t> empty;
             size_t handle;
             rc = reply->writeBuffer(&empty, sizeof(empty), &handle);
             if (!rc) rc = reply->writeEmbeddedBuffer(empty.data(), 0, nullptr, handle, 0);
-            if (!scans_.fetch_add(1)) ALOGI("VRX management scan pid=%d new=0 rc=%d", owner_, rc);
+            if (scans_.load() == 1) ALOGI("VRX hand selection requested cms=%d rc=%d", cms_, rc);
             if (!rc) callback(*reply);
             return rc;
         } else {
-            // The v74 management wrapper uses result 2 for failure. No
-            // DMM, radio writes, unpairing, new bonds or firmware changes.
-            rc = reply->writeUint32(2);
-            ALOGW("VRX management command=%u unavailable", code);
+            int result = -EOPNOTSUPP;
+            if (cms_ && code == 5) {
+                // A successful slot bind may already have arrived on the
+                // state stream. Only acknowledge this exact live address.
+                unsigned hand;
+                result = vrx::MatchControllerAddress(address, hand);
+                if (result) vrx::RequestPairingPanel();
+            } else if (cms_ && code == 6) {
+                result = vrx::UnpairConfirmedAddress(address);
+            }
+            rc = reply->writeUint32(result == 0 ? 0 : 2);
+            ALOGI("VRX management command=%u result=%d", code, result);
         }
         if (!rc) callback(*reply);
         return rc;
@@ -562,6 +580,8 @@ int main() {
         return 1;
     }
     ALOGI("registered IControllerProvider/default");
+    if (const int error = vrx::StartPairingService())
+        ALOGE("VRX pairing panel transport unavailable error=%d", error);
     vrx::StartTrackingMonitor();
     android::hardware::joinRpcThreadpool();
     return 0;
@@ -634,27 +654,19 @@ int main() {
         android::sp<IBinder> binder;
         if (reply.readNullableStrongBinder(&binder) || !binder) return 14;
         auto* management = static_cast<ManagementBinder*>(binder.get());
-        auto invoke = [&](unsigned code, const char* name, bool address) -> int {
+        auto invoke = [&](unsigned code, const char* name) -> int {
             android::hardware::Parcel in, out;
-            uint64_t value = 42;
-            size_t handle;
             if (in.writeInterfaceToken(name)) return 15;
-            if (address && in.writeBuffer(&value, sizeof(value), &handle)) return 16;
             in.setDataPosition(0);
             unsigned calls = 0;
             auto rc = management->onTransact(code, in, &out, 0, [&](auto&) { ++calls; });
             if (rc) return calls ? 17 : rc;
             if (calls != 1 || !CheckStatus(out, true)) return 18;
-            if (code >= 3) {
-                uint32_t result = 0;
-                if (out.readUint32(&result) || result != 2) return 19;
-            }
             return 0;
         };
-        if (invoke(2, kStreaming, false) != android::PERMISSION_DENIED ||
-            invoke(2, kManagement, false) || invoke(5, kManagement, true) ||
-            invoke(6, kManagement, true) || invoke(1, kDisposable, false) ||
-            invoke(2, kManagement, false) != android::DEAD_OBJECT) return 20;
+        if (invoke(2, kStreaming) != android::PERMISSION_DENIED ||
+            invoke(2, kManagement) || invoke(1, kDisposable) ||
+            invoke(2, kManagement) != android::DEAD_OBJECT) return 20;
     }
     {
         android::hardware::Parcel request;

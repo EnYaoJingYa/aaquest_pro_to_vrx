@@ -176,6 +176,7 @@ inline int MergeCachedControllerIdentities(const MetaPairedControllers& observed
     merged.address_unavailable = observed.address_unavailable;
     merged.disconnected = observed.disconnected;
     merged.bound = observed.bound;
+    merged.rebound = observed.rebound;
     merged.identities = observed.identities;
     merged.cached = {};
 
@@ -190,7 +191,12 @@ inline int MergeCachedControllerIdentities(const MetaPairedControllers& observed
     }
     for (size_t hand = 0; hand < present.size(); ++hand) {
         if (present[hand]) continue;
-        if (!observed.bound[hand] || !cache.hands[hand].valid) continue;
+        if (!observed.bound[hand] || observed.rebound[hand] || !cache.hands[hand].valid) continue;
+        // A new controller may already have a MAC/serial while its battery
+        // is pending. Never enumerate the old occupant under that identity.
+        const auto& live = observed.identities[hand];
+        if (live.address && (live.address != cache.hands[hand].address ||
+                            live.serial != cache.hands[hand].serial)) continue;
         by_hand[hand] = CachedPairedController(hand, cache.hands[hand]);
         present[hand] = true;
         merged.cached[hand] = true;
@@ -217,7 +223,11 @@ inline bool ObserveControllerIdentities(const MetaPairedControllers& observed,
                 break;
             }
         }
-        if (!observed.bound[hand]) {
+        const auto& identity = observed.identities[hand];
+        const auto& saved = cache.hands[hand];
+        const bool replaced = !found && identity.address &&
+            (identity.address != saved.address || identity.serial != saved.serial);
+        if (!observed.bound[hand] || observed.rebound[hand] || replaced) {
             if (cache.hands[hand].valid) {
                 cache.hands[hand] = {};
                 changed = true;

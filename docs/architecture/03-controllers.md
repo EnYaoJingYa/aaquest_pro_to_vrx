@@ -72,6 +72,12 @@ flowchart TB
 
 图中的手柄服务为 `vrx-controller-scaffold`。虚线是它经套接字回发的触觉命令，双向箭头表示接口同时传输输入和反馈。网关同时回送触觉执行结果。连接与按键进入控制器管理路径，位姿通过独立 Binder 接口 `ITrackingDataInjectionService` 提交。图中的 `vrx.controller.pose` 是抽象命名空间内的本地套接字。
 
+### 配对与唤醒
+
+联想通过左右槽位发起配对，Quest 的管理服务按无线地址操作。网关把原厂扫描请求转成选择左右手的通知。新配对从[手柄面板](../POSE_GATEWAY.md)发起，已连接的手柄使用厂商实际返回的地址。解绑时按槽位确认，来自 Quest 管理服务的地址还必须命中在线手柄。
+
+面板通过独立的 `vrx.controller.management` 本地套接字连接[配对服务](../../src/system_ext/controller/gateway_native/sources/vrx_controller_pairing.cpp)。服务核对对端的 SELinux 域，面板核对系统服务的 UID。只有一次配对或解绑能占用无线服务。绑定状态、当前连接、最近位姿提交分别采集。某只手柄暂时读不到序列号或电量时，另一只手柄可以独立报告。
+
 ## 从两个世界得到同一个本体位姿
 
 用 `A_from_B` 表示将 B 坐标变换到 A 坐标。头姿配准和手柄预测使用相同的单调时钟目标 `t`。SCTRL 发布位姿所用的光学采样时间 `s` 更早，先按 `s` 还原本体位置。

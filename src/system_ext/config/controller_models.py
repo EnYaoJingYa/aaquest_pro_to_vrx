@@ -48,8 +48,8 @@ def inputs():
                 yield key, assets.read(f"res/raw/{key}.asset"), target
 
 
-def compile_overlay(work):
-    """Use the pinned SDK and the same project-local signing identity as PoseGateway."""
+def package_overlay(work, manifest, mapping, filename):
+    """Link a static SYSTEM_EXT overlay with the pinned SDK and project signing identity."""
     lock = gateway.HERE / "toolchain.lock.json"
     gateway._verify(lock, gateway.LOCKS[lock.name])
     for name, pin in json.loads(lock.read_bytes())["sdk"].items():
@@ -58,30 +58,36 @@ def compile_overlay(work):
     key, cert = gateway.KEYS / "container.pk8", gateway.KEYS / "container.x509.pem"
     gateway._regular(key)
     gateway._verify(cert, gateway.CERT_SHA)
-    raw = work / "res/raw"
-    raw.mkdir(parents=True)
     xml = work / "res/xml"
-    xml.mkdir()
-    mapping = ["<overlay>"]
-    for name, original, target in inputs():
-        (raw / f"vrx_{name}.asset").write_bytes(ring.register(original, target))
-        mapping.append(f'    <item target="raw/{name}" value="@raw/vrx_{name}"/>')
-    (xml / "mapping.xml").write_text("\n".join([*mapping, "</overlay>"]), encoding="ascii")
-    (work / "AndroidManifest.xml").write_text(MANIFEST, encoding="ascii")
+    xml.mkdir(parents=True)
+    (xml / "mapping.xml").write_text("\n".join(["<overlay>", *mapping, "</overlay>"]), encoding="ascii")
+    (work / "AndroidManifest.xml").write_text(manifest, encoding="ascii")
     tools = SDK / gateway.TOOLS
     aapt, align = tools / "aapt2.exe", tools / "zipalign.exe"
     run = functools.partial(gateway._run, work)
     run(aapt, "compile", "--dir", "res", "-o", "models.zip")
-    run(aapt, "link", "-I", SDK / "platforms/android-32/android.jar", "-0", "asset",
+    # The v74 setup translations have no default raw resource. Keep the
+    # locale-only entries and leave unmatched configurations to the target.
+    run(aapt, "link", "-I", SDK / "platforms/android-32/android.jar", "-0", "asset", "--no-resource-removal",
         "--manifest", "AndroidManifest.xml", "-o", "raw.apk", "models.zip")
     run(align, "4", "raw.apk", "aligned.apk")
     signer = (SDK / gateway.JDK / "bin/java.exe", "-XX:-UsePerfData", f"-Duser.home={work}",
               f"-Djava.io.tmpdir={work}", "-jar", tools / "lib/apksigner.jar")
     run(*signer, "sign", "--key", key, "--cert", cert, "--v1-signing-enabled", "false",
-        "--out", "models.apk", "aligned.apk", signing=True)
-    run(*signer, "verify", "models.apk", signing=True)
-    run(align, "-c", "4", "models.apk")
-    return (work / "models.apk").read_bytes()
+        "--out", filename, "aligned.apk", signing=True)
+    run(*signer, "verify", filename, signing=True)
+    run(align, "-c", "4", filename)
+    return (work / filename).read_bytes()
+
+
+def compile_overlay(work):
+    raw = work / "res/raw"
+    raw.mkdir(parents=True)
+    mapping = []
+    for name, original, target in inputs():
+        (raw / f"vrx_{name}.asset").write_bytes(ring.register(original, target))
+        mapping.append(f'    <item target="raw/{name}" value="@raw/vrx_{name}"/>')
+    return package_overlay(work, MANIFEST, mapping, "models.apk")
 
 
 def stage(work):

@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="local.vrx.posegateway.v2"
-    android:versionCode="32"
-    android:versionName="1.4.0-vrx-pose-gateway-ring-window">
+    android:versionCode="33"
+    android:versionName="1.5.0">
   <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="32" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -13,6 +13,15 @@
   <application android:hasCode="true" android:extractNativeLibs="true"
       android:allowBackup="false"
       android:directBootAware="true">
+    <activity android:name="local.vrx.bridge.ControllerPairActivity"
+        android:exported="true" android:label="VRX 手柄"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:launchMode="singleTop" android:resizeableActivity="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
     <service android:name="local.vrx.bridge.ControllerPoseGateway"
         android:exported="false" android:directBootAware="true" />
     <receiver android:name="local.vrx.bridge.ControllerPoseBootReceiver"

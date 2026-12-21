@@ -369,6 +369,7 @@ def _check_current_ext_tree(ext, tree, row):
     removed = set(plan["remove"] + plan["rmdir"])
     installed = set(plan["members"]) | {"/usr", "/usr/keylayout", ext.KEYLAYOUT, g.APP + "/lib", g.DIR, g.LIB}
     installed.add(ext.controller_models.APK)
+    installed.update(ext.controller_prompts.PATHS.values())
     original = stock["entries"]
     require(removed <= original.keys(), "Unexpected stock removal")
     require(tree["entries"].keys() == (original.keys() - removed) | installed, "Unexpected SYSTEM_EXT paths")
@@ -456,7 +457,8 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
                     "Unexpected PRODUCT timewarp or unrelated property change")
         if partition == "system_ext_b":
             require(all(key in row for key in ("controller_sha256", "camera_sha256", "guardian_mr_button",
-                                               "keylayout_sha256", "config_run", "imu_run", "controller_models")),
+                                               "keylayout_sha256", "config_run", "imu_run", "controller_models",
+                                               "controller_prompts")),
                     "Incomplete SYSTEM_EXT receipt")
             _expect(tree["entries"]["/bin/vrx-controller-scaffold"], sha256=row["controller_sha256"])
             from recipes.images.system_ext_b import build_system_ext_b as ext
@@ -466,6 +468,11 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
                 volume = audit.Volume(stream)
                 ext.geometry.verify_installed_profiles(volume.inode_at("/bin/vrx-controller-scaffold").open().read())
                 models = ext.controller_models.verify(volume)
+                prompts = ext.controller_prompts.verify(volume)
+            require(prompts == row["controller_prompts"], "Controller prompt overlay mismatch")
+            for path, item in prompts.items():
+                _expect(tree["entries"][path], mode="0o100644", uid=0, gid=0,
+                        sha256=item["sha256"], xattrs=tree["entries"]["/overlay/VrxXrcbPackageVisibility.apk"]["xattrs"])
             require(models == row["controller_models"], "Controller model registration mismatch")
             _expect(tree["entries"][ext.controller_models.APK], mode="0o100644", uid=0, gid=0,
                     sha256=models["sha256"], xattrs=tree["entries"]["/overlay/VrxXrcbPackageVisibility.apk"]["xattrs"])

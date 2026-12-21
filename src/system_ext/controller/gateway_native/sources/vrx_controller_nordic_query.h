@@ -8,6 +8,7 @@ namespace vrx {
 class NordicSource {
 public:
     virtual ~NordicSource() = default;
+    virtual void ResetCursor(unsigned hand) = 0;
     virtual int Read(unsigned hand, uint64_t now_ns, NordicImuSample& sample) = 0;
 };
 int OpenNordicSource(std::unique_ptr<NordicSource>& source);
