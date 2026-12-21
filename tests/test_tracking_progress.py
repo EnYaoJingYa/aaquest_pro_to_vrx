@@ -55,21 +55,14 @@ class TrackingProgress(unittest.TestCase):
             with self.subTest(case=case):
                 self.check_case(case)
 
-    def test_budget_is_boot_owned_and_restricted(self):
+    def test_monitor_has_no_service_control(self):
         config = ROOT / "src/system_ext/config"
         text = (config / "build_system_ext_config.py").read_text(encoding="utf8")
-        self.assertEqual(text.count("setprop sys.vrx.tracking_budget ready"), 1)
-        self.assertIn("on boot\n    setprop sys.vrx.tracking_budget ready", text)
-        action = text.split("on property:sys.vrx.tracking_recovery=1 && ", 1)[1].split("\n\n")[0]
-        self.assertIn("sys.hmt.mounted=1", action)
-        self.assertIn("init.svc.trackingservice=running", action)
-        self.assertIn("sys.vrx.tracking_budget=ready", action)
-        self.assertEqual(action.splitlines()[1:], ["    setprop sys.vrx.tracking_budget spent",
-                                                  "    setprop sys.vrx.tracking_recovery 0",
-                                                  "    restart trackingservice"])
         policy = (config / "policy/vrx_tracking_monitor.cil").read_text()
-        self.assertNotIn("vrx_controller_scaffold vrx_tracking_budget_prop (property_service", policy)
-        self.assertIn("vrx_controller_scaffold vrx_tracking_recovery_prop (property_service (set))", policy)
+        self.assertNotIn("restart trackingservice", text)
+        self.assertNotIn("sys.vrx.tracking_", text)
+        self.assertNotIn("vrx_controller_scaffold property_socket", policy)
+        self.assertNotIn("vrx_controller_scaffold init (unix_stream_socket", policy)
         self.assertIn("sys.vrx.iot_stall u:object_r:vrx_iot_stall_prop:s0 exact string", text)
         self.assertIn("vrx_meta_camera_hal vrx_iot_stall_prop (property_service (set))", policy)
         self.assertIn("vrx_controller_scaffold vrx_iot_stall_prop (file (read getattr map open))", policy)

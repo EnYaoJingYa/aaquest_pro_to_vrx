@@ -263,17 +263,16 @@ def audit(log, snapshots):
                                             "Kicked off bulk re-registration",
                                             "oculus_boundary_set_up_events_", "VrxCompat input hand=",
                                             "VrxCompat floor_ray ", "Failed to send ", "OEM first pose hand=",
-                                            "OEM pose recovery hand=", "QVR producer stalled while requested",
+                                            "OEM pose fault hand=", "QVR no 6DoF progress while requested",
                                             "Image delta time is abnormal:", "OEM pose resumed hand=",
                                             "started color=rgb", "ctrlr det: no ctrlr", "HandShank client active=",
-                                            "rebinding OEM clients once",
                                             "SYSTEM_SHOULD_USE_GUARDIAN_RAY",
                                             "Updating user-preferred floor height from ",
                                             "ControllerPosePrediction:",
                                             "native read stopped", "fault stage=release",
                                             "Stop imu stream command failed", "VrxMetaImu",
                                             "Camera running ahead of IMU!", "tracking center skew_ns=",
-                                            "tracking recovery requested",
+                                            "tracking fault cause=",
                                             "native tracking stage=", "head session reset reason=",
                                             "Loss of 6DoF due to lack of image data",
                                             "FPS=", *markers)):
@@ -295,7 +294,7 @@ def audit(log, snapshots):
                              ("IMU queue full", "queue_full"),
                              ("IMU no progress", "source_quiet"),
                              ("Camera running ahead of IMU!", "camera_ahead"),
-                             ("tracking recovery requested", "service_recovery_request")):
+                             ("tracking fault cause=", "tracking_fault")):
             if marker in line:
                 event = {"time": timestamp, "stage": kind}
                 for k, v in re.findall(r"(prior_error|worker_result|mask|rc)=(-?\d+)", line):
@@ -323,9 +322,8 @@ def audit(log, snapshots):
         if "QVRServiceTrackerNative:" in line and " frame to 6dof" in line and "Failed to send " in line:
             counts["qvr_6dof_send_failure"] += 1
         for text, key in (("OEM first pose hand=", "controller_first_pose"),
-                          ("OEM pose recovery hand=", "controller_pose_refresh"),
-                          ("rebinding OEM clients once", "controller_rebind"),
-                          ("QVR producer stalled while requested", "qvr_client_reopen")):
+                          ("OEM pose fault hand=", "controller_pose_fault"),
+                          ("QVR no 6DoF progress while requested", "qvr_client_reopen")):
             if text in line:
                 counts[key] += 1
         passthrough.feed(timestamp, line)

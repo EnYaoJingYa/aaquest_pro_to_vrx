@@ -26,6 +26,8 @@
 
 手柄头姿服务从 `inputs/device/vrx_1154/vrx_persist.img` 读取锁定的 `0.1.7` 传感器配置，编译临时头文件在使用后删除。头姿预测与 [SYSTEM_EXT 手柄服务](SYSTEM_EXT_B_USAGE.md#acceptance) 配套验证。
 
+XR APEX 内的 OpenXR 客户端从[联想工厂记录](../src/system_ext/config/vrx_controller_geometry.py)读取握持点和射线。VRX 头显未识别且无已记录手柄型号时，选用 Quest 2 的 JEDI 资源。已记录的型号保持原值。部署时与含带环模型和相同射线原点的 SYSTEM_EXT 成对使用。开发验收从成图读取六个绑定位置，并核对每个位置实际引用的坐标。可用[手柄日志回放](architecture/03-controllers.md)对照同一时刻的原厂预测。此检查不能证明透视画面中模型与实体已经重合。
+
 <a id="xr-apex"></a>
 ## XR APEX 与 ext4 布局
 

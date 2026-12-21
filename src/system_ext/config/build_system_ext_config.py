@@ -17,22 +17,22 @@ sys.path[:0] = [str(HERE.parent / "native_services"), str(ROOT / "toolchain/loca
 from build_system_ext_native import member, sha_file, verify
 
 PINS = {
-    "etc/selinux/system_ext_sepolicy.cil": "406d2b67fe03746a778abb81988922ddb7380c2a0cf918985db351a8717c7ec9",
-    "etc/selinux/system_ext_sepolicy_and_mapping.sha256": "9589d200d469e521f08bce0aacc727049dcc533fd5d96cd03940637561ad5120",
-    "etc/init/mrsystemservice.rc": "4e918b37b4ff88b4cc835a697fb5e37be64c00572cd141c43435a1b2dbbc2d1f",
-    "etc/init/trackingservice.rc": "9cbf9737e48aadfe9eb2260fed241907a1bf02931f2064f4ba30006337c7e3e7",
+    "etc/selinux/system_ext_sepolicy.cil": "b1ad98cd64ffe28477200d2cd1b9c8bd43ebccc0aeb7093c6f4901d1b3f2fbf7",
+    "etc/selinux/system_ext_sepolicy_and_mapping.sha256": "4dca0e237d572f25cd9a0e9ddf72e272788a758d58421a83bf137511623f62a8",
+    "etc/init/mrsystemservice.rc": "1ed1a3339d6218c51a29c6822b8d9662b3afba89dec0b83d99803a591cebe2ab",
+    "etc/init/trackingservice.rc": "ac53bad551289553fdaf67362d904d05eae89bf2e9425fd8da999e6e02ca6fd3",
     "etc/selinux/system_ext_mac_permissions.xml": "370cb95e0b93a63625f9b88cea9f4bdc2b4deb2b7564cb95b54040fc41953365",
     "etc/selinux/system_ext_file_contexts": "ad5d121ee595308e7215a7ce0b6dfce7f98fe7c9a176f09a5b3ac7ab2637c587",
     "etc/selinux/system_ext_seapp_contexts": "a3b8566421dfb797f59be657b5256b39c3eaee4c09a627f941383302f37a61c3",
-    "etc/selinux/system_ext_property_contexts": "1c4e52e7c85774310edb56f8d14e3f68116c2a2ff284f0f5af00e82c9c24b753",
+    "etc/selinux/system_ext_property_contexts": "4bfcd749a104bf8b31c62cf5aca21a60af3be5192675bd1f26e388721ffcf054",
     "bin/wm": "fdf876c3a68a97ba2cff48a26189c6fdb197acb4b72b917cc16ae90f2a304a4d",
     "etc/build.prop": "8a290ca867c826502e3758f0232ec03c21dbbe2435f290b96b1dc9ba808507ce",
-    "etc/init/vrx-controller-scaffold.rc": "174a812ab6b993fe0defd2a278f623551e72c973fa7581402447cce893ad40ad",
+    "etc/init/vrx-controller-scaffold.rc": "505b04f31bdae24a0b6f995ebd61368eb30364641d9b2d2681db70d28a14990c",
     "etc/init/vrx-usb-diagnostic.rc": "640c7cc491e9972f645f421634ad7f065c101364efd3a60a511f70793670dc57",
-    "etc/init/vrx-qxr-bootstrap.rc": "9b49ffd7a13205a94a2d12879693c39a43050816112faa81541c8aed6e9bd2c4",
+    "etc/init/vrx-qxr-bootstrap.rc": "408dc4f0a37853f1a81a38551accdcbba975ad35cae50310152c6c76fedfb805",
     "etc/init/wifitelemetry.rc": "a573d9721c45ceb926de374be0dd212a94d4cf06b12b56c9aec76df45a45c261",
     "etc/init/vendor.oculus.hardware.composer-service.rc": "f86dd9328c37f8561521657e39ad359743a5fc9c1efcedc7b6f819e37ed0aa6b",
-    "etc/init/perfstream.rc": "a5cfe92794fcea604431c4ba0a2e9ca518ca53514364f595ff7cd42355d05601",
+    "etc/init/perfstream.rc": "21917ce43dc12892679db2ddd624c50d8a3d53c1df70434ed10371221d779e86",
     "etc/permissions/vrx_hardware_features.xml": "d4e928003c61669a1aba4bac4c30d11dec6d05c31850bd4b559c21f739275d9c",
     "etc/selinux/system_ext_service_contexts": "d48faae17ce93df15116de5c312c0ad5d210c4f2636a2b4a8929150d3e755e82",
     "etc/selinux/system_ext_hwservice_contexts": "e9611284e771add5d1264512954b093a44b0f18f2051be8ac985936218669338",
@@ -43,7 +43,7 @@ QXR = b"""service vrx-qxr-bootstrap /system_ext/bin/vrx-qxr-bootstrap --serve
     class main
     user system
     group system
-    restart_period 8
+    oneshot
 
 service vrx-qxr-camera-check /system_ext/bin/vrx-qxr-camera-check
     class late_start
@@ -93,12 +93,12 @@ XRSP = (
     b"    setprop sys.usb.config none\n"
 )
 RULE = b"""
-# Lenovo VRX 1154: reacquire the thermal service in the client only.
+# Lenovo VRX 1154: start the telemetry client once thermal and boot are ready.
 on property:sys.boot_completed=1 && property:init.svc.android.thermal-hal=running \\
         && property:ro.product.vendor.device=kona && property:ro.product.vendor.manufacturer=Lenovo \\
         && property:ro.product.vendor.model=VRX \\
         && property:ro.vendor.build.fingerprint=Lenovo/kona:11/RKQ1.231213.001/1154:user/release-keys
-    restart perfstream
+    start perfstream
 """
 CACHE_INIT = (
     b"\non post-fs-data\n"
@@ -212,8 +212,8 @@ def dsp_service(stock: bytes, *, tracking: bool) -> bytes:
     if tracking:
         rc = rc.rstrip() + b"\n"
     else:
-        actions.extend(["", "on property:sys.boot_completed=1",
-                        "    setprop persist.bolt.unsigned_pd true", "    restart mrsystemservice"])
+        rc = replace(rc, marker, marker + b"    oneshot\n")
+        actions.extend(["", "on early-boot", "    setprop persist.bolt.unsigned_pd true"])
     return rc + ("\n".join(actions) + "\n").encode()
 
 
@@ -234,32 +234,10 @@ def tracker(stock: bytes) -> bytes:
     rc = cpuset("object_tracking") + rc
     expect(rc, "d061b1fcb923ab123bb54e63e37e1048730323d83bb37f88c8c310c8b0082c3f")
     marker = b"    class late_start\n"
-    return replace(rc, marker, marker + b"    disabled\n") + b"""
+    return replace(rc, marker, marker + b"    disabled\n    oneshot\n") + b"""
 on property:sys.hmt.mounted=1
     start trackingservice
 
-# Keep a live tracker through short unmounts so it can release its own streams.
-# Only cancel an already dead process's restart while the headset is off.
-on property:init.svc.trackingservice=restarting && property:sys.hmt.mounted=0
-    stop trackingservice
-
-# Only init owns the per-boot budget. Consume before the service changes state.
-on boot
-    setprop sys.vrx.tracking_budget ready
-
-on property:sys.vrx.tracking_recovery=1 && property:sys.vrx.tracking_budget=ready && property:sys.hmt.mounted=1 && property:init.svc.trackingservice=running
-    setprop sys.vrx.tracking_budget spent
-    setprop sys.vrx.tracking_recovery 0
-    restart trackingservice
-
-on property:sys.hmt.mounted=0
-    setprop sys.vrx.tracking_recovery 0
-
-on property:init.svc.trackingservice=stopped
-    setprop sys.vrx.tracking_recovery 0
-
-on property:init.svc.trackingservice=restarting
-    setprop sys.vrx.tracking_recovery 0
 """
 
 
@@ -362,7 +340,6 @@ def assemble(images: dict[str, Path]) -> dict[str, bytes]:
     def stock(path: str) -> bytes:
         return member(images["quest_system_ext"], "/" + path)
 
-    expect(QXR, "b7cc5a2417fe5f79f00214f3ca929f85fcd265e8c0297272f223a6fb2b945dc6")
     expect(USB, "9bb4d7f0c9ec714f182d79f6bc97f6809187ab8f20838113ff7aeae0e61a6435")
     cmd = b"service vrx-qxr-camera-check /system_ext/bin/vrx-qxr-camera-check"
     composer = "etc/init/vendor.oculus.hardware.composer-service.rc"
@@ -387,8 +364,6 @@ def assemble(images: dict[str, Path]) -> dict[str, bytes]:
                 b"user=_app seinfo=vrx_pose_gateway name=local.vrx.posegateway.v2 "
                 b"domain=vrx_pose_gateway_app type=app_data_file levelFrom=all\n"),
         props: (stock(props).rstrip() + b"\nsys.vrx.head_mounted u:object_r:vrx_head_mount_prop:s0 exact bool\n"
-                b"sys.vrx.tracking_budget u:object_r:vrx_tracking_budget_prop:s0 exact string\n"
-                b"sys.vrx.tracking_recovery u:object_r:vrx_tracking_recovery_prop:s0 exact bool\n"
                 b"sys.vrx.iot_stall u:object_r:vrx_iot_stall_prop:s0 exact string\n"
                 b"persist.debug_sctrlloglevel u:object_r:vendor_public_vendor_default_prop:s0 exact string\n"),
         "bin/wm": (HERE / "vrx_wm.sh").read_bytes(),
@@ -399,7 +374,8 @@ def assemble(images: dict[str, Path]) -> dict[str, bytes]:
         "etc/init/wifitelemetry.rc": replace(stock("etc/init/wifitelemetry.rc"), period,
                                              b"    capabilities NET_ADMIN\n" + period),
         composer: replace(init, TRIGGER + b"\n", TRIGGER + GUARD + b"\n", 2),
-        "etc/init/perfstream.rc": stock("etc/init/perfstream.rc") + RULE,
+        "etc/init/perfstream.rc": replace(stock("etc/init/perfstream.rc"), b"    class main\n",
+                                       b"    class main\n    disabled\n    oneshot\n") + RULE,
         "etc/permissions/vrx_hardware_features.xml": hardware(images["quest_product"], images["vrx_vendor_b"]),
         service: stock(service).rstrip() + b"\n" + SERVICE,
         hwservice: stock(hwservice).rstrip() + b"\n" + HWSERVICE,

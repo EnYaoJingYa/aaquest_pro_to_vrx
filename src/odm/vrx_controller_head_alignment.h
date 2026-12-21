@@ -10,23 +10,28 @@
 
 namespace vrx {
 
-// Only a requested stream with a stationary producer clock can qualify.
-// A stationary headset still has advancing sample timestamps.
+// Only timestamps attached to usable positions indicate progress. QVR can
+// advance its ring while its DSP fails every frame and returns no position.
 struct QvrProgress {
-    uint64_t last = 0, since = 0;
-    bool attempted = false;
+    uint64_t last = 0, since = 0, previous_poll = 0;
+    bool reported = false;
     bool Check(uint64_t now, uint64_t requested, uint64_t stamp) {
         if (!requested || now < requested || now - requested > 1'500'000'000ULL) {
-            since = last = 0;
+            since = last = previous_poll = 0;
+            reported = false;
             return false;
         }
-        if (!since || now < since || (stamp && stamp != last)) {
+        const bool gap = !previous_poll || now < previous_poll ||
+                         now - previous_poll > 1'500'000'000ULL;
+        previous_poll = now;
+        if (!since || gap || (stamp && stamp != last)) {
+            reported = false;
             since = now;
             last = stamp;
             return false;
         }
-        if (attempted || now - since < 6'000'000'000ULL) return false;
-        attempted = true;
+        if (reported || now - since < 6'000'000'000ULL) return false;
+        reported = true;
         return true;
     }
 };
@@ -40,6 +45,7 @@ struct HeadCalibration3D {
     std::array<float, 3> orientation_degrees{};
     std::array<float, 3> offset_meters{};
     float minimum_quality = 0;
+    std::array<float, 3> sctrl_publish_sensor{};
 };
 
 inline bool Finite3(const std::array<float, 3>& value) {
@@ -231,5 +237,108 @@ inline int ResolveFactoryHead(const HeadPose3D& previous, uint64_t previous_ns,
     if (result) return result;
     return ApplyFactoryHeadTransform(sensor, calibration, head);
 }
+
+// Both hands query the same producer. A late second request may still
+// lie between two genuine samples that preceded the latest Binder call.
+class QvrHeadHistory {
+    struct Observation {
+        HeadPose3D pose;
+        uint64_t stamp;
+        float quality;
+        uint32_t state;
+    };
+    static constexpr unsigned capacity = 32;
+    std::array<Observation, capacity> entries_{};
+    unsigned next_ = 0, size_ = 0;
+
+    const Observation& Back(unsigned depth) const {
+        return entries_[(next_ + capacity - 1 - depth) % capacity];
+    }
+
+    unsigned Upper(uint64_t target) const {
+        unsigned depth = 0;
+        while (depth + 1 < size_ && Back(depth + 1).stamp >= target) ++depth;
+        return depth;
+    }
+
+public:
+    void Clear() { size_ = 0; }
+    uint64_t Latest() const { return size_ ? Back(0).stamp : 0; }
+
+    int Push(const HeadPose3D& pose, uint64_t stamp, float quality, uint32_t state) {
+        if (!stamp || !ValidHeadPose(pose) || !(state & (1u << 2)) ||
+                !(quality > 0 && quality <= 1)) {
+            Clear();
+            return -ENODATA;
+        }
+        if (size_ && stamp <= Latest()) {
+            Clear();
+            return -ESTALE;
+        }
+        if (size_ && stamp - Latest() > qvr::kMaxPredictionNs) Clear();
+        entries_[next_] = {pose, stamp, quality, state};
+        next_ = (next_ + 1) % capacity;
+        if (size_ < capacity) ++size_;
+        return 0;
+    }
+
+    // SolverThread::publish conjugates the factory translation by the camera
+    // frame's VIO pose. In the exported S1154 axes this is a translation
+    // rotated by Rz(90) * rawSensorRotation. Never use a future head angle.
+    int PublishDelta(uint64_t stamp, const HeadCalibration3D& calibration,
+                     std::array<float, 3>& delta) const {
+        if (!size_ || !stamp || stamp > Latest()) return -ESTALE;
+        const unsigned depth = Upper(stamp);
+        const auto& high = Back(depth);
+        HeadPose3D pose = high.pose;
+        if (stamp < high.stamp) {
+            if (depth + 1 >= size_) return -ESTALE;
+            const auto& low = Back(depth + 1);
+            const int rc = InterpolateHeadPose(low.pose, low.stamp, high.pose,
+                                                high.stamp, stamp, pose);
+            if (rc) return rc;
+        }
+        const auto v = Rotate3(Normalize4(pose.rotation), calibration.sctrl_publish_sensor);
+        delta = {-v[1], v[0], v[2]};
+        return Finite3(delta) ? 0 : -EPROTO;
+    }
+
+    int Resolve(uint64_t target, uint64_t now, const HeadCalibration3D& calibration,
+                qvr::SampleResponse& output, unsigned& depth, uint64_t measurement = 0) const {
+        depth = 0;
+        output.publish_delta = {};
+        output.measurement_ns = 0;
+        if (!size_) return -ENODATA;
+        if (measurement && (measurement > target || target - measurement > qvr::kMaxObservationAgeNs ||
+                (now > measurement && now - measurement > qvr::kMaxPredictionNs))) return -ESTALE;
+        if (!target || !now || (now > target && now - target > qvr::kMaxPredictionNs))
+            return -ESTALE;
+        // Find the first real observation at or after the target. Only a
+        // target newer than the entire history may use forward prediction.
+        depth = Upper(target);
+        const auto& high = Back(depth);
+        const bool pair = depth + 1 < size_;
+        const auto& low = pair ? Back(depth + 1) : high;
+        if (target < low.stamp) return -ESTALE;
+        uint64_t anchor = 0;
+        HeadPose3D head{};
+        const int rc = ResolveFactoryHead(low.pose, pair ? low.stamp : 0,
+            high.pose, high.stamp, target, calibration, anchor, head);
+        if (rc) return rc;
+        if (now > anchor && now - anchor > qvr::kMaxPredictionNs) return -ESTALE;
+        if (measurement) {
+            const int bias_rc = PublishDelta(measurement, calibration, output.publish_delta);
+            if (bias_rc) return bias_rc;
+            output.measurement_ns = static_cast<int64_t>(measurement);
+        }
+        output.captured_ns = static_cast<int64_t>(anchor);
+        output.position = head.position;
+        output.rotation = head.rotation;
+        output.quality = target < high.stamp && low.quality < high.quality
+            ? low.quality : high.quality;
+        output.tracking_state = high.state;
+        return 0;
+    }
+};
 
 } // namespace vrx

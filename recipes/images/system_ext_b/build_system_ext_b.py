@@ -17,6 +17,8 @@ ROOT = HERE.parents[2]
 OUT = ROOT / "out/system_ext_b"
 sys.path[:0] = [str(ROOT / "src/system_ext/config"), str(HERE), str(ROOT / "tools")]
 import guardian_mr_button as guardian
+import controller_models
+import vrx_controller_geometry as geometry
 TOOLS = ROOT / "toolchain/local/ext4"
 READER = ROOT / "toolchain/local/python-ext4"
 QUEST = ROOT / "inputs/quest_pro_v74/partitions/quest_system_ext.img"
@@ -27,7 +29,7 @@ from ext4 import Volume
 import verify_system_ext_members as sources
 import build_camera_factory_pair as camera_pair
 
-LAYOUT = "04c856164c77932a8ef51d716017f87ec843578225722b77528c50efcf26b1a9"
+LAYOUT = "c3af05a647887696341c654b93fc6796b0ef70ae27579780474c3ac96dd90d90"
 SIZE = 1357778944
 BS = 4096
 UPDATER = "/priv-app/OSUpdater/oat/arm64/OSUpdater.odex"
@@ -83,7 +85,9 @@ def collect(args, data: dict) -> dict[str, Path]:
     require(receipt == {"sha256": base.sha256(controller), "bytes": controller.stat().st_size,
                         "lock": base.sha256(code / "controller-source-lock.json"),
                         "recipe": base.sha256(code / "build_controller_scaffold.py"),
+                        "geometry": base.sha256(Path(geometry.__file__)), "sctrl": geometry.SCTRL_PIN,
                         "local_deps": True, "historical": False}, "Invalid controller source receipt")
+    geometry.verify_installed_profiles(controller.read_bytes())
     key = "/bin/vrx-controller-scaffold"
     data["members"][key]["sha256"] = receipt["sha256"]
     earlier = sources.earlier(args.earlier)
@@ -246,6 +250,7 @@ def assemble(work: Path, info: dict, files: dict) -> tuple[Path, dict]:
         batch = schedule(work, Volume(stream), info, files)
         batch.extend(install_keys(work))
         batch.extend(guardian.stage(work, Volume(stream)))
+        batch.extend(controller_models.stage(work))
     script = work / "install.txt"
     script.write_text("\n".join(batch) + "\n", encoding="ascii")
     log = work / "debugfs.log"
@@ -309,6 +314,7 @@ def main() -> int:
         with image.open("rb") as stream:
             fs = Volume(stream)
             report["guardian_mr_button"] = guardian.verify(fs)
+            report["controller_models"] = controller_models.verify(fs, work)
             require(fs.inode_at(KEYLAYOUT).open().read() == KEY_SOURCE.read_bytes(), "Incorrect GPIO mapping")
             for name, source in files.items():
                 require(sha256(fs.inode_at(name).open().read()).hexdigest() == base.sha256(source),

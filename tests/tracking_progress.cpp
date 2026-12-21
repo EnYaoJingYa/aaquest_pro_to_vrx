@@ -43,13 +43,15 @@ extern "C" int probe(void*, long, long, long, void*, unsigned scenario) {
         return 0;
     }
     if (scenario == 37) {
-        return vrx::IotFaultEpoch(0, 200, 210) || vrx::IotFaultEpoch(201, 200, 210) ||
-               vrx::IotFaultEpoch(100, 200, 190) || vrx::IotFaultEpoch(100, 200, 2701) ||
-               vrx::IotFaultEpoch(100, 200, 2700) != 100;
+        static_assert(vrx::IotFaultEpoch(0, 200, 210) == 0);
+        static_assert(vrx::IotFaultEpoch(201, 200, 210) == 0);
+        static_assert(vrx::IotFaultEpoch(100, 200, 190) == 0);
+        static_assert(vrx::IotFaultEpoch(100, 200, 2701) == 0);
+        return vrx::IotFaultEpoch(100, 200, 2700) != 100;
     }
     if (scenario >= 38) {
         vrx::TrackingProgress state;
-        unsigned attempts = 0;
+        unsigned reports = 0;
         for (int i = 0; i <= 14; ++i) {
             double t = 58.63668 + i * 2;
             vrx::TrackingSample s{1, 3, t, t-0.01, -1, 9231+i*2048, true, false, true, 53120};
@@ -63,20 +65,21 @@ extern "C" int probe(void*, long, long, long, void*, unsigned scenario) {
             case 45: s.generation += i / 4; break;
             case 46: s.head -= 1; break;
             case 47: s.running = false; break;
+            case 48: s.iot_fault = 0; break;
             case 49: if (i < 6) s.iot_fault = 0; break;
             }
-            if (state.Observe(s, scenario != 48)) {
+            if (state.Observe(s)) {
                 if (i != (scenario == 49 ? 11 : 5)) return 24;
-                ++attempts;
+                ++reports;
             }
         }
-        if (attempts != (scenario == 38 || scenario == 39 || scenario == 49)) return 25;
+        if (reports != (scenario == 38 || scenario == 39 || scenario == 49)) return 25;
         if (scenario == 47) return state.frozen;
         if (!state.frozen) return 26;
-        state.Observe({7,5,90,80,1,500,true,true}, true);
-        state.Observe({7,5,92,81,2,700,true,true}, true);
+        state.Observe({7,5,90,80,1,500,true,true});
+        state.Observe({7,5,92,81,2,700,true,true});
         if (!state.frozen) return 27;
-        state.Observe({7,5,94,93.99,63,2700,true,true}, true);
+        state.Observe({7,5,94,93.99,63,2700,true,true});
         return state.frozen;
     }
     if (scenario >= 33) {
@@ -98,7 +101,7 @@ extern "C" int probe(void*, long, long, long, void*, unsigned scenario) {
         return 0;
     }
     vrx::TrackingProgress state{};
-    int requests = 0;
+    int reports = 0;
     if (scenario == 22) {
         return !vrx::ImuContinuity::Recoverable(-EOVERFLOW) ||
             vrx::ImuContinuity::Recoverable(-EACCES) ||
@@ -117,13 +120,14 @@ extern "C" int probe(void*, long, long, long, void*, unsigned scenario) {
             case 29: s.generation += i / 4; break;
             case 30: s.frames = -1; break;
             case 31: s.imu += i / 4; break;
+            case 32: s.frames = 0; break;
             }
-            if (state.Observe(s, scenario != 32)) {
+            if (state.Observe(s)) {
                 if (i != 5 || !state.stalled_inputs) return 15;
-                ++requests;
+                ++reports;
             }
         }
-        return requests != (scenario == 23);
+        return reports != (scenario == 23);
     }
     if (scenario >= 11) {
         for (int i = 0; i <= 14; ++i) {
@@ -139,16 +143,17 @@ extern "C" int probe(void*, long, long, long, void*, unsigned scenario) {
             case 18: s.head -= 2; break;
             case 19: s.frames = -1; break;
             case 20: s.dump += 6*i; break;
+            case 21: s.head = 0; break;
             }
-            if (state.Observe(s, scenario != 21)) {
+            if (state.Observe(s)) {
                 if (i != 5) return 11;
-                ++requests;
+                ++reports;
             }
             if (scenario == 11 && !state.frozen) return 12;
         }
-        if (requests != (scenario == 11)) return 13;
-        state.Observe({1,2,81,80.99,300,48000,true,true}, true);
-        state.Observe({1,2,83,82.99,360,50000,true,true}, true);
+        if (reports != (scenario == 11)) return 13;
+        state.Observe({1,2,81,80.99,300,48000,true,true});
+        state.Observe({1,2,83,82.99,360,50000,true,true});
         return state.frozen ? 14 : 0;
     }
     for (int i = 1; i <= 18; ++i) {
@@ -162,18 +167,19 @@ extern "C" int probe(void*, long, long, long, void*, unsigned scenario) {
         case 6: s.running = false; break;
         case 7: s.dump *= 4; break;
         case 8: s.valid = false; break;
+        case 9: s.imu = -1; break;
         }
-        if (state.Observe(s, scenario != 9)) {
+        if (state.Observe(s)) {
             if (i != 4) return 1;
-            ++requests;
+            ++reports;
         }
     }
-    if (requests != (scenario == 0)) return 2;
+    if (reports != (scenario == 0)) return 2;
     if (state.frozen != (scenario == 0 || scenario == 2 || scenario == 3 || scenario == 9)) return 3;
     if (scenario) return 0;
-    state.Observe({}, true);
+    state.Observe({});
     for (int i = 1; i <= 8; ++i)
-        if (state.Observe({3,4,double(i*2),1,i,i,true,true}, true)) return 4;
-    state.Observe({3,4,18,17.99,9,9,true,true}, true);
+        if (state.Observe({3,4,double(i*2),1,i,i,true,true}) != (i == 4)) return 4;
+    state.Observe({3,4,18,17.99,9,9,true,true});
     return state.frozen ? 5 : 0;
 }

@@ -57,9 +57,9 @@ OUTPUTS = {
     "bin/vrx-devicecert-unavailable": None,
     "bin/vrx-qxr-camera-check": None,
     "bin/vrx-charger": None,
-    "etc/init/vrx-powerstate-hal.rc": "15d479995c3d4ea4ce77cf0e2c719454d2c7622ac76295e3bfb3f8f664c546f5",
-    "etc/init/vrx-meta-iad-service.rc": "460d9782f41d3964d4ce3111a10d066e22894317b69b9b33b80af6e570501aaf",
-    "etc/init/vrx-devicecert-unavailable.rc": "1b2b6ea7979979fd2981b8def7891a2d6d9c6278a50f360c1ee2f6500879473e",
+    "etc/init/vrx-powerstate-hal.rc": "08ca6b621519e28b4f60312fd96f595ea7bd03d7192730b3b386ac151a28a863",
+    "etc/init/vrx-meta-iad-service.rc": "677ed4fbc648cc0fa19cc0707cb0766df02433f324d1e447be2a55684386ee2f",
+    "etc/init/vrx-devicecert-unavailable.rc": "1ba57fa52edcfe75ef770333fa42e5c0a4ead75d0c1534729038fda9c2752c47",
     "lib64/libcvp2.so": "c12939db0ccffdcb91740e1f552c68a519b67bfe5681275e093293aacf8b4726",
     "lib64/libcvp2_hfi.so": "76aefee3982f1066ccc44939d5984713a42c8cb2c517ce6375631f84522f9b3a",
     "lib64/libcvp_common.so": "a04abd9ffe42cb82ae455b26ef8299d65dbd816d7e5ff35412faf53617a9516c",
@@ -72,12 +72,9 @@ POWER_RC = b"""service vrx-powerstate-hal /system_ext/bin/vrx-powerstate-hal
     user system
     group system
     interface vendor.oculus.hardware.sensors_java@1.0::IPowerstate default
-    restart_period 8
+    oneshot
 
 on property:init.svc.vrx-powerstate-hal=stopped
-    setprop sys.vrx.head_mounted 0
-
-on property:init.svc.vrx-powerstate-hal=restarting
     setprop sys.vrx.head_mounted 0
 """
 IAD_RC = b"""service vrx-meta-iad-service /system_ext/bin/vrx-meta-iad-service
@@ -85,7 +82,7 @@ IAD_RC = b"""service vrx-meta-iad-service /system_ext/bin/vrx-meta-iad-service
     user system
     group system
     interface vendor.oculus.hardware.sensors@1.0::IIad default
-    restart_period 8
+    oneshot
 """
 
 
@@ -135,12 +132,12 @@ def spacing(data: bytes) -> str:
 
 
 def charger(data: bytes, config: bytes) -> bytes:
-    """Use S1154 minui's own 180-degree path for the complete charging UI."""
+    """Keep both S1154 eyes upright in the panel's native raster."""
     if hashlib.sha256(data).hexdigest() != "1e1f03f24e7970c4ed16852204634e4ca105a6b3cb68c70c745ee0fbe9223ff4":
         raise ValueError("Unexpected original charger")
     # The locked panel is 4560x2280. Each lens has a centred zero ray.
     # meshOffset is in eye-local clip coordinates, while minui uses pixels
-    # with Y increasing downward. Rotate once in minui after projection.
+    # with Y increasing downward. Keep the eye order through the final blit.
     display = json.loads(config)["display"]
     def center(side: str) -> tuple[int, int]:
         x, y = display["meshOffset" + side]
@@ -160,10 +157,17 @@ def charger(data: bytes, config: bytes) -> bytes:
             raise ValueError("Charger projection outside eye region")
         return (0x51000000 if delta < 0 else 0x11000000) | (abs(delta) << 10) | (src << 5) | dst
 
-    if b"libiad-utils.so" in data or data[0x1F578:0x1F57C] != bytes.fromhex("48008052"):
-        raise ValueError("Expected S1154 ROTATION_DOWN branch")
+    # The v74 product sprite has its terminal on the right and LEDs below.
+    # Rotating the whole framebuffer reverses the glyphs AND swaps the eyes.
+    # Use S1154's zero-rotation path for both gr_text and gr_blit, independent
+    # of Quest's product-wide ROTATION_CUSTOM property.
+    upright = 0x1F538
+    if (b"libiad-utils.so" in data
+            or data[upright:upright + 8] != bytes.fromhex("e8031f2a12000014")
+            or data[0x1F58C:0x1F590] != bytes.fromhex("48e908b9")):
+        raise ValueError("Expected S1154 zero rotation and minui store")
     patch(0x13ACC, "0801090a", 0x52800028)  # split width before centring either eye
-    patch(0x1F47C, "aa035c38", 0x14000000 | ((0x1F578 - 0x1F47C) // 4))
+    patch(0x1F47C, "aa035c38", 0x14000000 | ((upright - 0x1F47C) // 4))
     # gr_blit: the second draw starts at the first draw's X plus one eye.
     if abs(lx) >= 1140:
         raise ValueError("Invalid left lens centre")

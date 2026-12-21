@@ -5,6 +5,7 @@
 #include "../../src/system_ext/controller/vendor_protocol/vrx_controller_qvr_protocol.h"
 #include "vrx_controller_gateway_buttons.h"
 #include "vrx_controller_paired.h"
+#include "vrx_controller_pose_input.h"
 #else
 #include "../../src/odm/vrx_controller_head_alignment.h"
 #include "vrx_factory_head.inc"
@@ -16,6 +17,76 @@ static_assert(sizeof(HeadPose3D) == 7 * sizeof(float));
 extern "C" int probe(HeadPose3D* poses, uint64_t t0, uint64_t t1, uint64_t target,
                      uint64_t* anchor, uint64_t flags) {
 #ifndef SYSTEM_EXT
+    if (flags & (1ULL << 44)) {
+        // The test sets the measurement time separately from the head
+        // target. Exercise the actual fixed-length request and reply.
+        using namespace vrx::qvr;
+        const uint64_t measurement = flags & ((1ULL << 44) - 1);
+        SampleRequest req{};
+        auto bytes = Encode(SampleRequest{7, int64_t(target), int64_t(measurement)});
+        if (Parse(bytes, req) || req.measurement_ns != int64_t(measurement)) return 1;
+        bytes[4] = 1;
+        SampleRequest old{};
+        if (!Parse(bytes, old)) return 2;
+        vrx::QvrHeadHistory history;
+        if (history.Push(poses[0], t0, 1.f, 4) || history.Push(poses[1], t1, 1.f, 4)) return 3;
+        SampleResponse out{}, decoded{};
+        out.sequence = req.sequence;
+        out.target_ns = req.target_ns;
+        unsigned depth = 0;
+        int rc = history.Resolve(req.target_ns, t1, kFactoryHeadCalibration, out, depth,
+                                 req.measurement_ns);
+        if (rc) return rc;
+        if (Parse(Encode(out), decoded) || !ValidSample(decoded, 7, target, measurement) ||
+            ValidSample(decoded, 7, target, measurement - 1)) return 4;
+        poses[3] = {decoded.rotation, decoded.publish_delta};
+        *anchor = decoded.measurement_ns;
+        return 0;
+    }
+    if (flags & (1ULL << 42)) {
+        vrx::QvrHeadHistory samples;
+        vrx::qvr::SampleResponse out{};
+        unsigned depth = 0;
+        const uint64_t newest = t1 + 1'095'052;
+        if (samples.Push(poses[0], t0, .8f, 4) ||
+            samples.Push(poses[1], t1, .9f, 4) ||
+            samples.Push(poses[2], newest, 1.f, 4)) return 1;
+        const int rc = samples.Resolve(target, newest, kFactoryHeadCalibration, out, depth);
+        if (rc) return rc;
+        if (depth != 1 || out.quality != .8f || out.tracking_state != 4) return 2;
+        poses[3] = {out.rotation, out.position};
+        *anchor = out.captured_ns;
+        return 0;
+    }
+    if (flags & (1ULL << 43)) {
+        vrx::QvrHeadHistory samples;
+        vrx::qvr::SampleResponse out{};
+        unsigned depth = 0;
+        constexpr uint64_t ms = 1'000'000;
+        auto query = [&](uint64_t at, uint64_t now) {
+            return samples.Resolve(at, now, kFactoryHeadCalibration, out, depth);
+        };
+        for (int i = 0; i < 40; ++i)
+            if (samples.Push(poses[0], t0 + i * ms, 1.f, 4)) return 1;
+        const uint64_t last = t0 + 39 * ms, first = t0 + 8 * ms;
+        if (query(first, last) || out.captured_ns != int64_t(first) || depth != 31) return 2;
+        if (query(first - 1, last) != -ESTALE) return 3;
+        if (query(last, last) || depth || out.captured_ns != int64_t(last)) return 4;
+        if (query(last + ms, last) || out.captured_ns != int64_t(last)) return 5;
+        if (query(last, last + 101 * ms) != -ESTALE) return 6;
+        if (query(last + 101 * ms, last) != -ESTALE) return 7;
+        const uint64_t resumed = last + 101 * ms;
+        if (samples.Push(poses[0], resumed, 1.f, 4) || query(last, resumed) != -ESTALE) return 8;
+        if (samples.Push(poses[0], last, 1.f, 4) != -ESTALE || samples.Latest()) return 9;
+        for (int fault = 0; fault < 3; ++fault) {
+            if (samples.Push(poses[0], last, 1.f, 4)) return 10;
+            if (fault == 0) samples.Clear();
+            if (fault == 1 && samples.Push(poses[0], last + ms, 1.f, 0) != -ENODATA) return 11;
+            if (fault == 2 && samples.Push(poses[0], last + ms, 0.f, 4) != -ENODATA) return 12;
+            if (query(last, last + ms) != -ENODATA) return 13;
+        }
+        return 0;
+    }
     if (flags & (1ULL << 41)) {
         vrx::QvrProgress gate{};
         constexpr uint64_t second = 1000000000;
@@ -23,13 +94,27 @@ extern "C" int probe(HeadPose3D* poses, uint64_t t0, uint64_t t1, uint64_t targe
             if (gate.Check(i * second, i * second, i)) return 1;
         if (gate.Check(20*second, 12*second, 12)) return 2;
         if (gate.Check(21*second, 21*second, 0)) return 3;
-        if (gate.Check(26*second, 26*second, 0)) return 4;
-        if (!gate.Check(27*second, 27*second, 0)) return 5;
-        if (gate.Check(41*second, 41*second, 0)) return 6;
+        // A gap during sleep restarts the timer. A progressing but invalid
+        // head sample is represented by zero at the producer boundary.
+        for (unsigned i = 26; i < 32; ++i)
+            if (gate.Check(i*second, i*second, 0)) return 4;
+        if (!gate.Check(32*second, 32*second, 0)) return 5;
+        for (unsigned i = 33; i <= 41; ++i)
+            if (gate.Check(i*second, i*second, 0)) return 6;
         return 0;
     }
 #endif
 #ifdef SYSTEM_EXT
+    if (flags & (1ULL << 44)) {
+        vrx::ControllerGatewayPose sample{};
+        sample.body = {poses[0].rotation, poses[0].position};
+        sample.grip = {poses[1].rotation, poses[1].position};
+        sample.aim = {poses[2].rotation, poses[2].position};
+        vrx::RemoveSctrlPublication(sample, poses[3].position);
+        const auto& point = t0 == 1 ? sample.grip : t0 == 2 ? sample.aim : sample.body;
+        poses[3] = {point.orientation, point.position};
+        return 0;
+    }
     if (flags & (1ULL << 40)) {
         std::array<float, 4> rotation{};
         int rc = vrx::RegisterControllerSample(poses[0], poses[1], poses[2], target, t1,
@@ -60,12 +145,7 @@ extern "C" int probe(HeadPose3D* poses, uint64_t t0, uint64_t t1, uint64_t targe
         if (session.Changed(first) || session.Changed(first)) return 1;
         if (!session.Changed(first + 2) || session.Changed(first + 2)) return 2;
         if (!session.Changed(0) || session.Changed(0) || session.Changed(first + 4)) return 3;
-        if (session.Failed(t1) || session.Failed(t1 + 249999999)) return 4;
-        session.Healthy();
-        if (session.Failed(t1 + 250000000) || !session.Failed(t1 + 500000000)) return 5;
-        if (session.Failed(t1 + 900000000)) return 6;
-        if (!session.Changed(first + 6) || session.Failed(t1 + 1000000000)
-            || !session.Failed(t1 + 1250000000)) return 7;
+        if (!session.Changed(first + 6)) return 4;
         return 0;
     }
     if (flags & (1ULL << 37)) {
@@ -93,22 +173,29 @@ extern "C" int probe(HeadPose3D* poses, uint64_t t0, uint64_t t1, uint64_t targe
             return gate.Observe(session, t * ms, capture * ms, poses[index], {0, .012f, .016f}, {});
         };
         if (check(100, 50, 0) != Gate::Confirm || check(108, 50, 0) != Gate::Confirm) return 1;
-        if (check(117, 83, 1) != Gate::Discontinuity) return 2;
-        if (check(150, 116, 1) != Gate::Confirm || check(184, 150, 1) != Gate::Accept) return 3;
-        if (check(185, 116, 0) != Gate::Stale || check(190, 150, 1) != Gate::Accept) return 4;
-        if (gate.Observe(1, 191*ms, 150*ms-104, poses[1], {}, {}) != Gate::Accept ||
-                gate.Observe(1, 192*ms, 150*ms+52, poses[1], {}, {}) != Gate::Accept ||
-                gate.capture != 150*ms ||
-                gate.Observe(1, 193*ms, 150*ms-50001, poses[1], {}, {}) != Gate::Stale) return 7;
-        if (check(199, 150, 1, 2) != Gate::Confirm || check(250, 217, 1, 2) != Gate::Accept) return 5;
-        if (check(520, 490, 1, 2) != Gate::Confirm) return 6;
+        if (check(150, 100, 0) != Gate::Confirm || check(167, 133, 1) != Gate::Discontinuity) return 2;
+        if (check(200, 166, 1) != Gate::Confirm || check(233, 199, 1) != Gate::Confirm ||
+            check(267, 233, 1) != Gate::Accept) return 3;
+        if (check(268, 199, 0) != Gate::Stale || check(269, 233, 1) != Gate::Accept) return 4;
+        if (gate.Observe(1, 270*ms, 233*ms-104, poses[1], {}, {}) != Gate::Accept ||
+                gate.Observe(1, 271*ms, 233*ms+52, poses[1], {}, {}) != Gate::Accept ||
+                gate.capture != 233*ms ||
+                gate.Observe(1, 272*ms, 233*ms-50001, poses[1], {}, {}) != Gate::Stale) return 7;
+        if (check(280, 250, 1, 2) != Gate::Confirm || check(313, 283, 1, 2) != Gate::Confirm ||
+            check(346, 316, 1, 2) != Gate::Confirm || check(379, 349, 1, 2) != Gate::Accept) return 5;
+        if (check(650, 620, 1, 2) != Gate::Confirm) return 6;
         HeadPose3D flip = poses[1];
         for (float& value : flip.rotation) value = -value;
-        if (gate.Observe(2, 570*ms, 540*ms, flip, {}, {}) != Gate::Accept) return 8;
+        auto rotated = [&](unsigned t) {
+            return gate.Observe(2, t*ms, (t-30)*ms, flip, {}, {});
+        };
+        if (rotated(683) != Gate::Confirm || rotated(716) != Gate::Confirm ||
+                rotated(749) != Gate::Accept) return 8;
         flip.rotation = {0, 0, .70710678f, .70710678f};
-        if (gate.Observe(2, 580*ms, 550*ms, flip, {}, {}) != Gate::Discontinuity) return 9;
-        if (gate.Observe(2, 630*ms, 600*ms, flip, {}, {}) != Gate::Accept) return 10;
-        if (gate.Observe(2, 700*ms, 670*ms, poses[1], {}, {0, 0, -22}) != Gate::Accept) return 11;
+        if (rotated(759) != Gate::Discontinuity) return 9;
+        if (rotated(792) != Gate::Confirm || rotated(825) != Gate::Confirm ||
+                rotated(858) != Gate::Accept) return 10;
+        if (gate.Observe(2, 928*ms, 898*ms, poses[1], {}, {0, 0, -22}) != Gate::Accept) return 11;
         return 0;
     }
     if (flags & (1ULL << 35)) {
@@ -207,8 +294,7 @@ extern "C" int probe(HeadPose3D* poses, uint64_t t0, uint64_t t1, uint64_t targe
 #endif
 }
 
-// Android libm expects the Bionic stack protector. Fail the emulation on error.
-#ifdef SYSTEM_EXT
+// Provide freestanding memory operations for both partition probes.
 extern "C" void* memset(void* dst, int value, size_t n) {
     for (size_t i = 0; i < n; ++i) static_cast<volatile unsigned char*>(dst)[i] = value;
     return dst;
@@ -218,5 +304,5 @@ extern "C" void* memcpy(void* dst, const void* src, size_t n) {
         static_cast<const unsigned char*>(src)[i];
     return dst;
 }
-#endif
+// Android libm expects the Bionic stack protector. Fail the emulation on error.
 extern "C" void __stack_chk_fail() { __builtin_trap(); }

@@ -1,4 +1,4 @@
-"""Recreate only the historical V238-derived ordinary IMU startup file."""
+"""Generate the single-owner IMU startup declaration."""
 from __future__ import annotations
 
 import argparse
@@ -12,9 +12,9 @@ import stat
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[2]
 MEMBER = "etc/init/vrx-meta-imu-service.rc"
-EXPECTED_BYTES = 461
-EXPECTED_SHA256 = "2b930c7ae67f6ade870f6a0beb0992fba27ad3bf9785848c8b7e356b906869d1"
-LEGACY_TEMPLATE_SOURCE_SHA256 = "711de673a2ff5407546995545321f9642a7fc72df9a1ccff0ef2b1cc92bce51d"
+EXPECTED_BYTES = 255
+EXPECTED_SHA256 = "9f75a1d2d6d5e6be2bfbe7e87c70deeba8dd504fabd34530a6f327b22ca37a58"
+
 
 
 def exact_template() -> bytes:
@@ -43,12 +43,12 @@ def exact_template() -> bytes:
                 raise ValueError("Unexpected top-level IMU startup instruction")
         elif directive == "start" and len(part) == 2:
             starts.append(part[1])
-        elif directive in ("class", "user", "group", "interface", "restart_period"):
+        elif directive in ("class", "user", "group", "interface", "oneshot"):
             if directive in ("user", "group") and {"root", "shell", "0"} & set(part[1:]):
                 raise ValueError("Privileged identity is outside this recipe's scope")
         else:
             raise ValueError("Unexpected IMU startup option")
-    if names != ["vrx-meta-imu-service"] or triggers != 2 or starts != [names[0], "vrx-ssc-imu-temperature"]:
+    if names != ["vrx-meta-imu-service"] or triggers or starts or text.splitlines().count("    oneshot") != 1:
         raise ValueError("Unexpected IMU lifecycle shape")
     return data
 
@@ -88,9 +88,7 @@ def main() -> None:
         "bytes": len(content),
         "sha256": digest,
         "target_filesystem_metadata": {"mode": "0644", "uid": 0, "gid": 0},
-        "source_builder_sha256": LEGACY_TEMPLATE_SOURCE_SHA256,
-        "source_family": "V238 build_vrx_lens_sample -> build_vrx_meta_camera_rom.IMU_INIT_RC",
-        "matches_independently_measured_B_identity": True,
+        "source_builder_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "readback_used_as_build_input": False,
         "image_created": False,
         "deployment_eligible": False,

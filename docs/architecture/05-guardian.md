@@ -54,9 +54,10 @@ flowchart TB
     prefs -.-> entry
     tracking --> entry
     entry -->|沿用| old
-    entry -->|新建并进入地面步骤| floor
+    entry -->|新建原地或游戏区移动| floor
     pad -->|高度与微调| floor
-    floor --> choice
+    floor -->|原地请求确认地面| ring
+    floor -->|普通设置确认地面| choice
     choice --> ring
     choice --> draw
     pad -->|指向与按住| draw
@@ -94,9 +95,9 @@ Quest Pro 和 Quest 3 的 `Guardian.apk` 包含逐字节相同的 `libguardian.s
 
 ### 手柄触地
 
-原厂 v74 的 `InputSourceView` 从手柄的局部几何点计算世界坐标最低点。S1154 的 VRX 有实体灯环。[测地适配](../../src/system_ext/config/guardian_mr_button.py)在本机 S1154 的 `vendor/etc/qvr/ivctrl.yaml` 同一份配置中读左右各 14 个灯珠，取左右外排各 7 个点的共同中心。通过联想 `Pose::to_qvr_pose` 和 `getPoseWithPrediction` 验证从 SCTRL 到手柄本体的轴映射为 `(x,z,-y)`。
+原厂 v74 的 `InputSourceView` 从手柄的局部几何点计算世界坐标最低点。S1154 的 VRX 有实体灯环。[测地适配](../../src/system_ext/config/guardian_mr_button.py)从 S1154 的 `vendor/etc/qvr/ivctrl.yaml` 读取左右各 14 个灯珠。通过联想 `Pose::to_qvr_pose` 和 `getPoseWithPrediction` 验证从 SCTRL 到手柄本体的轴映射为 `(x,z,-y)`。按手分别保留外排 7 个点，以 1/1024 米为单位存储。
 
-仅在原厂手柄位姿和点集有效时，额外参与最低点计算。点随当前姿态旋转，先前的点集仍参与比较。手势分支、轮廓填充和碰撞检测不变。外排灯珠中心是环面参考点，原厂配置没有外壳厚度，不能把计算值当作实测地面。用户反馈灯环贴地且按键朝下时仍悬空，需在本次适配后重新验证确认高度、抬手后的预览和绘制时的高度。
+新建原地边界的 `stationaryStart` 先进入手动测地，确认后再进入原厂圆形流程。已有边界复用与取消保留原路径。[触地计算](../../src/system_ext/config/guardian_contact.S)仅在测地调用拿到有效手柄时，读取 `grd_aim_pose`。S1154 射线与本体轴平行。构建时把各灯珠坐标减去射线原点 `a`，运行时计算 `aim_y + min(dot(up, p_i - a))`。`up` 是射线旋转矩阵的第二行。ODM 中的射线定义与本页测地算法需配套使用。其余调用保留模型处理。没有有效手柄测量时走无效返回，避免把错误的高度写入地面。轮廓填充和碰撞检测保留原厂逻辑。外排灯珠只能近似环面，配置未给出外壳厚度。须分别确认触地、抬手、开始绘制及重戴后的地面。
 
 ### 实机排查
 

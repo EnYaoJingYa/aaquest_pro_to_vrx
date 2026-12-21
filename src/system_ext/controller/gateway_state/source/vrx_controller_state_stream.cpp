@@ -40,6 +40,8 @@ using android::hardware::Status;
 using Queue = android::hardware::MessageQueue<MetaPairedController,
         android::hardware::kSynchronizedReadWrite>;
 
+}  // namespace
+
 // Same temporary Android log tag as the Java gateway. No per-frame property reads.
 bool CompatTrace() {
     static thread_local uint64_t next = 0;
@@ -55,6 +57,7 @@ bool CompatTrace() {
     return enabled;
 }
 
+namespace {
 constexpr char kProvider[] = "vendor.oculus.hardware.sensors@1.0::IControllerProvider";
 
 class SubscriberDeath final : public IBinder::DeathRecipient {
@@ -720,12 +723,34 @@ private:
         std::array<bool, 2> lost{};
         std::array<uint64_t, 2> last_valid_ns{};
         std::array<uint64_t, 2> addresses{};
+        // Diagnostic only. Keep a matched head/body pair, never re-submit it.
+        // A rate-limited local sample may precede the last usable frame by hundreds of ms.
+        struct Submission {
+            uint64_t target, capture, epoch;
+            HeadPose3D head, body;
+        };
+        std::array<Submission, 2> submitted{};
+        const auto trace_loss = [&](unsigned hand, uint64_t now) {
+            const auto& s = submitted[hand];
+            if (!s.target || !CompatTrace()) return;
+            const auto inv = Inverse4(Normalize4(s.head.rotation));
+            const auto& b = s.body.position;
+            const auto& h = s.head.position;
+            const auto p = Rotate3(inv, {b[0]-h[0], b[1]-h[1], b[2]-h[2]});
+            const auto q = Multiply4(inv, Normalize4(s.body.rotation));
+            ALOGI("VrxCompat last_submit hand=%u loss=%llu target=%llu capture=%llu epoch=%llu "
+                  "body=%.6f,%.6f,%.6f q=%.6f,%.6f,%.6f,%.6f",
+                  hand, (unsigned long long)now, (unsigned long long)s.target,
+                  (unsigned long long)s.capture, (unsigned long long)s.epoch,
+                  p[0], p[1], p[2], q[0], q[1], q[2], q[3]);
+        };
         const auto clear_reference = [&] {
             for (unsigned side = 0; side < 2; ++side)
                 if (quest_injection_) quest_injection_->Invalidate(side);
             registration = {};
             acquisition = {};
             last_valid_ns = {};
+            submitted = {};
             lost.fill(true);
         };
         constexpr uint64_t kLossGraceNs = 250'000'000ULL;
@@ -737,6 +762,7 @@ private:
                 return false;
             }
             if (quest_injection_) quest_injection_->Invalidate(hand);
+            trace_loss(hand, now);
             ALOGI("pose_timeout hand=%u address=%llu timestamp=%llu age_ms=%llu",
                   hand, (unsigned long long)address,
                   (unsigned long long)now,
@@ -814,6 +840,7 @@ private:
                     acquisition[hand] = {};
                     lost[hand] = false;
                     last_valid_ns[hand] = 0;
+                    submitted[hand] = {};
                 }
                 if (!address || !valid[hand] || samples[hand].target_ns <= 0) {
                     const uint64_t now = NowNs();
@@ -830,6 +857,7 @@ private:
                             && (!last_valid_ns[hand] || age >= kLossGraceNs)) {
                         if (quest_injection_) quest_injection_->Invalidate(hand);
                         acquisition[hand] = {};
+                        trace_loss(hand, now);
                         ALOGI("pose_loss hand=%u address=%llu timestamp=%llu age_ms=%llu",
                               hand, (unsigned long long)address,
                               (unsigned long long)now,
@@ -845,7 +873,7 @@ private:
                 body.position = samples[hand].body.position;
                 std::array<float, 4> quest_from_lenovo{};
                 const uint64_t target = static_cast<uint64_t>(samples[hand].target_ns);
-                const auto& sample = samples[hand];
+                auto& sample = samples[hand];
                 if (!reference.Allows(TrackingEpoch(), sample.measurement_ns)) continue;
                 const bool was_ready = acquisition[hand].ready;
                 const auto decision = ControllerTargetFresh(target, NowNs())
@@ -863,17 +891,36 @@ private:
                     continue;
                 }
                 if (!was_ready && CompatTrace())
-                    ALOGI("VrxCompat acquired hand=%u epoch=%llu capture=%lld",
-                          hand, (unsigned long long)sample.epoch, (long long)sample.measurement_ns);
-                int result = head_reader_->Sample(target, quest_head, lenovo_head);
+                    ALOGI("VrxCompat acquired hand=%u epoch=%llu capture=%lld samples=%u span_us=%llu",
+                          hand, (unsigned long long)sample.epoch, (long long)sample.measurement_ns,
+                          acquisition[hand].observations,
+                          (unsigned long long)((acquisition[hand].capture - acquisition[hand].begin) / 1000));
+                const bool trace = CompatTrace();
+                const uint64_t before_heads = trace ? NowNs() : 0;
+                std::array<float, 3> publish_delta{};
+                const float published_y = body.position[1];
+                int result = head_reader_->Sample(target, sample.measurement_ns,
+                                                  quest_head, lenovo_head, publish_delta);
+                const uint64_t after_heads = trace ? NowNs() : 0;
                 bool reset = result == ControllerHeadReader::SessionReset || result == ControllerHeadReader::Frozen;
                 if (!result) {
+                    RemoveSctrlPublication(sample, publish_delta);
+                    body.position = sample.body.position;
                     result = RegisterControllerSample(
                         quest_head, lenovo_head, body, target, NowNs(), aligned, quest_from_lenovo);
                     if (!result && registration.Jumped(quest_head, lenovo_head, quest_from_lenovo, target)) {
                         reset = true;
                         ALOGW("VrxCompat head reference changed target=%llu", (unsigned long long)target);
                     }
+                }
+                if (trace) {
+                    const auto end = NowNs();
+                    if (result || reset || end - before_heads >= 2'000'000ULL ||
+                            target / 1'000'000 % 100 < 10)
+                        ALOGI("VrxCompat map hand=%u target=%llu heads_us=%llu map_us=%llu rc=%d reset=%d",
+                              hand, (unsigned long long)target,
+                              (unsigned long long)((after_heads - before_heads) / 1000),
+                              (unsigned long long)((end - after_heads) / 1000), result, int(reset));
                 }
                 if (reset) {
                     // Both hands share the head reference. Discard this batch
@@ -883,7 +930,10 @@ private:
                 }
                 if (!result) {
                     const uint64_t aligned_count = ++aligned_samples_logged_[hand];
-                    if (CompatTrace() && aligned_count % 4 == 1) {
+                    // Use the same frame selector at both ends of the queue.
+                    // A missing delivery must not be paired with a later pose.
+                    const bool trace_pose = trace && target / 1'000'000 % 100 < 10;
+                    if (trace && (aligned_count % 4 == 1 || trace_pose)) {
                         const auto map = [&](const ControllerPose& p) {
                             return RegisteredPoint(body, {p.orientation, p.position},
                                                    aligned, quest_from_lenovo);
@@ -891,6 +941,18 @@ private:
                         const auto aim = map(sample.aim);
                         const auto grip = map(sample.grip);
                         const auto ray = Rotate3(aim.rotation, {0, 0, -1});
+                        // Vertical in body coordinates gives each LED's world
+                        // height without recording a room map or a yaw origin.
+                        const auto up = Rotate3(Inverse4(aligned.rotation), {0, 1, 0});
+                        const auto qvr_up = Rotate3(Inverse4(Normalize4(body.rotation)), {0, 1, 0});
+                        ALOGI("VrxCompat contact hand=%u target=%llu capture=%lld ref=%llu "
+                              "up=%.6f,%.6f,%.6f qvr_up=%.6f,%.6f,%.6f body_y=%.5f head_y=%.5f "
+                              "source_y=%.5f quality=%.4f published_y=%.6f shift=%.7f,%.7f,%.7f",
+                              hand, (unsigned long long)target, (long long)sample.measurement_ns,
+                              (unsigned long long)reference.epoch, up[0], up[1], up[2],
+                              qvr_up[0], qvr_up[1], qvr_up[2], aligned.position[1], quest_head.position[1],
+                              body.position[1], sample.quality, published_y,
+                              publish_delta[0], publish_delta[1], publish_delta[2]);
                         ALOGI("VrxCompat floor_ray hand=%u target=%llu capture=%lld epoch=%llu "
                               "origin=%.5f,%.5f,%.5f dir=%.5f,%.5f,%.5f grip_y=%.5f dy=%.5f",
                               hand, (unsigned long long)target, (long long)sample.measurement_ns,
@@ -899,7 +961,7 @@ private:
                               ray[0], ray[1], ray[2], grip.position[1],
                               quest_head.position[1] - lenovo_head.position[1]);
                     }
-                    if (CompatTrace() && aligned_count % 30 == 1) {
+                    if (trace_pose) {
                         // Keep all three references on one timestamp. Do not log
                         // the room origin or substitute an aim pose for a body.
                         const auto local = [&](const ControllerPose& point) {
@@ -910,6 +972,17 @@ private:
                         };
                         const auto raw = local(sample.body), grip = local(sample.grip);
                         const auto aim = local(sample.aim);
+                        const auto registered = Rotate3(Inverse4(Normalize4(quest_head.rotation)),
+                            {aligned.position[0] - quest_head.position[0],
+                             aligned.position[1] - quest_head.position[1],
+                             aligned.position[2] - quest_head.position[2]});
+                        const auto attitude = Multiply4(Inverse4(Normalize4(quest_head.rotation)),
+                                                        aligned.rotation);
+                        ALOGI("VrxCompat registered hand=%u target=%llu epoch=%llu "
+                              "body=%.5f,%.5f,%.5f q=%.6f,%.6f,%.6f,%.6f",
+                              hand, (unsigned long long)target, (unsigned long long)sample.epoch,
+                              registered[0], registered[1], registered[2],
+                              attitude[0], attitude[1], attitude[2], attitude[3]);
                         ALOGI("VrxCompat local hand=%u target=%llu body=%.4f,%.4f,%.4f "
                               "grip=%.4f,%.4f,%.4f aim=%.4f,%.4f,%.4f side_y=%.5f,%.5f",
                               hand, (unsigned long long)target,
@@ -993,6 +1066,7 @@ private:
                             && (!last_valid_ns[hand] || age >= kLossGraceNs)) {
                         if (quest_injection_) quest_injection_->Invalidate(hand);
                         acquisition[hand] = {};
+                        trace_loss(hand, now);
                         ALOGI("pose_loss hand=%u address=%llu timestamp=%llu "
                               "age_ms=%llu reason=%d",
                               hand, (unsigned long long)address,
@@ -1006,6 +1080,11 @@ private:
                 } else {
                     lost[hand] = false;
                     last_valid_ns[hand] = std::min(target, NowNs());
+                    if (trace)
+                        submitted[hand] = {target, uint64_t(sample.measurement_ns),
+                                           uint64_t(sample.epoch), lenovo_head, body};
+                    else
+                        submitted[hand].target = 0;
                 }
             }
         }

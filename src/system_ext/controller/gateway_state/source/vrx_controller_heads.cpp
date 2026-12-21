@@ -146,27 +146,17 @@ void* Monitor(void*) {
     for (;;) {
         sleep(2);
         const auto s = ReadProgress();
-        char budget[PROP_VALUE_MAX]{};
-        __system_property_get("sys.vrx.tracking_budget", budget);
-        const bool request = state.Observe(s, !strcmp(budget, "ready"));
+        const bool fault = state.Observe(s);
         const bool changed = TrackingFrozen() != state.frozen;
         if (changed) ++head_epoch;
-        if (changed || request || s.iot_fault || (++polls % 30 == 1 && MountEpoch()))
+        if (changed || fault || s.iot_fault || (++polls % 30 == 1 && MountEpoch()))
             __android_log_print(ANDROID_LOG_INFO, kTag,
-                "progress running=%d valid=%d dump=%.3f head=%.3f frames=%lld imu=%lld frozen=%d consumed=%d rotation_only=%d iot_stall=%d",
+                "progress running=%d valid=%d dump=%.3f head=%.3f frames=%lld imu=%lld frozen=%d reported=%d rotation_only=%d iot_stall=%d",
                 s.running, s.valid, s.dump, s.head, (long long)s.frames, (long long)s.imu,
-                state.frozen, state.attempted, s.rotation_only, int(s.iot_fault != 0));
-        if (request) {
-            if (MountEpoch() != s.mount || TrackingGeneration() != s.generation ||
-                    (s.iot_fault && ReadIotFault() != s.iot_fault)) {
-                // The owner changed before we sent any request.
-                state.attempted = false;
-                state.Observe({}, false);
-                continue;
-            }
-            const int rc = __system_property_set("sys.vrx.tracking_recovery", "1");
-            __android_log_print(ANDROID_LOG_WARN, kTag, "tracking recovery requested rc=%d cause=%s",
-                                rc, s.iot_fault ? "iot_first_frame_missing" :
+                state.frozen, state.reported, s.rotation_only, int(s.iot_fault != 0));
+        if (fault) {
+            __android_log_print(ANDROID_LOG_WARN, kTag, "tracking fault cause=%s",
+                                s.iot_fault ? "iot_first_frame_missing" :
                                 s.rotation_only ? "image_counter_stalled" :
                                 state.stalled_inputs ? "sensors_stalled" : "head_stalled");
         }
@@ -245,13 +235,13 @@ public:
         death_.clear();
     }
 
-    int Read(uint64_t target_ns, HeadPose3D& lenovo_world_from_head,
-             uint64_t& captured_ns) {
+    int Read(uint64_t target_ns, uint64_t measurement_ns, HeadPose3D& lenovo_world_from_head,
+             std::array<float, 3>& publish_delta) {
         int connected = Connect();
         if (connected) return connected;
         const uint32_t sequence = ++sequence_;
         const auto request = qvr::Encode(qvr::SampleRequest{
-            sequence, static_cast<int64_t>(target_ns)});
+            sequence, static_cast<int64_t>(target_ns), static_cast<int64_t>(measurement_ns)});
         Parcel parcel;
         int result = parcel.writeInterfaceToken(qvr::kInterfaceDescriptor);
         if (!result) result = parcel.write(request.data(), request.size());
@@ -285,12 +275,12 @@ public:
             return result;
         }
         if (response.status != 0) return response.status;
-        if (!qvr::ValidSample(response, sequence, target_ns)) {
+        if (!qvr::ValidSample(response, sequence, target_ns, measurement_ns)) {
             Close();
             return -EPROTO;
         }
         lenovo_world_from_head = {response.rotation, response.position};
-        captured_ns = static_cast<uint64_t>(response.captured_ns);
+        publish_delta = response.publish_delta;
         return 0;
     }
 
@@ -432,15 +422,16 @@ void ControllerHeadReader::Stop() { impl_->Stop(); }
 void ControllerHeadReader::ProbeMountedQvr(uint64_t now) {
     if (!now || !MountEpoch()) return;
     HeadPose3D unused{};
-    uint64_t captured = 0;
-    const int status = impl_->qvr.Read(now, unused, captured);
+    std::array<float, 3> unused_delta{};
+    const int status = impl_->qvr.Read(now, 0, unused, unused_delta);
     if (status && __android_log_is_loggable(ANDROID_LOG_DEBUG, "VrxCompat", ANDROID_LOG_INFO))
         __android_log_print(ANDROID_LOG_WARN, kTag, "QVR before controller pose result=%d", status);
 }
 
-int ControllerHeadReader::Sample(uint64_t target_ns, HeadPose3D& quest_from_head,
-                                 HeadPose3D& lenovo_world_from_head) {
-    if (!target_ns) return -EINVAL;
+int ControllerHeadReader::Sample(uint64_t target_ns, uint64_t measurement_ns,
+                                 HeadPose3D& quest_from_head, HeadPose3D& lenovo_world_from_head,
+                                 std::array<float, 3>& publish_delta) {
+    if (!target_ns || !measurement_ns || measurement_ns > target_ns) return -EINVAL;
     if (TrackingFrozen()) return Frozen;
     const uint64_t now = NowNs();
     const auto generation = TrackingGeneration();
@@ -480,7 +471,6 @@ int ControllerHeadReader::Sample(uint64_t target_ns, HeadPose3D& quest_from_head
     if (!impl_->read(impl_->quest, seconds, &px, &py, &pz,
                      &qx, &qy, &qz, &qw)) {
         const uint64_t count = ++impl_->quest_failures;
-        if (impl_->session.Failed(now)) return impl_->ResetSession("read_failed");
         if (count <= 3 || count % 600 == 0)
             __android_log_print(ANDROID_LOG_WARN, kTag,
                                 "head sample quest_failed count=%llu target_ns=%llu",
@@ -491,7 +481,6 @@ int ControllerHeadReader::Sample(uint64_t target_ns, HeadPose3D& quest_from_head
     quest_from_head = {{qx, qy, qz, qw}, {px, py, pz}};
     if (!ValidHeadPose(quest_from_head)) {
         const uint64_t count = ++impl_->quest_invalid;
-        if (impl_->session.Failed(now)) return impl_->ResetSession("invalid_pose");
         if (count <= 3 || count % 600 == 0)
             __android_log_print(ANDROID_LOG_WARN, kTag,
                                 "head sample quest_invalid count=%llu target_ns=%llu "
@@ -502,10 +491,8 @@ int ControllerHeadReader::Sample(uint64_t target_ns, HeadPose3D& quest_from_head
                                 double(qx), double(qy), double(qz), double(qw));
         return -EPROTO;
     }
-    impl_->session.Healthy();
-    uint64_t captured_ns = 0;
     const int qvr = impl_->qvr.Read(
-        target_ns, lenovo_world_from_head, captured_ns);
+        target_ns, measurement_ns, lenovo_world_from_head, publish_delta);
     if (TrackingFrozen()) return Frozen;
     if (impl_->session.Changed(TrackingGeneration()))
         return impl_->ResetSession("changed_during_sample");

@@ -9,8 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 NAME = "vrx-meta-camera-service.rc"
-EXPECTED_SIZE = 295
-EXPECTED_SHA256 = "2da4b6c35c193c7d6612cdc1b923bfce314e3a783332a544c0f93167ff40be59"
+EXPECTED_SIZE = 286
+EXPECTED_SHA256 = "0da961270b33c18754662a3a5207e300b570a35c926fe15ee0178a0d3abd71ab"
 
 SERVICE = {
     "name": "vrx-meta-camera-service",
@@ -19,7 +19,6 @@ SERVICE = {
     "disabled": True,
     "user": "system",
     "group": "system camera graphics",
-    "restart_period": 8,
 }
 
 TRIGGER = {
@@ -42,7 +41,7 @@ def render() -> bytes:
         "    disabled",
         f"    user {service['user']}",
         f"    group {service['group']}",
-        f"    restart_period {service['restart_period']}",
+        "    oneshot",
         "",
         f"on {TRIGGER['condition']}",
         f"    {TRIGGER['command']}",

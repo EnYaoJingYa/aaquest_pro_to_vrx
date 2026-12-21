@@ -125,7 +125,11 @@ public:
     ~QvrHead() { Stop(); }
 
     bool Ready() const { return functions_ && client_; }
-    int VrMode() const { return Ready() ? functions_->get_vr_mode(client_) : -1; }
+    int VrMode() {
+        const int mode = Ready() ? functions_->get_vr_mode(client_) : -1;
+        if (mode != 2) history_.Clear();
+        return mode;
+    }
 
     int Start() {
         if (Ready()) return 0;
@@ -188,18 +192,21 @@ public:
         return -ETIMEDOUT;
     }
 
-    uint64_t ProducerStamp() {
+    uint64_t UsableProducerStamp(uint64_t now) {
         vrx::QvrHeadSample sample{};
-        return vrx::ReadQvrHeadSnapshot(functions_->read_head,
-            static_cast<vrx::QvrClient*>(client_), sample) ? 0 : sample.timestamp;
-    }
-
-    void ReopenFrozenClient() {
-        if (started_here_ && functions_->stop_vr_mode) {
-            const int result = functions_->stop_vr_mode(client_);
-            __android_log_print(ANDROID_LOG_WARN, kTag, "QVR owned mode stop result=%d", result);
+        const int rc = vrx::ReadQvrHeadSnapshot(functions_->read_head,
+            static_cast<vrx::QvrClient*>(client_), sample);
+        if (!rc && vrx::ValidQvrHead6Dof(sample) && sample.quality <= 1.0f &&
+            sample.quality >= kFactoryHeadCalibration.minimum_quality) return sample.timestamp;
+        history_.Clear();
+        if (!last_unusable_ns_ || now - last_unusable_ns_ >= 2'000'000'000ULL) {
+            __android_log_print(ANDROID_LOG_WARN, kTag,
+                "QVR no usable position rc=%d stamp=%llu state=0x%x quality=%.3f owned=%d",
+                rc, (unsigned long long)sample.timestamp, unsigned(sample.tracking_state),
+                double(sample.quality), int(started_here_));
+            last_unusable_ns_ = now;
         }
-        Stop();
+        return 0;
     }
 
     void Stop() {
@@ -214,9 +221,10 @@ public:
         tracker_offset_ns_ = 0;
         mode_retry_after_ns_ = 0;
         last_mode_failure_ns_ = 0;
-        previous_valid_ = current_valid_ = false;
-        previous_qvr_ns_ = current_qvr_ns_ = 0;
+        history_.Clear();
+        current_qvr_ns_ = 0;
         valid_samples_ = 0;
+        older_pairs_ = 0;
         offset_failures_ = 0;
         read_failures_ = 0;
         capture_rejections_ = 0;
@@ -225,13 +233,13 @@ public:
         predict_rejections_ = 0;
     }
 
-    int Sample(uint64_t target_ns, vrx::qvr::SampleResponse& output) {
+    int Sample(uint64_t target_ns, uint64_t measurement_ns, vrx::qvr::SampleResponse& output) {
         const uint32_t request_sequence = output.sequence;
         output = {};
         output.sequence = request_sequence;
         output.target_ns = static_cast<int64_t>(target_ns);
         if (!Ready()) return -ENOTCONN;
-        if (functions_->get_vr_mode(client_) != 2) {
+        if (VrMode() != 2) {
             const uint64_t mode_now = NowNs();
             if (!mode_now || mode_now < mode_retry_after_ns_) return -ENODATA;
             mode_retry_after_ns_ = mode_now + kRetryDelayNs;
@@ -252,11 +260,12 @@ public:
             int64_t offset = 0;
             const int offset_result = TrackerOffset(*functions_, client_, offset);
             if (offset_result == 0) {
+                if (offset_checked_ns_ && std::abs(double(offset) - double(tracker_offset_ns_))
+                        > kClockCheckSlackNs) history_.Clear();
                 tracker_offset_ns_ = offset;
                 offset_checked_ns_ = now;
             } else {
-                previous_valid_ = current_valid_ = false;
-                current_qvr_ns_ = 0;
+                history_.Clear();
                 const uint64_t count = ++offset_failures_;
                 if (ShouldLog(count))
                     __android_log_print(ANDROID_LOG_WARN, kTag,
@@ -271,6 +280,7 @@ public:
         const int read = vrx::ReadQvrHeadSnapshot(
             functions_->read_head, static_cast<vrx::QvrClient*>(client_), sample);
         if (read) {
+            history_.Clear();
             const uint64_t count = ++read_failures_;
             if (ShouldLog(count))
                 __android_log_print(ANDROID_LOG_WARN, kTag,
@@ -278,7 +288,25 @@ public:
                                     read, (unsigned long long)count);
             return read;
         }
-        if (sample.timestamp != current_qvr_ns_) {
+        if (!std::isfinite(sample.quality) ||
+                sample.quality <= 0.0f || sample.quality > 1.0f) {
+            history_.Clear();
+            const uint64_t count = ++quality_rejections_;
+            if (ShouldLog(count))
+                __android_log_print(ANDROID_LOG_WARN, kTag,
+                                    "head quality reject count=%llu quality=%.3f state=0x%x",
+                                    (unsigned long long)count,
+                                    double(sample.quality),
+                                    static_cast<unsigned>(sample.tracking_state));
+            return -EPROTO;
+        }
+        if (!vrx::ValidQvrHead6Dof(sample) ||
+                sample.quality < kFactoryHeadCalibration.minimum_quality) {
+            history_.Clear();
+            ++calibration_rejections_;
+            return -ENODATA;
+        }
+        if (sample.timestamp != current_qvr_ns_ || !history_.Latest()) {
             const auto captured =
                 vrx::QvrTimestampToMonotonic(sample.timestamp, tracker_offset_ns_);
             const uint64_t now_after = NowNs();
@@ -287,6 +315,7 @@ public:
             const bool stale = captured && now_after > *captured &&
                 now_after - *captured > kMaxCaptureAgeNs;
             if (!captured || !now_after || future || stale) {
+                history_.Clear();
                 const uint64_t count = ++capture_rejections_;
                 if (ShouldLog(count)) {
                     const long long captured_signed = captured
@@ -309,70 +338,39 @@ public:
                 }
                 return -ESTALE;
             }
-            if (!std::isfinite(sample.quality) ||
-                    sample.quality <= 0.0f || sample.quality > 1.0f) {
-                const uint64_t count = ++quality_rejections_;
-                if (ShouldLog(count))
-                    __android_log_print(ANDROID_LOG_WARN, kTag,
-                                        "head quality reject count=%llu quality=%.3f state=0x%x",
-                                        (unsigned long long)count,
-                                        double(sample.quality),
-                                        static_cast<unsigned>(sample.tracking_state));
-                return -EPROTO;
-            }
-            if (!vrx::ValidQvrHead6Dof(sample) ||
-                    sample.quality < kFactoryHeadCalibration.minimum_quality) {
-                ++calibration_rejections_;
-                return -ENODATA;
-            }
-            if (current_valid_ && *captured <= current_ns_) return -ESTALE;
-            previous_ = current_;
-            previous_ns_ = current_ns_;
-            previous_qvr_ns_ = current_qvr_ns_;
-            previous_valid_ = current_valid_;
-            current_ = {sample.rotation, sample.position};
-            current_ns_ = *captured;
+            const int pushed = history_.Push({sample.rotation, sample.position}, *captured,
+                                              sample.quality, sample.tracking_state);
+            if (pushed) return pushed;
             current_qvr_ns_ = sample.timestamp;
-            current_quality_ = sample.quality;
-            current_state_ = sample.tracking_state;
-            current_valid_ = true;
         }
-        if (!current_valid_) return -ENODATA;
-
-        vrx::HeadPose3D predicted{};
-        uint64_t anchor = 0;
-        const int result = vrx::ResolveFactoryHead(
-            previous_, previous_valid_ ? previous_ns_ : 0, current_, current_ns_,
-            target_ns, kFactoryHeadCalibration, anchor, predicted);
+        unsigned depth = 0;
+        const int result = history_.Resolve(target_ns, NowNs(), kFactoryHeadCalibration,
+                                            output, depth, measurement_ns);
         if (result) {
             const auto count = ++predict_rejections_;
             if (ShouldLog(count))
                 __android_log_print(ANDROID_LOG_WARN, kTag,
-                    "head sample rejected result=%d count=%llu target=%llu current=%llu",
+                    "head sample rejected result=%d count=%llu target=%llu current=%llu measurement=%llu",
                     result, (unsigned long long)count, (unsigned long long)target_ns,
-                    (unsigned long long)current_ns_);
+                    (unsigned long long)history_.Latest(), (unsigned long long)measurement_ns);
             return result;
         }
-        output.captured_ns = static_cast<int64_t>(anchor);
-        const char* mode = target_ns < current_ns_ ? "interp" :
-            (target_ns > current_ns_ && previous_valid_ ? "predict" : "current");
-        output.rotation = predicted.rotation;
-        output.position = predicted.position;
-        output.quality = current_quality_;
-        output.tracking_state = current_state_;
+        const char* mode = target_ns == uint64_t(output.captured_ns) ? "current" :
+            (target_ns < history_.Latest() ? "interp" : "predict");
         const uint64_t count = ++valid_samples_;
-        if (ShouldLog(count)) {
+        if (depth) ++older_pairs_;
+        if (ShouldLog(count) || (depth && ShouldLog(older_pairs_))) {
             const double anchor_delta_ms =
                 (double(static_cast<int64_t>(target_ns)) -
                  double(output.captured_ns)) / 1e6;
             __android_log_print(
                 ANDROID_LOG_INFO, kTag,
                 "head sample ok count=%llu mode=%s target=%llu captured=%lld "
-                "anchor_delta_ms=%.2f quality=%.3f",
+                "anchor_delta_ms=%.2f quality=%.3f depth=%u",
                 (unsigned long long)count, mode,
                 (unsigned long long)target_ns,
                 static_cast<long long>(output.captured_ns),
-                anchor_delta_ms, double(current_quality_));
+                anchor_delta_ms, double(output.quality), depth);
         }
         return 0;
     }
@@ -382,20 +380,14 @@ private:
     bool started_here_ = false;
     const QvrFunctions* functions_ = nullptr;
     void* client_ = nullptr;
+    uint64_t last_unusable_ns_ = 0;
     int64_t tracker_offset_ns_ = 0;
     uint64_t offset_checked_ns_ = 0;
     uint64_t mode_retry_after_ns_ = 0;
     uint64_t last_mode_failure_ns_ = 0;
-    bool previous_valid_ = false;
-    bool current_valid_ = false;
-    vrx::HeadPose3D previous_{};
-    vrx::HeadPose3D current_{};
-    uint64_t previous_ns_ = 0;
-    uint64_t current_ns_ = 0;
-    uint64_t previous_qvr_ns_ = 0;
+    vrx::QvrHeadHistory history_{};
     uint64_t current_qvr_ns_ = 0;
-    float current_quality_ = 0;
-    uint32_t current_state_ = 0;
+    uint64_t older_pairs_ = 0;
     uint64_t valid_samples_ = 0;
     uint64_t offset_failures_ = 0;
     uint64_t read_failures_ = 0;
@@ -514,7 +506,7 @@ public:
             if (started &&
                     (!last_log_ns_ || now - last_log_ns_ >= 5'000'000'000ULL)) {
                 __android_log_print(ANDROID_LOG_WARN, kTag,
-                                    "QVR head helper watchdog start result=%d", started);
+                                    "QVR head helper start result=%d", started);
                 last_log_ns_ = now;
             }
             return;
@@ -524,13 +516,11 @@ public:
                 next_probe_ns_ = now + 500'000'000ULL;
                 const bool active = last_request_ns_ && now >= last_request_ns_ &&
                                      now - last_request_ns_ <= 1'500'000'000ULL;
-                const auto stamp = active ? head_.ProducerStamp() : 0;
+                const auto stamp = active ? head_.UsableProducerStamp(now) : 0;
                 if (progress_.Check(now, last_request_ns_, stamp)) {
                     __android_log_print(ANDROID_LOG_WARN, kTag,
-                        "QVR producer stalled while requested, reopening local client once stamp=%llu",
+                        "QVR no 6DoF progress while requested, client unchanged stamp=%llu",
                         (unsigned long long)stamp);
-                    head_.ReopenFrozenClient();
-                    next_start_ns_ = now + kRetryDelayNs;
                 }
             }
             return;
@@ -542,7 +532,7 @@ public:
         if (started &&
                 (!last_log_ns_ || now - last_log_ns_ >= 5'000'000'000ULL)) {
             __android_log_print(ANDROID_LOG_WARN, kTag,
-                                "QVR VR mode watchdog failed result=%d", started);
+                                "QVR VR mode request failed result=%d", started);
             last_log_ns_ = now;
         }
     }
@@ -573,7 +563,7 @@ public:
         vrx::qvr::SampleResponse output{};
         output.sequence = input.sequence;
         output.target_ns = input.target_ns;
-        output.status = Sample(static_cast<uint64_t>(input.target_ns), output);
+        output.status = Sample(input.target_ns, input.measurement_ns, output);
         const auto raw_response = vrx::qvr::Encode(output);
         auto result = writeToParcel(Status::ok(), reply);
         if (!result)
@@ -583,7 +573,7 @@ public:
     }
 
 private:
-    int Sample(uint64_t target_ns, vrx::qvr::SampleResponse& response) {
+    int Sample(uint64_t target_ns, uint64_t measurement_ns, vrx::qvr::SampleResponse& response) {
         std::lock_guard lock(mutex_);
         const uint64_t now = NowNs();
         last_request_ns_ = now;
@@ -597,7 +587,7 @@ private:
             }
             next_start_ns_ = now + kRetryDelayNs;
         }
-        return head_.Ready() ? head_.Sample(target_ns, response) : -ENOTCONN;
+        return head_.Ready() ? head_.Sample(target_ns, measurement_ns, response) : -ENOTCONN;
     }
 
     QvrHead& head_;
@@ -646,16 +636,16 @@ int main() {
     }
     __android_log_print(ANDROID_LOG_INFO, kTag,
                         "registered IHeadProvider/default");
-    std::atomic<bool> watchdog_running{true};
-    std::thread watchdog([&] {
-        while (watchdog_running.load(std::memory_order_relaxed)) {
+    std::atomic<bool> monitor_running{true};
+    std::thread mode_monitor([&] {
+        while (monitor_running.load(std::memory_order_relaxed)) {
             implementation->KeepVrMode();
             usleep(200'000);
         }
     });
     android::hardware::joinRpcThreadpool();
-    watchdog_running.store(false, std::memory_order_relaxed);
-    watchdog.join();
+    monitor_running.store(false, std::memory_order_relaxed);
+    mode_monitor.join();
     head.Stop();
     return 0;
 }

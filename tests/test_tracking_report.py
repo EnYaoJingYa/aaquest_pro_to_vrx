@@ -89,6 +89,10 @@ class TrackingReport(unittest.TestCase):
             popen.return_value.poll.return_value = None
             with self.assertRaisesRegex(RuntimeError, "snapshot failed"):
                 record(["adb", "-s", "usb"], 1, Path(directory) / "test")
+            filters = popen.call_args.args[0]
+            for tag in ("VrxCompat:D", "SCTRL_CLIENT:D"):
+                self.assertIn(tag, filters)
+            self.assertEqual(filters[-1], "*:S")
             self.assertEqual(run.call_args_list[-2].args[0][-3:], ["setprop", "log.tag.VrxCompat", "I"])
             popen.return_value.terminate.assert_called_once()
 

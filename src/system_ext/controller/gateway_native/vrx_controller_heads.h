@@ -8,6 +8,7 @@
 namespace vrx {
 
 void StartTrackingMonitor();
+bool CompatTrace();
 uint64_t TrackingEpoch();
 bool TrackingFrozen();
 
@@ -26,9 +27,10 @@ public:
     // Positive sentinel, distinct from transport errors (negative errno).
     static constexpr int SessionReset = 1;
     static constexpr int Frozen = 2;
-    // Returns both head poses at the same CLOCK_MONOTONIC target.
-    int Sample(uint64_t target_ns, HeadPose3D& quest_from_head,
-               HeadPose3D& lenovo_world_from_head);
+    // Head registration uses target_ns. SCTRL's publication translation
+    // belongs to the optical observation at measurement_ns.
+    int Sample(uint64_t target_ns, uint64_t measurement_ns, HeadPose3D& quest_from_head,
+               HeadPose3D& lenovo_world_from_head, std::array<float, 3>& publish_delta);
 
 private:
     struct Impl;

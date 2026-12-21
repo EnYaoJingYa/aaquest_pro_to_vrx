@@ -19,9 +19,9 @@ import tarfile
 from zipfile import ZipFile
 
 SOURCE_SHA256 = {
-    "vrx_controller_qvr_helper.cpp": "54a288630de30500844aeb27442cc3563c7dd36a68823ddb13e143f24eb40684",
-    "vrx_controller_qvr_protocol.h": "e1abe9a704de1d1ca9384f66746bd2572eedc66fdf5b66f7c2d2e530c4ce8359",
-    "vrx_controller_head_alignment.h": "f1de352dbaff9dda6480b68e5d97d51c3372e0163ced35c1cc44d097f381e34d",
+    "vrx_controller_qvr_helper.cpp": "6f9d669c5f0393c104bae779dcec5a953768c8dbba48d8102e89278cd372485a",
+    "vrx_controller_qvr_protocol.h": "02cebff7c76491a865695437300522e23f787d4468c33a2ceda713eccbdff1d4",
+    "vrx_controller_head_alignment.h": "781214558a2e06d713d0a394f070893b45471d3aa7033417a312c461f91eae13",
     "vrx_qvr_head.cpp": "9895c3be4bbd4d536d0aa46b2cfe12da636fbd9ce8f77be0b34089aa1079f904",
     "vrx_qvr_head.h": "34e7dc195c466b658d9ec35f1b0601f602420374198785fbb010839acc90f424",
 }
@@ -161,18 +161,27 @@ def factory_header(persist: Path) -> tuple[str, str]:
     if config["version"] != "0.1.7" or sensor.get("imu2DisplayTransform") is not None:
         raise ValueError("Unexpected VRX head coordinate convention")
 
-    def vector(key: str) -> str:
-        xyz = sensor[key]
+    def vector(xyz) -> str:
         if len(xyz) != 3 or not all(math.isfinite(v) for v in xyz):
-            raise ValueError(f"Invalid head calibration: {key}")
+            raise ValueError("Invalid head calibration vector")
         return "{" + ", ".join(f"{float(v)!r}f" for v in xyz) + "}"
 
+    angles, offset = sensor["sensorOrientationCorrect"], sensor["sensorHeadOffset"]
+    # S1154 libsctrl Context::load_device_config (0x133188..0x133368)
+    # leaves R(rotvec) * (0,0,offset.z) in the publish transform. The X/Y
+    # terms cancel. Monado's independent head transform uses Euler angles.
+    x, y, z = map(math.radians, angles)
+    theta = math.hypot(x, y, z)
+    a = math.sin(theta) / theta if theta else 1.0
+    b = 2 * (math.sin(theta / 2) / theta)**2 if theta else 0.5
+    axis = (x*z*b + y*a, y*z*b - x*a, 1 - (x*x + y*y)*b)
+    publish = tuple(t * offset[2] for t in axis)
     quality = float(sensor["minPoseQuality"])
     if not 0 < quality <= 1:
         raise ValueError("Invalid minimum tracking quality")
     code = ("constexpr vrx::HeadCalibration3D kFactoryHeadCalibration{"
-            + vector("sensorOrientationCorrect") + ", " + vector("sensorHeadOffset")
-            + f", {quality!r}f}};\n")
+            + vector(angles) + ", " + vector(offset)
+            + f", {quality!r}f, " + vector(publish) + "};\n")
     return code, probe.FACTORY_CONFIG_SHA
 
 

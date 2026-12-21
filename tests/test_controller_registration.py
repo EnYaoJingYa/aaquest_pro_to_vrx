@@ -1,5 +1,6 @@
 """Offline replay of the VRX factory transform and both production pose headers."""
 import hashlib
+import io
 import json
 import math
 import os
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
 import unicorn.arm64_const as reg
@@ -89,11 +91,12 @@ def execute(elf, poses, t0=0, t1=NOW, target=NOW, flags=0):
         if kind == 1 and size:
             vm.mem_write(addr, elf[offset:offset + size])
     stop, data, anchor = 0x500000, 0x501000, 0x50F000
-    vm.mem_map(stop, 0x20000)
+    vm.mem_map(stop, 0x81000 if flags == 4 and isinstance(poses, bytes) else 0x20000)
     vm.reg_write(reg.UC_ARM64_REG_TPIDR_EL0, 0x510000)
     vm.reg_write(reg.UC_ARM64_REG_SP, 0x51F000)
     vm.reg_write(reg.UC_ARM64_REG_LR, stop)
-    vm.mem_write(data, b"".join(struct.pack("<7f", *p) for p in poses))
+    vm.mem_write(data, poses if isinstance(poses, bytes) else
+                 b"".join(struct.pack("<7f", *p) for p in poses))
     for index, value in enumerate((data, t0, t1, target, anchor, flags)):
         vm.reg_write(reg.UC_ARM64_REG_X0 + index, value)
     vm.emu_start(entry, stop, count=100000 + len(poses) * 500)
@@ -134,6 +137,86 @@ def yaw(degrees, xyz=(0, 0, 0)):
     return (0, math.sin(half), 0, math.cos(half), *xyz)
 
 
+class S1154Publication:
+    """Run the S1154 pose publication path with an isolated, already-solved body."""
+
+    def __init__(self, sensor):
+        stock = ROOT / "inputs/vrx_1154/filesystem"
+        with ZipFile(stock / "vendor/app/ScHandShankService/ScHandShankService.apk") as apk:
+            solver = apk.read("lib/arm64-v8a/libsctrl.so")
+            camera = apk.read("lib/arm64-v8a/libhandshankservicehelper.so")
+        client = (stock / "system_ext/priv-app/ScHandShankOpenxrPlugin/lib/arm64/libsctrlclient.so").read_bytes()
+        vm = self.vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+        vm.mem_map(0x200000, 0x60000)
+        vm.mem_map(0x400000, 0x500000)
+        for base, image, expected in (
+            (0x400000, solver, "6c728c3882ada707a2d521a6dd51d1f37b995538278ecdf0b7bac1a77f542e8c"),
+            (0x700000, camera, "75b73297e128a98e35d022ab8953e8df8e98f2b9da4b66f8c75b4357b8a84e3b"),
+            (0x800000, client, "ecb198426f4d4c487dc53f4b36f1e67bd96e13bcc87828641681c1dfa138bb99"),
+        ):
+            if hashlib.sha256(image).hexdigest() != expected:
+                raise ValueError("Changed S1154 publication ABI")
+            vm.mem_write(base, image)
+        # Start after the JSON reader. Supply the real private calibration in
+        # the same registers/stack slots. Only the external sincosf is hosted.
+        self.context, self.stack = 0x210000, 0x240000
+        vm.reg_write(reg.UC_ARM64_REG_SP, self.stack)
+        vm.reg_write(reg.UC_ARM64_REG_X19, self.context)
+        x, y, z = sensor["sensorOrientationCorrect"]
+        dx, dy, dz = sensor["sensorHeadOffset"]
+        vm.reg_write(reg.UC_ARM64_REG_D9, int.from_bytes(struct.pack("<ff", x, y), "little"))
+        vm.reg_write(reg.UC_ARM64_REG_S8, int.from_bytes(struct.pack("<f", z), "little"))
+        vm.mem_write(self.stack + 0x10, struct.pack("<ff", dx, dy))
+        vm.mem_write(self.stack + 0x30, struct.pack("<f", dz))
+        self.run(0x533184, 0x6889A0)
+        theta, = struct.unpack("<f", struct.pack("<I", vm.reg_read(reg.UC_ARM64_REG_S0)))
+        vm.mem_write(vm.reg_read(reg.UC_ARM64_REG_X0), struct.pack("<f", math.sin(theta)))
+        vm.mem_write(vm.reg_read(reg.UC_ARM64_REG_X1), struct.pack("<f", math.cos(theta)))
+        self.run(0x533250, 0x53336C)
+
+    def run(self, start, stop):
+        self.vm.emu_start(start, stop, count=500)
+        if self.vm.reg_read(reg.UC_ARM64_REG_PC) != stop:
+            raise RuntimeError(f"Unexpected S1154 path from {start:x}")
+
+    def delta(self, observation):
+        vm = self.vm
+        head, body, data = 0x215000, 0x212000, 0x220000
+        # SC::toMatrix. A constant translation of the input world origin
+        # cancels in the difference below. Only the measured rotation matters.
+        vm.mem_write(0x735F28, struct.pack("<Q", 0x736E7C))
+        vm.mem_write(data, struct.pack("<7f", *observation))
+        for i, value in enumerate((data, data + 16, head + 16)):
+            vm.reg_write(reg.UC_ARM64_REG_X0 + i, value)
+        self.run(0x723D80, 0x723E7C)
+        # SolverThread::publish, after checking the config and normal tracking
+        # mode. Skip its two mutex calls. Stop at Pose::set_pose's matrix input.
+        vm.reg_write(reg.UC_ARM64_REG_X19, body + 0x2000)
+        vm.reg_write(reg.UC_ARM64_REG_X20, self.context)
+        vm.reg_write(reg.UC_ARM64_REG_X21, body)
+        vm.mem_write(body + 0x20F8, struct.pack("<Q", head + 0x2000))
+        vm.mem_write(head + 0x2028, struct.pack("<Q", head))
+        vm.mem_write(body + 0x50, struct.pack("<16f", *matrix(yaw(40, (.3, -.7, .4)))))
+        self.run(0x525D6C, 0x525DB8)
+        self.run(0x525DBC, 0x525E14)
+        self.run(0x525E18, 0x525F50)
+        published = bytes(vm.mem_read(vm.reg_read(reg.UC_ARM64_REG_X1), 64))
+
+        def exported():
+            # Pose::to_qvr_pose, normal S1154 mode, followed by libprediction's
+            # world Rz(+90). Its right multiplication leaves translation intact.
+            for i, value in enumerate((body, data, 1)):
+                vm.reg_write(reg.UC_ARM64_REG_X0 + i, value)
+            vm.reg_write(reg.UC_ARM64_REG_S0, 0)
+            self.run(0x87DBA0, 0x87DD70)
+            x, y, z = struct.unpack("<3f", vm.mem_read(data + 48, 12))
+            return -y, x, z
+
+        before = exported()
+        vm.mem_write(body + 0x50, published)
+        return tuple(a - b for a, b in zip(exported(), before))
+
+
 class Registration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -157,6 +240,7 @@ class Registration(unittest.TestCase):
             imu = imu_profile.read_vrx_imu_calibration(xml, config).cpf_from_vio_imu
             cls.cpf_from_body = matrix((*imu.rotation_xyzw, *imu.translation_m))
             cls.left, cls.right = factory_matrices(config["sensor"])
+            cls.sensor = config["sensor"]
         finally:
             sys.path[:] = original_path
         (ROOT / "out").mkdir(exist_ok=True)
@@ -170,10 +254,10 @@ class Registration(unittest.TestCase):
     def test_common_head_turn_and_relocalization(self):
         self.assertEqual(execute(self.ext, (), flags=1 << 39)[0], 0)
 
-    def test_head_service_restart_and_bounded_reopen(self):
+    def test_head_service_generation_change(self):
         self.assertEqual(execute(self.ext, (), flags=1 << 38)[0], 0)
 
-    def test_qvr_progress_reopens_once_only_on_demand(self):
+    def test_qvr_progress_reports_each_active_stall_once(self):
         self.assertEqual(execute(self.odm, (IDENTITY,), flags=1 << 41)[0], 0)
 
     def test_controller_reacquisition(self):
@@ -186,7 +270,7 @@ class Registration(unittest.TestCase):
         for side in (0, 1):
             self.assertEqual(execute(self.ext, (), flags=(1 << 35) | side)[0], 0)
 
-    def test_gateway_recovers_without_resetting_a_healthy_peer(self):
+    def test_gateway_classifies_each_hand_without_rebinding(self):
         jdk = ROOT / "toolchain/local/android-sdk/jdk17tmp/jdk-17.0.20.1+1/bin"
         with tempfile.TemporaryDirectory(dir=ROOT / "out") as folder:
             subprocess.run([jdk / "javac.exe", "-J-XX:-UsePerfData", "--release", "8", "-d", folder,
@@ -195,15 +279,73 @@ class Registration(unittest.TestCase):
             subprocess.run([jdk / "java.exe", "-XX:-UsePerfData", "-ea", "-cp", folder,
                             "local.vrx.bridge.PoseHealthTest"], check=True)
 
+    def test_s1154_clock_query_reaches_requested_time_on_both_controller_modes(self):
+        # Native gateway -> OEM clock translation -> timestamp at the actual
+        # SCTRL_CLI_getPredictPoseWithQuality call. Also verify a suspend offset.
+        plugin = ROOT / ("inputs/vrx_1154/filesystem/system_ext/priv-app/"
+                         "ScHandShankOpenxrPlugin/lib/arm64/libprediction.so")
+        code = plugin.read_bytes()
+        self.assertEqual(hashlib.sha256(code).hexdigest(),
+                         "8ca4930de3eb1393199055bdb181d7690e1370acbce001492a3526bfebcf9af0")
+        base, sp, imu = 0x100000, 0x208000, 0x300000
+        vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+        vm.mem_map(base, 0x10000)
+        vm.mem_write(base, code)
+        vm.mem_map(sp - 0x8000, 0x10000)
+        vm.mem_map(imu, 0x80000)
+        vm.reg_write(reg.UC_ARM64_REG_SP, sp)
+        vm.reg_write(reg.UC_ARM64_REG_X25, base + 0x9000)
+        vm.mem_write(base + 0x90a0, struct.pack("<Q", imu))
+        target = 311201 * MS
+        for mode, lag in ((0, 11), (1, 22), (2, 11)):
+            ring = bytearray(512008)
+            ring[0x3e888] = mode
+            vm.mem_write(imu, bytes(ring))
+            status, _, query = execute(self.timing, bytes(ring), t0=target, flags=4)
+            self.assertEqual((status, query - target), (0, lag * MS))
+            for hand in (0, 1):
+                for suspend in (0, 119300 * MS):
+                    vm.reg_write(reg.UC_ARM64_REG_X20, hand)
+                    vm.reg_write(reg.UC_ARM64_REG_X21, query)
+                    for offset, clock in ((0x28, 311200 * MS), (0x50, 311200 * MS + suspend)):
+                        vm.mem_write(sp + offset, struct.pack("<QQ", *divmod(clock, 10**9)))
+                    vm.emu_start(base + 0x1e38, base + 0x1eb4, count=42)
+                    self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), base + 0x1eb4)
+                    bits = vm.reg_read(reg.UC_ARM64_REG_D0)
+                    seconds, = struct.unpack("<d", bits.to_bytes(8, "little"))
+                    self.assertAlmostEqual(seconds * 1e9, target + suspend, delta=1.)
+        for bad in (0, 2**63 - 1):
+            self.assertNotEqual(execute(self.timing, bytes(ring), t0=bad, flags=4)[0], 0)
+
+    def test_single_snapshot_keeps_coordinates_and_status_together(self):
+        memory = bytearray(27208)
+        struct.pack_into("<ii", memory, 0, 99, 0)
+        for index, quality in ((99, 0.), (100, 1.)):
+            start = 8 + 136 * index
+            struct.pack_into("<d", memory, start, float(index))
+            struct.pack_into("<fff", memory, start+8+4*4, index, -2., 3.)
+            struct.pack_into("<ff", memory, start+8+23*4, quality*2, quality)
+        left, values, capture = execute(self.timing, bytes(memory), t0=0, flags=3)
+        self.assertEqual((left, values[:5], capture), (0, (100, 3, 2, 1, 2), 100_000_000_000))
+        right, values, capture = execute(self.timing, bytes(memory), t0=1, flags=3)
+        self.assertNotEqual(right, 0)
+        self.assertEqual((values[:5], capture), ((99, 3, 2, 0, 0), 99_000_000_000))
+        struct.pack_into("<f", memory, 8 + 100*136 + 8 + 4*4, float("nan"))
+        self.assertNotEqual(execute(self.timing, bytes(memory), t0=0, flags=3)[0], 0)
+
     def test_camera_ring_transition(self):
-        # Real SCTRL captures on wake, one frame at 30 Hz. Keep the earlier
-        # capture as the freshness anchor even across the 99 -> 0 rollover.
+        # The first timestamp is a safe lower bound for freshness, but
+        # cannot tell us which head attitude was used at publication.
         first, last = 224763363328, 224796721152
         status, _, anchor = execute(self.timing, (IDENTITY,), first, last, last + 28*MS)
-        self.assertEqual(status, 0)
-        self.assertEqual(anchor, first)
-        for end, target, mode in [(last, first + 81*MS, 0), (last, last - 1, 0),
-                                  (last, last + 28*MS, 1), (last, last + 28*MS, 2),
+        self.assertEqual((status, anchor), (0xfffffff5, 0))  # Android -EAGAIN
+        # A new read/predict/read after the rollover can safely identify slot zero.
+        status, _, anchor = execute(self.timing, (IDENTITY,), last, last, last + 28*MS, 5)
+        self.assertEqual((status, anchor), (0, last))
+        for end, target, mode in [(first, first + 81*MS, 5), (first, first - 1, 5),
+                                  (first, last + 28*MS, 1), (first, last + 28*MS, 2),
+                                  (first, last + 28*MS, 6), (first, last + 28*MS, 7),
+                                  (last, last + 28*MS, 5),
                                   (first + 66*MS, first + 76*MS, 0),
                                   (first + 300*MS, first + 314*MS, 0)]:
             self.assertNotEqual(execute(self.timing, (IDENTITY,), first, end, target, mode)[0], 0)
@@ -211,8 +353,57 @@ class Registration(unittest.TestCase):
         code = (source / "ControllerPoseGateway.java").read_text(encoding="utf8")
         self.assertIn("PoseSample pose = evidence.sample", code)
         self.assertNotIn("source.prediction.read(", code)
-        self.assertIn("MAX_OBSERVATION_ADVANCE_NS = 35_000_000L",
+        self.assertIn("reading.measurementNs == -android.system.OsConstants.EAGAIN", code)
+        self.assertIn("out.measurementNs = correlate(first, last, maxAgeNs);",
                       (source / "LenovoControllerPoseBridge.java").read_text(encoding="utf8"))
+
+    def test_s1154_publish_removed_at_observation_before_quest_mapping(self):
+        solver = S1154Publication(self.sensor)
+        flag = 1 << 44
+        body = yaw(20, (.15, -.24, -.29))
+        points = (body, yaw(61, (.154, -.22, -.32)), yaw(20, (.155, -.24, -.29)))
+        for observation, later in ((IDENTITY, yaw(30)), (yaw(-45), yaw(-60)),
+                                   ((.5, .5, .5, .5, .3, -.7, .4), yaw(10))):
+            added = solver.delta(observation)
+            stamp = NOW - 40 * MS
+            rc, delta, echo = execute(self.odm, (observation, later), stamp, NOW, NOW, flag | stamp)
+            self.assertEqual((rc, echo), (0, stamp))
+            self.assertLess(math.dist(added, delta[4:]), 1e-6)
+            self.assertGreater(math.dist(added, solver.delta(later)), .003)
+            published = [(*p[:4], *(x+y for x, y in zip(p[4:], added))) for p in points]
+            for i, point in enumerate(points):
+                rc, restored, _ = execute(self.ext, (*published, delta), t0=i, flags=flag)
+                self.assertEqual(rc, 0)
+                self.assertLess(math.dist(restored, point), 1e-6)
+
+    def test_s1154_publish_interpolates_and_rejects_missing_measurements(self):
+        solver = S1154Publication(self.sensor)
+        flag = 1 << 44
+        interval = NOW - 60 * MS
+        poses = (yaw(-25), yaw(35))
+        rc, delta, _ = execute(self.odm, poses, interval, NOW, NOW, flag | (NOW - 30 * MS))
+        self.assertEqual(rc, 0)
+        self.assertLess(math.dist(delta[4:], solver.delta(yaw(5))), 1e-6)
+        for stamp in (interval - 1, NOW - 81 * MS, NOW + 1):
+            self.assertNotEqual(execute(self.odm, poses, interval, NOW, NOW, flag | stamp)[0], 0)
+        self.assertNotEqual(execute(self.odm, poses, interval, NOW, NOW + MS, flag | (NOW + 1))[0], 0)
+
+    def test_head_history_delayed_second_hand(self):
+        # Actual rejected request and newest timestamp. The intermediate
+        # captures are synthetic because the old helper never logged them.
+        target, newest = 658651757768, 658653852820
+        t0, t1 = target - 7 * MS, target + MS
+        first = yaw(12, (0, .5, 0))
+        second = yaw(16, (.02, .52, -.01))
+        third = yaw(17, (.03, .53, -.02))
+        self.assertNotEqual(execute(self.odm, (second, third), t1, newest, target)[0], 0)
+        expected = execute(self.odm, (first, second), t0, t1, target)
+        self.assertEqual((expected[0], expected[2]), (0, t0))
+        actual = execute(self.odm, (first, second, third), t0, t1, target, flags=1 << 42)
+        self.assertEqual(actual, expected)
+
+    def test_head_history_wrap_expiry_and_6dof_loss(self):
+        self.assertEqual(execute(self.odm, (IDENTITY,), t0=NOW, flags=1 << 43)[0], 0)
 
     def test_factory_order_and_prediction(self):
         for degrees, delta in ((0, 0), (47, -10), (-137, 20), (174, 10)):
@@ -341,6 +532,75 @@ class Registration(unittest.TestCase):
             self.assertEqual(execute(self.odm, valid, previous*MS, NOW, NOW+delta*MS)[0] == 0, accepted)
         self.assertNotEqual(execute(self.odm, (IDENTITY, bad))[0], 0)
 
+    def test_s1154_emitted_led_points_and_normals_reproject_in_the_injected_body(self):
+        """Run Lenovo's two ARM64 basis changes independently of the profile writer."""
+        stock = ROOT / "inputs/vrx_1154/filesystem"
+        with ZipFile(stock / "vendor/app/ScHandShankService/ScHandShankService.apk") as apk:
+            solver = apk.read("lib/arm64-v8a/libsctrl.so")
+        plugin = stock / "system_ext/priv-app/ScHandShankOpenxrPlugin/lib/arm64/libprediction.so"
+        prediction = plugin.read_bytes()
+        self.assertEqual(hashlib.sha256(solver).hexdigest(),
+                         "6c728c3882ada707a2d521a6dd51d1f37b995538278ecdf0b7bac1a77f542e8c")
+        self.assertEqual(hashlib.sha256(prediction).hexdigest(),
+                         "8ca4930de3eb1393199055bdb181d7690e1370acbce001492a3526bfebcf9af0")
+        vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+        base, pred, data = 0x400000, 0x100000, 0x200000
+        for addr, code in ((base, solver), (pred, prediction)):
+            vm.mem_map(addr, (len(code) + 0x2fff) & ~4095)
+            vm.mem_write(addr, code)
+        vm.mem_map(data, 0x10000)
+        sp = data + 0x8000
+        vm.reg_write(reg.UC_ARM64_REG_SP, sp)
+        # Constructor fills the OEM pre- and post-rotation matrices.
+        vm.emu_start(pred + 0x1330, pred + 0x13a4)
+
+        def convert(raw):
+            vm.mem_write(data + 0x50, struct.pack("<16f", *raw))
+            vm.reg_write(reg.UC_ARM64_REG_X0, data)
+            vm.reg_write(reg.UC_ARM64_REG_X1, sp + 0xd0)
+            vm.reg_write(reg.UC_ARM64_REG_W2, 1)
+            vm.reg_write(reg.UC_ARM64_REG_S0, 0)
+            vm.reg_write(reg.UC_ARM64_REG_LR, data + 0x1000)
+            vm.emu_start(base + 0x16eac4, data + 0x1000, count=200)
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), data + 0x1000)
+            # Start after SCTRL_CLI_getPredictPoseWithQuality, end before Eigen
+            # converts the resulting 3x3 to a quaternion. No prediction here.
+            vm.reg_write(reg.UC_ARM64_REG_X29, sp + 0x160)
+            vm.reg_write(reg.UC_ARM64_REG_X23, sp + 0x20)
+            vm.reg_write(reg.UC_ARM64_REG_X24, sp + 0xd0)
+            vm.emu_start(pred + 0x1eb8, pred + 0x2010)
+            return struct.unpack("<16f", vm.mem_read(sp + 0x50, 64))
+
+        sys.path.insert(0, str(ROOT / "src/system_ext/config"))
+        try:
+            import vrx_controller_geometry as geometry
+        finally:
+            sys.path.pop(0)
+        raw = geometry.SCTRL_CONFIG.read_text(encoding="ascii")
+
+        def values(name, hand):
+            rows = re.findall(name + r":\s*\[([^\]]+)\]", raw)
+            return tuple(map(float, rows[1-hand].split(",")))
+
+        for hand, text in enumerate(geometry.tracking_profiles()):
+            points = json.loads(text)["TrackedObject"]["ModelPoints"]
+            self.assertEqual(set(points), {f"Point{i}" for i in range(14)})
+            for pose in (IDENTITY, yaw(53, (.22, -.58, 1.26)), (.5, .5, -.5, .5, .4, .6, -.3)):
+                sensor = matrix(pose)
+                published = convert(sensor)
+                for offset, name in ((0, "leds_pos"), (3, "leds_normal")):
+                    raw_values = values(name, hand)
+                    for i in range(14):
+                        physical = raw_values[3*i:3*i+3]
+                        local = points[f"Point{i}"][offset:offset+3]
+                        # Move the OEM sensor origin along this marker vector.
+                        # This must match the same vector in the advertised pose.
+                        shifted = product(sensor, matrix((0, 0, 0, 1, *physical)))
+                        expected = convert(shifted)
+                        actual = product(published, matrix((0, 0, 0, 1, *local)))
+                        self.assertLess(math.dist(expected[12:15], actual[12:15]), 3e-7,
+                                        (hand, name, i))
+
     def test_controller_points_in_factory_camera_frames(self):
         # Place a known point in each physical lens frame. Predict where Quest
         # must see it via the factory IMU profile, independently of the helper.
@@ -467,7 +727,268 @@ class MotionAxes(unittest.TestCase):
             motion(lines + lines)
 
 
+class ControllerProfiles(unittest.TestCase):
+    def test_v74_action_constructors(self):
+        # Exercise the actual v74 selectors and copy, without a prior build.
+        before, sdk = sys.path[:], os.environ.get("VRX_ANDROID_SDK")
+        try:
+            sys.path[:0] = [str(ROOT / "recipes/images/odm_apex"), str(ROOT / "tools")]
+            from build_xr_apex import load_modules
+            from verify_controller_alignment import installed_frames
+            modules = load_modules(ROOT / "toolchain/local/android-sdk")
+            apex = ROOT / "inputs/quest_pro_v74/filesystem/odm/apex/com.meta.xr.apex"
+            with ZipFile(apex) as archive:
+                payload = io.BufferedReader(io.BytesIO(archive.read("apex_payload.img")))
+            driver = modules["ext4"].Volume(payload).inode_at("/priv-app/VrDriver/VrDriver.apk")
+            with ZipFile(io.BytesIO(driver.open().read())) as apk:
+                code = bytearray(apk.read("lib/arm64-v8a/libvrapiimpl.so"))
+            self.assertEqual(hashlib.sha256(code).hexdigest(),
+                             "600e0e01ac844e4981537cd72577af84046793e986f8f3a1e5345986c202f681")
+            # Stand in for the unrelated optical code in the last LOAD.
+            table, address = (len(code) + 4095) & ~4095, 0x7ad000
+            code.extend(bytes(table + 1732 - len(code)))
+            struct.pack_into("<Q", code, 32, table)
+            struct.pack_into("<II6Q", code, table+4*56, 1, 5, table, address, address,
+                             1732, 1732, 4096)
+            registered = modules["guardian"].select_vrx_ring_model(bytes(code))
+            client, _ = modules["guardian"].adapt_controller_frames(registered)
+        finally:
+            sys.path[:] = before
+            if sdk is None:
+                os.environ.pop("VRX_ANDROID_SDK", None)
+            else:
+                os.environ["VRX_ANDROID_SDK"] = sdk
+        a = math.radians(42.34) / 2
+        grip = struct.pack("<7f", math.sin(a), 0, 0, math.cos(a), 0, -.012, .008)
+        aim = struct.pack("<7f", 0, 0, 0, 1, .005, 0, 0)
+        self.assertEqual(struct.pack("<7f", *installed_frames(client)["grip"]), grip)
+        vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+        for pc, size in ((0x4c5000, 0x3000), (0x4bb000, 4096), (0x3c2000, 4096), (0x2b1000, 4096)):
+            vm.mem_map(pc, size)
+            vm.mem_write(pc, client[pc:pc+size])
+        vm.mem_map(address, 4096)
+        vm.mem_write(address, client[table:])
+        for device, model, row in ((-1, 6000, 2), (0, 6000, 2), (0x104, 6000, 2), (0x100, 4000, 1),
+                                   (0x105, 7000, 4), (0x10e, 8000, 5), (0x226, 0, 0)):
+            vm.reg_write(reg.UC_ARM64_REG_W0, device & 0xffffffff)
+            vm.emu_start(0x3c2694, 0x3c26fc, count=48)
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_W0), model)
+            vm.emu_start(0x2b10a0, 0x2b1130, count=48)
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_W0), row)
+        for seen in (4007, 6002, 7001, 8003):
+            vm.reg_write(reg.UC_ARM64_REG_W0, seen)
+            vm.emu_start(0x3c2684, 0x3c26fc, count=2)
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), 0x3c26fc)
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_W0), seen)
+        vm.mem_map(0x900000, 8192)
+        vm.reg_write(reg.UC_ARM64_REG_SP, 0x900000)
+        for start, call, field, expected in (
+                (0x4c5540, 0x4c5558, 16, grip), (0x4c55bc, 0x4c55d8, 2, aim),
+                (0x4c67ec, 0x4c680c, 16, grip), (0x4c6870, 0x4c6894, 2, aim),
+                (0x4c7cf4, 0x4c7d14, 16, grip), (0x4c7d78, 0x4c7d9c, 2, aim)):
+            with self.subTest(start=hex(start)):
+                vm.reg_write(reg.UC_ARM64_REG_X4, 0)
+                vm.emu_start(start, start+8)
+                # Skip only the Plus/Pro static initializer. The selector
+                # survives in an ABI-preserved register in both cases.
+                vm.emu_start(start + (8 if start < 0x4c6000 else 12), call)
+                self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_W2), field)
+                vm.mem_write(0x901010, bytes(28))
+                vm.reg_write(reg.UC_ARM64_REG_X20, 0x901000)
+                vm.emu_start(0x4bb414, 0x4bb424)
+                self.assertEqual(vm.mem_read(0x901010, 28), expected)
+                damaged = bytearray(client)
+                damaged[call] ^= 1
+                with self.assertRaises(ValueError):
+                    installed_frames(damaged)
+        with self.assertRaises(ValueError):
+            installed_frames(client[:-1] + bytes([client[-1] ^ 1]))
+
+
 class LogAudit(unittest.TestCase):
+    def test_separate_source_motion_from_registration(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        try:
+            from verify_controller_alignment import stationary_drift
+        finally:
+            sys.path.pop(0)
+        # Lowering the head by 30 cm while the controller stays still
+        # must not be reported as a change in the controller's height.
+        rows = []
+        for target, head, source, mapped in ((100, 1, .5, .6), (200, .7, .5, .6), (300, .7, .47, .58)):
+            key = f"hand=0 target={target} capture={target-10}"
+            rows.extend([
+                f"VrxCompat contact {key} ref=7 up=0,1,0 qvr_up=0,1,0 body_y={mapped} head_y={head}",
+                f"VrxCompat floor_ray {key} epoch=3 dy={mapped-source}",
+                f"VrxCompat local {key} body=0,{mapped-head},0",
+                f"VrxCompat local_q {key} body=0,0,0,1",
+            ])
+        still = stationary_drift(rows, 100, 200, 0)["left"]["last_minus_first_mm"]
+        self.assertEqual(still["head"], -300)
+        self.assertEqual(still["lenovo_ring"], 0)
+        self.assertEqual(still["quest_ring"], 0)
+        rows[8] += " source_y=.47"
+        report = stationary_drift(rows[:10], 100, 300, 0)["left"]
+        self.assertEqual(report["direct_source_heights"], 1)
+        self.assertEqual(report["last_minus_first_mm"]["lenovo_ring"], -30)
+        self.assertEqual(report["last_minus_first_mm"]["quest_ring"], -20)
+        self.assertEqual(report["last_minus_first_mm"]["registration_contribution"], 10)
+        self.assertIsNone(report["prediction_delta_peak_abs_mm"])
+        direct = rows[:]
+        direct[0] += " source_y=.5"
+        direct.extend(["VrxCompat prediction hand=0 target=100 capture=90 raw_y=.5 delta=0,0,0",
+                       "VrxCompat prediction hand=0 target=300 capture=290 raw_y=.48 delta=.01,-.01,-.02"])
+        matched = stationary_drift(direct, 100, 300, 0)["left"]
+        self.assertEqual(matched["prediction_delta_peak_abs_mm"], [10, 10, 20])
+        self.assertEqual(matched["body_y_last_minus_first_mm"],
+                         {"before_prediction": -20, "after_prediction": -30})
+        shifted = direct[:]
+        shifted[0] = shifted[0].replace("source_y=.5", "source_y=.47 published_y=.5 shift=0,.03,0")
+        shifted[8] += " published_y=.47 shift=.03,0,0"
+        corrected = stationary_drift(shifted, 100, 300, 0)["left"]
+        self.assertEqual(corrected["published_vs_corrected_drift_y_mm"],
+                         {"published": -30, "corrected": 0})
+        self.assertEqual(corrected["body_y_last_minus_first_mm"],
+                         matched["body_y_last_minus_first_mm"])
+        shifted[0] = shifted[0].replace("shift=0,.03", "shift=0,-.03")
+        with self.assertRaises(ValueError):
+            stationary_drift(shifted, 100, 300, 0)
+        direct[-1] = direct[-1].replace("capture=290", "capture=289")
+        with self.assertRaises(ValueError):
+            stationary_drift(direct, 100, 300, 0)
+        for index, old, new in [(4, "ref=7", "ref=8"), (5, "epoch=3", "epoch=4"),
+                                (7, "capture=190", "capture=189")]:
+            bad = rows[:]
+            bad[index] = bad[index].replace(old, new)
+            with self.assertRaises(ValueError):
+                stationary_drift(bad, 100, 300, 0)
+
+    def test_stationary_pair_motion_distinguishes_shared_shift_from_spread(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        try:
+            from verify_controller_alignment import stationary_drift
+        finally:
+            sys.path.pop(0)
+        rows = []
+        for h in (0, 1):
+            for capture, offset in ((100, 0), (200, 1)):
+                key = f"hand={h} target={capture+2+h} capture={capture}"
+                height = .1 - .03 * offset
+                origin = f"{h*.2+.01*offset:.2f},{height},{-.5-.04*offset}"
+                rows += [
+                    f"VrxCompat contact {key} ref=5 up=0,1,0 qvr_up=0,1,0 "
+                    f"body_y={height} head_y=1 source_y={height}",
+                    f"VrxCompat floor_ray {key} epoch={h} origin={origin} dir=0,0,-1",
+                ]
+        def motion(lines):
+            return stationary_drift(lines, 100, 300)["pair_motion"]
+
+        still = motion(rows)
+        self.assertEqual(still["shared_captures"], 2)
+        self.assertEqual(still["midpoint_last_minus_first_mm"], [10, -30, -40])
+        low, high = still["center_distance_range_mm"]
+        self.assertEqual(low, high)
+        changed = rows[:]
+        changed[-1] = changed[-1].replace("origin=0.21,", "origin=0.26,")
+        self.assertGreater(motion(changed)["center_distance_range_mm"][1], high + 49)
+        for old, new in (("capture=200", "capture=201"), ("ref=5", "ref=6")):
+            self.assertIsNone(motion(rows[:4] + [row.replace(old, new) for row in rows[4:]]))
+        vertical = [line.replace(" up=0,1,0", " up=0,0,1").replace("dir=0,0,-1", "dir=0,-1,0")
+                    for line in rows]
+        self.assertIsNone(motion(vertical))
+        with self.assertRaises(ValueError):
+            motion(rows[:-1] + [rows[-1].replace("dir=0,0,-1", "dir=0,-1,0")])
+
+    def test_replay_same_hand_time_and_signed_rotation(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        try:
+            from verify_controller_alignment import replay_frames
+        finally:
+            sys.path.pop(0)
+        # Half-turn around Y, translated body. Aim quaternion uses the
+        # equivalent opposite sign. Grip turns 90 degrees in local X.
+        s = math.sqrt(.5)
+        frames = {"aim": (0, 0, 0, 1, .005, 0, 0), "grip": (s, 0, 0, s, 0, -.012, .008)}
+        p = "VrxCompat local hand=0 target=100 body=1,2,3 aim=.995,2,3 grip=1,1.988,2.992"
+        q = f"VrxCompat local_q hand=0 target=100 body=0,1,0,0 aim=0,-1,0,0 grip=0,{s},{-s},0"
+        report = replay_frames([q, p], frames, 0)
+        self.assertTrue(report["passed"])
+        self.assertFalse(report["physical_alignment_verified"])
+        self.assertFalse(replay_frames([p, q], frames)["passed"])
+        for wrong in (p.replace("=100", "=101"), p.replace("hand=0", "hand=1"),
+                      p.replace(".995", "1.005"), p.replace("2.992", "3.008")):
+            self.assertFalse(replay_frames([wrong, q], frames, 0)["passed"])
+        with self.assertRaises(ValueError):
+            replay_frames([p, q.replace("body=0,1", "body=0,0")], frames, 0)
+        with self.assertRaises(ValueError):
+            replay_frames([p, q, q], frames, 0)
+
+    def test_prediction_clock_uses_the_matching_hand_thread_and_observation(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        try:
+            from verify_controller_alignment import PredictionClock
+        finally:
+            sys.path.pop(0)
+
+        def report(rows):
+            audit = PredictionClock()
+            for n, line in enumerate(rows, 1):
+                audit.read(n, line)
+            return audit.summary()
+
+        prefix = " 1797794952.129  6601  6618 D "
+        native = prefix + "SCTRL_CLIENT: predict_dt0: 420.500000, 420.521000, 420.530000; 0.030000, 0.009000, 0.009000"
+        gateway = prefix + "VrxCompat: VrxCompat "
+        request = gateway + "request hand=1 target=311030000000 query=311041000000"
+        sample = gateway + "prediction hand=1 target=311030000000 capture=311000000000 raw_y=0"
+        ok = report([native, request, sample])
+        self.assertEqual(ok["matched_by_hand"], [0, 1])
+        self.assertEqual(ok["max_time_error_us"], [None, 0.])
+        self.assertEqual(ok["error_count"], 0)
+        for other in (native.replace("dt0", "dt1"), native.replace("6618", "6619"),
+                      native.replace("6601", "6602")):
+            self.assertEqual(report([other, request, sample])["matched_by_hand"], [0, 0])
+        for other in (sample.replace("hand=1", "hand=0"), sample.replace("311030", "311031")):
+            self.assertEqual(report([native, request, other])["matched_by_hand"], [0, 0])
+        clamped = native[:-8] + "0.001000"
+        self.assertEqual(report([clamped, request, sample])["max_time_error_us"], [None, 8000.])
+        self.assertEqual(report([clamped, request, sample])["error_count"], 1)
+        self.assertEqual(report([native, request.replace("311041", "311030"), sample])["error_count"], 1)
+
+    def test_last_submission_projection_is_per_hand_and_bound_to_loss_time(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        try:
+            from verify_controller_alignment import TrackingTrace
+        finally:
+            sys.path.pop(0)
+        trace = TrackingTrace()
+        sample = ("VrxCompat last_submit hand=0 loss=1000000000 target=750000000 "
+                  "capture=730000000 epoch=2 body=0,-0.14,-0.4 q=0,0,0,1")
+        loss = "pose_timeout hand=0 timestamp=1000000000 age_ms=250"
+        trace.read(1, sample)
+        trace.read(2, loss.replace("hand=0", "hand=1"))
+        trace.read(3, loss)
+        trace.read(4, sample)
+        trace.read(5, loss.replace("1000000000", "1000000001"))
+        trace.read(6, loss)
+        missed, matched, stale, duplicate = trace.summary()["losses"]
+        for row in (missed, stale, duplicate):
+            self.assertNotIn("last_submit", row)
+        data = matched["last_submit"]
+        self.assertFalse(data["optical_detection_verified"])
+        self.assertEqual(data["capture_before_loss_ms"], 270)
+        self.assertEqual(data["target_before_loss_ms"], 250)
+        for name in ("trackingA", "trackingB"):
+            self.assertEqual(data["predicted_leds"][name], {"in_frame": 14, "facing_lens": 7})
+        # A controller behind the head must not pass a front-camera projection.
+        trace.read(7, sample.replace("-0.4 ", "0.4 "))
+        trace.read(8, loss)
+        lenses = trace.losses[-1]["last_submit"]["predicted_leds"]
+        self.assertEqual(len(lenses), 4)
+        self.assertTrue(all(v["in_frame"] == 0 for v in lenses.values()))
+        with self.assertRaises(ValueError):
+            trace.read(9, sample.replace("750000000", "1000000001"))
+
     def test_log_integrity(self):
         sys.path.insert(0, str(ROOT / "tools"))
         try:
@@ -487,6 +1008,12 @@ class LogAudit(unittest.TestCase):
         self.assertEqual(report["tracking"]["losses"][0]["last_sctrl"], "Lost")
         self.assertAlmostEqual(report["tracking"]["losses"][0]["image_gap_ms"], 299.975)
         self.assertEqual(report["tracking"]["reported_recoveries"], [0, 1])
+        waiting = inspect_lines(rows + ["pose_loss hand=0 age_ms=0"])
+        self.assertFalse(waiting["passed"])
+        self.assertEqual(waiting["tracking"]["loss_count"], 0)
+        self.assertEqual(waiting["tracking"]["no_prior_pose_count"], 1)
+        self.assertEqual(report["tracking"]["timeouts_by_hand"], [0, 1])
+        self.assertEqual(inspect_lines(rows + ["pose_loss hand=1 age_ms=250"])["tracking"]["loss_count"], 1)
         self.assertFalse(inspect_lines([r + " side_y=0.01,0.1" for r in rows])["passed"])
         self.assertTrue(inspect_lines([r + " side_y=0.01,0.01" for r in rows])["passed"])
         self.assertFalse(inspect_lines([r + " head_side_y=0.01,0.1" for r in rows])["passed"])

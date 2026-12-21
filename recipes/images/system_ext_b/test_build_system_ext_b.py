@@ -16,6 +16,45 @@ import build_system_ext_b as writer
 
 
 class LayoutTests(unittest.TestCase):
+    def test_quest_ring_resources_in_s1154_grip(self):
+        models = writer.controller_models
+        ring = models.ring
+        assets = list(models.inputs())
+        self.assertEqual({name for name, _, _ in assets}, {
+            f"{profile}_{side}_controller_glb" for side in ("left", "right")
+            for profile in ("jedi", "lcon", "default")})
+        for name, original, target in assets:
+            with self.subTest(name=name):
+                result = ring.register(original, target)
+                report = ring.verify(original, result, target)
+                self.assertLess(report["after"]["center_mm"], 0.15)
+                self.assertLess(report["after"]["angle_deg"], 0.01)
+                doc, buf = ring.unpack(result)
+                node, points = ring.body(doc, buf)
+                # Test physical contact independently of the refitted circle.
+                height = min(ring.dot(target.normal, p) for p in points)
+                self.assertAlmostEqual(height, ring.dot(target.normal, target.center), delta=0.0001)
+                if name.startswith("jedi_"):
+                    self.assertTrue(18 < report["before"]["angle_deg"] < 19)
+                    self.assertTrue(26 < report["before"]["center_mm"] < 33)
+                    self.assertLess(report["radius_mm"], report["s1154_radius_mm"])
+                    self.assertEqual(node["rotation"][1] > 0, "left" in name)
+
+    def test_controller_model_rejects_broken_skin_or_moved_grip(self):
+        models = writer.controller_models
+        ring = models.ring
+        _, original, target = next(models.inputs())
+        with self.assertRaises(ValueError):
+            ring.register(original[:-1], target)
+        data = ring.register(original, target)
+        with self.assertRaisesRegex(ValueError, "outside grip"):
+            ring.verify(original, data[:-1] + bytes([data[-1] ^ 1]), target)
+        doc, buf = ring.unpack(data)
+        node, _ = ring.body(doc, buf)
+        node["translation"][1] += 0.01
+        with self.assertRaisesRegex(ValueError, "outside tolerance"):
+            ring.verify(original, ring.pack(doc, buf), target)
+
     def test_headset_mr_button(self):
         def keymap(path):
             return {int(line.split()[1]): line.split()[2] for line in path.read_text().splitlines()
@@ -48,8 +87,9 @@ class LayoutTests(unittest.TestCase):
         built = g.build(apk.read_bytes())
         end = 0
         for start, length in ((0x19c1d4, 4), (0x19c548, 4), (0x19c6e8, 32), (0x19c940, 4),
-                              (0x19ca04, 64), (g.FLOOR, 48), (g.CHECK, 4),
-                              (g.CONTACT, 20), (0x4e6ea0, 4), (0x4e6ebc, 4)):
+                              (0x19ca04, 64), (g.FLOOR, 48),
+                              *((pc, 4) for pc, _, _ in g.STATIONARY_EDITS),
+                              (g.CHECK, 4), (g.RAW, 4), (g.CONTACT, 220)):
             self.assertEqual(stock[end:start], built[end:start])
             self.assertNotEqual(stock[start:start+length], built[start:start+length])
             end = start + length
@@ -157,7 +197,17 @@ class LayoutTests(unittest.TestCase):
             vm.mem_write(0, client)
             native = [float(i % 5 == 0) for i in range(16)]
             native[12+j] = 1.
-            vm.mem_write(0x100050, struct.pack("<16f", *native))
+            # Start at the raw slot payload. Pose::from_pose_info copies
+            # floats 4..6 to the translation before to_qvr_pose. Skip the
+            # lock/unlock pair in this isolated single-threaded replay.
+            raw = [1., 0., 0., 0., *native[12:15]]
+            vm.mem_write(0x114000, struct.pack("<7f", *raw))
+            vm.reg_write(reg.UC_ARM64_REG_X19, 0x100000)
+            vm.reg_write(reg.UC_ARM64_REG_X20, 0x114000)
+            vm.emu_start(0x7dfc8, 0x7e114, count=120)
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), 0x7e114)
+            self.assertEqual(struct.unpack("<3f", vm.mem_read(0x100080, 12)), tuple(native[12:15]))
+            vm.mem_write(0x10008c, struct.pack("<f", 1.))
             vm.reg_write(reg.UC_ARM64_REG_SP, 0x180000)
             vm.reg_write(reg.UC_ARM64_REG_X0, 0x100000)
             vm.reg_write(reg.UC_ARM64_REG_X1, 0x110000)
@@ -176,55 +226,51 @@ class LayoutTests(unittest.TestCase):
             self.assertEqual(out[:12], tuple(native[:12]))
             self.assertEqual(out[12:15], expected)
 
-    def test_ring_replay_uses_native_minimum_with_rotated_controller(self):
+    def test_ring_replay_projects_each_aim_pose_and_rejects_missing_contact(self):
         import math
         import struct
-        from zipfile import ZipFile
         from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
         import unicorn.arm64_const as reg
         g = writer.guardian
         apk = writer.ROOT / "inputs/quest_pro_v74/filesystem/system_ext" / g.APK.lstrip("/")
-        with ZipFile(apk) as archive:
-            stock = archive.read("lib/arm64-v8a/libguardian.so")
         built = g.build(apk.read_bytes())
-        ref = g.ring_reference(g.SCTRL_CONFIG.read_bytes())
-        self.assertAlmostEqual(ref[0], .0064, places=5)
+        rings = g.ring_vertices(g.SCTRL_CONFIG.read_bytes())
+        self.assertEqual(tuple(map(len, rings)), (7, 7))
         with self.assertRaises(ValueError):
-            g.ring_reference(g.SCTRL_CONFIG.read_bytes() + b" ")
+            g.ring_vertices(g.SCTRL_CONFIG.read_bytes() + b" ")
 
-        def height(code, q, points):
-            vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
-            for addr in (0x19c000, 0x4e6000):
-                vm.mem_map(addr, 4096)
-                vm.mem_write(addr, code[addr:addr+4096])
-            vm.mem_map(0x10000, 4096)
-            vm.mem_write(0x10000, struct.pack("<7fB", *q, 0., -.826, 0., 1))
-            vm.mem_write(0x10100, b"".join(struct.pack("<3f", *p) for p in points))
-            vm.reg_write(reg.UC_ARM64_REG_SP, 0x10000)
-            vm.reg_write(reg.UC_ARM64_REG_X8, 0x10100)
-            vm.reg_write(reg.UC_ARM64_REG_X9, 0x10100 + len(points)*12)
-            vm.reg_write(reg.UC_ARM64_REG_S8, struct.unpack("<I", struct.pack("<f", -.826))[0])
-            vm.emu_start(0x4e6e28, 0x4e6ec0, count=2000)
-            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), 0x4e6ec0)
-            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_X8), 0x10100 + len(points)*12)
-            return struct.unpack("<f", struct.pack("<I", vm.reg_read(reg.UC_ARM64_REG_S8)))[0]
-
-        # No geometry must preserve v74's empty-list path. For nonempty
-        # lists compare against the stock function given the extra point.
-        identity = (0., 0., 0., 1.)
-        self.assertEqual(height(stock, identity, []), height(built, identity, []))
-        for q in [identity, (0., 0., 1., 0.), (.5, .5, .5, .5),
-                  (-.5, .5, .5, .5), (math.sin(-1.17), 0., 0., math.cos(-1.17))]:
-            for points in [[(0., -.02, 0.)], [(.01, .13, -.1), (0., -.2, 0.), (.07, .02, .01)]]:
-                self.assertAlmostEqual(height(built, q, points), height(stock, q, [ref]+points), places=6)
-        # Ring down. The outer LED reference projects below the original
-        # example model. In the upright pose the original point stays lower.
-        q = (math.sin(-1.17), 0., 0., math.cos(-1.17))
-        points = [(0., .041, 0.)]
-        self.assertAlmostEqual(height(built, q, points), -.826 + ref[1]*math.cos(-2.34)
-                               - ref[2]*math.sin(-2.34), places=6)
-        self.assertLess(height(built, q, points), height(stock, q, points))
-        self.assertEqual(height(built, identity, points), height(stock, identity, points))
+        vm = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+        for addr in (0x19c000, 0x4e6000, 0x4e7000):
+            vm.mem_map(addr, 4096)
+            vm.mem_write(addr, built[addr:addr+4096])
+        vm.mem_map(0x10000, 4096)
+        sp = 0x10800
+        vm.reg_write(reg.UC_ARM64_REG_SP, sp)
+        vm.reg_write(reg.UC_ARM64_REG_X29, 0x10100)
+        vm.reg_write(reg.UC_ARM64_REG_X19, sp)
+        vm.reg_write(reg.UC_ARM64_REG_X11, 0x10200)
+        vm.mem_write(0x10108, struct.pack("<Q", g.CONTACT))
+        # A missing controller must go to v74's invalid result.
+        vm.mem_write(sp, bytes(32))
+        vm.emu_start(g.CONTACT, 0x4e7150, count=5)
+        self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), 0x4e7150)
+        for side, points in enumerate(rings):
+            vm.reg_write(reg.UC_ARM64_REG_X10, 0x10200 + 56 * side)
+            vm.emu_start(g.RAW, 0x4e682c, count=15)
+            self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), 0x4e682c)
+            self.assertEqual(vm.mem_read(sp+28, 2), bytes([1, 1+56*side]))
+            for q in [(0., 0., 0., 1.), (0., 0., 1., 0.), (.5, .5, .5, .5),
+                      (-.5, .5, .5, .5), (math.sin(-1.17), 0., 0., math.cos(-1.17))]:
+                x, y, z, w = q
+                up = (2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w))
+                expected = -.826 + min(sum(a*b for a, b in zip(up, point)) for point in points)
+                # The independent body reference above stays fixed. The located
+                # S1154 ray starts five millimetres along body X for either hand.
+                vm.mem_write(sp, struct.pack("<7f", *q, 0., -.826 + .005 * up[0], 0.))
+                vm.emu_start(g.CONTACT, 0x4e7160, count=180)
+                self.assertEqual(vm.reg_read(reg.UC_ARM64_REG_PC), 0x4e7160)
+                height, = struct.unpack("<f", struct.pack("<I", vm.reg_read(reg.UC_ARM64_REG_S0)))
+                self.assertAlmostEqual(height, expected, delta=math.sqrt(3)/2048 + 1e-6)
 
     def test_floor_handoff_uses_the_confirmed_sample_without_rereading_the_map(self):
         import struct

@@ -368,6 +368,7 @@ def _check_current_ext_tree(ext, tree, row):
     g = ext.guardian
     removed = set(plan["remove"] + plan["rmdir"])
     installed = set(plan["members"]) | {"/usr", "/usr/keylayout", ext.KEYLAYOUT, g.APP + "/lib", g.DIR, g.LIB}
+    installed.add(ext.controller_models.APK)
     original = stock["entries"]
     require(removed <= original.keys(), "Unexpected stock removal")
     require(tree["entries"].keys() == (original.keys() - removed) | installed, "Unexpected SYSTEM_EXT paths")
@@ -437,6 +438,8 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
             require(sha256(library).hexdigest() == timing["runtime_sha256"], "Unexpected XR runtime")
             _check_compositor(library, xr.OPTICS_SERVER_SHA)
             _check_panel(library, timing)
+            from verify_controller_alignment import CLIENT, installed_frames
+            frames = installed_frames(payload.inode_at(CLIENT).open().read())
         if partition == "product_b" and "slice_count_y" in row.get("geometry_change", {}):
             with image.open("rb") as stream:
                 prop = audit.Volume(stream).inode_at("/etc/build.prop").open().read()
@@ -453,11 +456,19 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
                     "Unexpected PRODUCT timewarp or unrelated property change")
         if partition == "system_ext_b":
             require(all(key in row for key in ("controller_sha256", "camera_sha256", "guardian_mr_button",
-                                               "keylayout_sha256", "config_run", "imu_run")), "Incomplete SYSTEM_EXT receipt")
+                                               "keylayout_sha256", "config_run", "imu_run", "controller_models")),
+                    "Incomplete SYSTEM_EXT receipt")
             _expect(tree["entries"]["/bin/vrx-controller-scaffold"], sha256=row["controller_sha256"])
             from recipes.images.system_ext_b import build_system_ext_b as ext
             _check_system_ext(row)
             _check_current_ext_tree(ext, tree, row)
+            with image.open("rb") as stream:
+                volume = audit.Volume(stream)
+                ext.geometry.verify_installed_profiles(volume.inode_at("/bin/vrx-controller-scaffold").open().read())
+                models = ext.controller_models.verify(volume)
+            require(models == row["controller_models"], "Controller model registration mismatch")
+            _expect(tree["entries"][ext.controller_models.APK], mode="0o100644", uid=0, gid=0,
+                    sha256=models["sha256"], xattrs=tree["entries"]["/overlay/VrxXrcbPackageVisibility.apk"]["xattrs"])
             for name, spec in ext.plan()["members"].items():
                 entry = tree["entries"][name]
                 label = f'u:object_r:{spec["label"]}:s0\0'.encode().hex()
@@ -496,6 +507,7 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
         require(result.returncode == 0, "Filesystem check failed")
         require(before == (_stamp(image), _stamp(receipt)), "Build changed during validation")
         outputs.append({"image": image.relative_to(ROOT).as_posix(), "sha256": digest, "bytes": size,
+                        **({"controller_frames": frames} if partition == "odm_b" else {}),
                         "e2fsck_exit": 0, **{k: v for k, v in tree.items() if k not in ("entries", "owners")}})
     return {"partition": partition, "status": "offline_checks_passed", "runtime_validated": False,
             "outputs": outputs, "identical_images": None if len(images) == 1 else outputs[0]["sha256"] == outputs[1]["sha256"]}

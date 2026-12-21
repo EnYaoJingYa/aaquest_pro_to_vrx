@@ -29,6 +29,18 @@ struct ControllerGatewayPose {
     std::array<float, 3> angular_acceleration{};
 };
 
+// Undo only the position added by SolverThread::publish. The hand IMU,
+// velocities and orientation have no such translation. Operate on the
+// consumed packet copy so each observation is corrected exactly once.
+inline void RemoveSctrlPublication(ControllerGatewayPose& sample,
+                                   const std::array<float, 3>& delta) {
+    for (size_t i = 0; i < delta.size(); ++i) {
+        sample.body.position[i] -= delta[i];
+        sample.grip.position[i] -= delta[i];
+        sample.aim.position[i] -= delta[i];
+    }
+}
+
 inline bool Finite(const ControllerPose& pose) {
     double norm = 0;
     for (float value : pose.orientation) {

@@ -802,7 +802,7 @@ def main(argv: list[str] | None = None) -> int:
             "    user system\n"
             "    group system\n"
             "    interface vendor.oculus.hardware.clocks@1.0::IClocks default\n"
-            "    restart_period 10\n"
+            "    oneshot\n"
         ).encode("ascii")
         clocks_vintf = (
             '<manifest version="1.0" type="device">\n'
@@ -1071,7 +1071,7 @@ def main(argv: list[str] | None = None) -> int:
             "    group system\n"
             "    socket vrx_imu_temperature seqpacket 0660 system system u:r:vrx_ssc_imu_temperature:s0\n"
             "    disabled\n"
-            "    restart_period 15\n\n"
+            "    oneshot\n\n"
             "on property:sys.boot_completed=1\n"
             "    start vrx-ssc-imu-temperature\n"
         ).encode("ascii")
@@ -1126,7 +1126,7 @@ def main(argv: list[str] | None = None) -> int:
             "    user system\n"
             "    group system\n"
             "    disabled\n"
-            "    restart_period 5\n\n"
+            "    oneshot\n\n"
             "service vrx-qvr-camera-verify /odm/bin/vrx-qvr-pose-probe --verify-camera-pair\n"
             "    class late_start\n"
             "    user system\n"
@@ -1146,7 +1146,8 @@ def main(argv: list[str] | None = None) -> int:
             "on property:sys.boot_completed=1 && property:debug.vrx.ctrl_session=1\n"
             "    start vrx-controller-session\n"
         ).encode("ascii")
-        require(len(pose_rc_final) == 673, "Final pose RC length differs")
+        require(pose_rc_final.count(b"    oneshot\n") == 3 and b"restart" not in pose_rc_final,
+                "Unexpected pose service lifecycle")
         apply_ops(
             candidate, stage, args.toolchain, logs, "session-v278",
             [FileOp("/etc/init/vrx-qvr-pose-probe.rc", pose_rc_final, config_meta, 1797160882)],
@@ -1180,7 +1181,7 @@ def main(argv: list[str] | None = None) -> int:
             "    class late_start\n"
             "    user system\n"
             "    group system\n"
-            "    restart_period 5\n"
+            "    oneshot\n"
         ).encode("ascii")
         helper_vintf = (
             '<manifest version="1.0" type="device">\n'

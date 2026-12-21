@@ -4,13 +4,13 @@
 
 **连接、按键和空间位姿分开传输。** 两手可以独立出现，一只手的连接状态不能证明另一只手已追踪。原生服务使用同一目标时刻的两套头姿，把联想世界中的手柄本体变换到 Quest 世界。
 
-## Quest 3 式头显追踪 × VRX 实体手柄
+## VRX 灯环追踪与 Quest 2 手柄模型
 
-这里有三种角色。Quest Pro v74 提供运行环境，Quest 3 提供头显追踪型手柄的兼容目标，VRX 提供实体手柄、传感器与解算后的位姿。Quest Pro 自追踪手柄的路径不参与这条链路。
+Quest Pro v74 提供运行环境。VRX 的 SCTRL 根据头显相机和手柄 IMU 解算本体位姿。配对记录使用头显追踪能力，CMS 连接日志将两手归为 `JEDI`。Quest 2 和 Quest 3 都用到头显追踪能力，不能凭这一位选定外观。Quest Pro 自追踪手柄的路径不参与这条链路。
 
 ```mermaid
 flowchart LR
-    mode["Quest 3 · 头显追踪型"]:::quest
+    mode["Quest v74 · 头显追踪型"]:::quest
     real["VRX · 左右实体手柄"]:::vrx
     flags["头显追踪 · 位 9"]:::bridge
     model["型号 Lenovo VRX"]:::bridge
@@ -22,7 +22,11 @@ flowchart LR
 %%styles
 ```
 
-[配对记录](../../src/system_ext/controller/gateway_native/sources/vrx_controller_paired.cpp)设置 `1u << 9`，不置自追踪位 10。`model` 写入 `Lenovo VRX`。图中虚线表示行为参考，构建不需要装入 Quest 3 手柄固件。[控制器服务](../../src/system_ext/controller/quest_host/source/vrx_controller_unavailable.cpp)向 CMS 提供[联想工厂描述](../../src/system_ext/controller/gateway_native/sources/vrx_controller_factory.h)，向 trackingserver 提供[适合 v74 解析的标定结构](../../src/system_ext/controller/gateway_native/sources/vrx_controller_quest_calibration.h)。其中 LED 几何来自 VRX。兼容结构的 IMU 和镜头字段不参与本工程的手柄位姿解算。
+[配对记录](../../src/system_ext/controller/gateway_native/sources/vrx_controller_paired.cpp)设置 `1u << 9`，不置自追踪位 10。`model` 写入 `Lenovo VRX`。图中虚线表示行为参考，构建不需要装入 Quest 3 手柄固件。[控制器服务](../../src/system_ext/controller/quest_host/source/vrx_controller_unavailable.cpp)向 CMS 提供[联想工厂描述](../../src/system_ext/controller/gateway_native/sources/vrx_controller_factory.h)，向 trackingserver 提供[构建时生成的 v74 标定结构](../../src/system_ext/config/vrx_controller_geometry.py)。其中 LED 几何来自 VRX。兼容结构的 IMU 和镜头字段不参与本工程的手柄位姿解算。
+
+`ivctrl.yaml` 先列右手再列左手，CMS 与位姿接口按左手、右手排列。SCTRL 和 CMS 保留工厂坐标。给 Quest `trackingserver` 的 `ModelPoints` 每手包含 14 颗灯珠，位置和法向都从工厂 `(x, y, z)` 转到预测本体局部坐标 `(x, z, -y)`。这个变换只在构建时执行一次。外圈 7 个点另用于模型和接触面计算。追踪服务请求标定只能证明它读过这份数据，不能证明它用这些点重新解算了手柄。
+
+启用 `VrxCompat` 诊断时，服务在手柄失追时输出 `last_submit`，保留该手最后一次成功入队的头部相对位姿、采样和目标时间。参考系或手柄地址变化会清空记录。记录只供诊断，不会再次送入追踪服务。[日志检查器](../../tools/verify_controller_alignment.py)按手别和失追时间匹配这条记录，从本机工厂标定推算四个灰度镜头各自视野内的灯珠数和其中朝向镜头的数量。它无法从预测位姿得知遮挡、曝光、亮度或实际识别结果。旧日志缺少对应记录时不推算。
 
 ## 数据与触觉方向
 
@@ -37,6 +41,7 @@ flowchart TB
     subgraph scaffold["system_ext · 手柄服务"]
         state["按手维护地址、连接与输入"]:::bridge
         pose["PoseLoop · 时效和重新捕获"]:::bridge
+        undo["按采样时头姿撤销 SCTRL 发布位移"]:::bridge
         reg["双头姿配准与送达预测"]:::bridge
         provider["IControllerProvider"]:::bridge
     end
@@ -47,10 +52,17 @@ flowchart TB
     socket --> state
     socket --> pose
     state --> provider <-->|输入与震动| cms
-    qvr --> helper --> reg
+    qvr --> helper
+    helper -->|采样时的位移| undo
+    helper -->|预测目标时的头姿| reg
     qhead --> reg
-    pose --> reg
+    pose --> undo --> reg
     reg -->|逐字段提交| inj
+    inj -->|手柄本体| profile["ODM · OpenXR 握持点与射线"]:::bridge
+    profile -->|grip| app["使用 OpenXR 的应用"]:::quest
+    profile -->|grip| shell["VrShell · 手柄显示"]:::quest
+    ring["SYSTEM_EXT · 带环模型安装姿态"]:::bridge --> shell
+    profile -->|aim| floor["Guardian · 灯环接触点"]:::bridge
     provider -.->|触觉命令| socket
     classDef quest fill:#E3EDFF,stroke:#3464AD,color:#122F61
     classDef bridge fill:#D6F5ED,stroke:#087C72,color:#064D48,stroke-width:2px
@@ -62,9 +74,11 @@ flowchart TB
 
 ## 从两个世界得到同一个本体位姿
 
-用 `A_from_B` 表示将 B 坐标变换到 A 坐标。三个输入都应对应同一单调时钟目标 `t`。
+用 `A_from_B` 表示将 B 坐标变换到 A 坐标。头姿配准和手柄预测使用相同的单调时钟目标 `t`。SCTRL 发布位姿所用的光学采样时间 `s` 更早，先按 `s` 还原本体位置。
 
 ```text
+BodyPosition(t) = PublishedPosition(t) - PublishDelta(s)
+
 QuestWorld_from_Body(t)
   = QuestWorld_from_Head(t)
   × inverse(LenovoWorld_from_Head(t))
@@ -72,7 +86,11 @@ QuestWorld_from_Body(t)
 ```
 
 - [联想侧取样](../../src/system_ext/pose_gateway/java/ControllerPoseGateway.java)按槽位管理服务绑定、手别和世代。保留本体、握持点、射线和测量时间，避免把射线当本体送入 Quest。
+- S1154 的 `Context::load_device_config` 从工厂传感器标定生成发布变换。`SolverThread::publish` 用采样时的头姿把这段局部位移转到追踪空间。它随头部转动，手柄本身可以是静止的。SCTRL 使用旋转向量和 `sensorHeadOffset` 的 Z 分量。头显光学中心仍按 Monado 的欧拉角和完整三轴偏移计算。
+- [头姿协议](../../src/odm/vrx_controller_qvr_protocol.h)第 2 版同时传递 `s` 和 `t`。ODM 从相邻有效观测插值得到 `s` 时刻的传感器方向。缺少覆盖该时刻的观测时拒绝本帧。[位姿消费端](../../src/system_ext/controller/gateway_state/source/vrx_controller_pose_input.h)只从本次取出的本体、握持点和射线原点各减去一次同一向量，保留原始方向、速度、头显位置及追踪状态。
+- [预测时钟](../../src/system_ext/pose_gateway/native/vrx_controller_prediction_time.h)只调整调用联想 `getPoseWithPrediction` 的入参。S1154 先换算到启动时钟，再依共享 IMU 区域中同一个模式字节将查询时间减去 11 或 22 毫秒。网关按该模式计算反向时间差，使厂商库向 SCTRL 请求 `t`。调用过程中模式切换的结果会被丢弃。原始观测时间、对外发布的目标时间、头姿时间和失追期限均保持原值。SCTRL 仍可根据可用 IMU 数据限制预测时长。
 - [ODM 头姿辅助程序](../../src/odm/vrx_controller_qvr_helper.cpp)使用[工厂生成的头部参数](../../src/odm/build_controller_head_helper.py)。[双头姿读取器](../../src/system_ext/controller/gateway_state/source/vrx_controller_heads.cpp)通过 `IHeadProvider` 向辅助程序取联想头姿，通过 `libheadtracker.oculus.so` 查询 Quest 头姿。
+- 两手共用一条 QVR 时间线。辅助程序最多保留 32 个有效头姿，按各自的目标时间选取相邻观测。较晚到达的请求可以命中较早的观测，只有目标晚于最新观测才允许向前预测。采样间隔超过 100 毫秒、时间回退、退出 VR 模式或失去有效位置时清空历史。日志中的 `depth` 表示选中的上界观测距最新观测有几帧。该历史只用于对齐头姿，不能补造手柄测量。
 - [位姿循环](../../src/system_ext/controller/gateway_state/source/vrx_controller_state_stream.cpp)调用[配准与预测](../../src/system_ext/controller/gateway_native/vrx_controller_head_alignment.h)。当前逻辑按本体配准，不用固定距离或角度覆盖工厂参数。速度预测只处理送达延迟，无法消除静止时的模型偏移。
 - 头显仅有有效旋转时，暂停双手空间注入，保留配对和按键，持续向联想头姿服务请求新样本。恢复到新鲜且时间推进的 6DoF 后，丢弃旧测量和旧配准，左右手独立重新捕获。`controller reference` 记录空间状态切换，`resumed hand=` 表示新样本已提交。最终显示还需检查 Quest 侧有效位姿和佩戴效果。
 - [Quest 注入实现](../../src/system_ext/controller/quest_host/source/vrx_quest_tracking_injection.cpp)在等待 Binder 后再检查时效，分别提交位置、朝向、加速度和速度。入队、接收部分字段和接收全部字段是不同结果。
@@ -84,10 +102,39 @@ QuestWorld_from_Body(t)
 | --- | --- | --- |
 | 单手缺少有效位姿达 250 ms | 只失效对应手的位姿，保留另一手的期限 | `pose_timeout hand=` |
 | 头姿服务重启或读取期间发生切换 | 丢弃当前批次，两手都重新取样，保留配对 | `head session reset reason=` |
-| Quest 头姿持续失败或无效达 250 ms | 可以重建一次句柄，直至成功或服务变更才再次允许 | `read_failed`、`invalid_pose` |
+| Quest 头姿读取失败或数据无效 | 拒绝这次观测，保留会话并记录原因 | `head sample quest_failed`、`head sample quest_invalid` |
 | 服务仍运行且返回数值有效的旧头姿 | 仅靠服务代次和读返回值无法证明数据新鲜 | 对照头姿时间、手柄目标时间、实际测量时间 |
 
-静止偏位仍需核验最终 Quest 模型的原点。启用诊断时，按同一只手和相同 `target` 关联 `VrxCompat local` 与 `VrxCompat local_q`，分别查看头部坐标系内三种参考点的位置和四元数。不能把离线矩阵一致性当作透视对齐验收。
+## 本体、握持点与射线
+
+运行时决定使用哪种交互配置。显示模型的外观无法证明具体使用了哪条路径。Quest Pro v74 的 `libvrapiimpl.so` 包含 Touch（含 Quest 2）、Touch Plus、Touch Pro。三条路径都由 [ODM 配方](../../src/odm/xr_apex/build_vrx_guardian_runtime.py)在创建动作时读取同一套 [S1154 参数](../../src/system_ext/config/vrx_controller_geometry.py)。原厂追踪服务仍接收手柄本体。握持和射线各自基于这个本体计算一次，二者互不串联。
+
+| 参考点 | 沿本体轴的位移（毫米） | 绕本体 X 轴旋转 |
+| --- | --- | --- |
+| 握持点 `grip` | (0, −12, 8) | 42.34° |
+| 射线 `aim` | (5, 0, 0) | 0° |
+
+在 v74 原厂 Touch 表中，握持点为 (0, −30, 40) 毫米、60°，射线原点为 (0, 0, −55) 毫米。两组数据之差是局部参考点之差。不能把它当成虚拟手柄相对于真手柄的实测偏移，也不能给世界坐标直接加固定偏移。
+
+### 模型安装位置
+
+Quest 2 的 `hollywood` 固件 51421800165500150 仅用于交叉核对。其 `jedi` 左右手 GLB、渲染模型服务、`libvrapiimpl.so`、`libvrruntimeservice.so`、`libshell.so` 和 `libguardian.so` 与工程内的 Quest Pro、Quest 3 v74 对应文件逐字节相同。构建只从锁定的 Quest Pro 取模型。
+
+1. [ODM 选型](../../src/odm/xr_apex/build_vrx_guardian_runtime.py)保留每只手已有的型号。型号为零且头显不在 v74 机型表时，VRX 使用原厂 Hollywood 返回值 6000。渲染选择器将 6000 至 6999 映射到资源表第 2 行，按从零开始的索引计数。该分支不改变连接或追踪状态。
+2. VrShell 的 `controller_pose_left/right` 读取 `grip/pose`。平台 `oculus.internal.AssetManager` 通过 `Resources.getSystem().openRawResourceFd` 读取带环模型。第 2 行的左右 GLB 分别为 `0x0110000e` 和 `0x01100010`。
+3. [几何计算](../../src/system_ext/config/controller_ring.py)先用骨骼世界变换和逆绑定矩阵还原静态外壳，再在握持坐标中拟合外圈支撑面与圆心。用 S1154 本体到握持点的逆变换表达七颗外圈灯珠，按最短旋转对齐法向和圆心。[资源覆盖包](../../src/system_ext/config/controller_models.py)只更新模型的 `grip` 节点。没有逐帧计算，也不改 `aim`、输入或地面坐标。
+
+原始 `jedi` 模型在 S1154 握持点下的支撑面法向差约 18.75°，圆心距离左手 27.31 毫米、右手 31.83 毫米。模型支撑圈半径约 39.82 毫米，灯珠半径约 45.63 毫米，保留原模型尺寸。圆环本身不能给出绕法向的扭转角，也不能给出灯珠到塑料外壳的厚度。实机验收要确认启用了覆盖包、渲染进程实际取到的模型，以及只移动头显时双手是否保持静止。
+
+[离线回放](../../tools/verify_controller_alignment.py)按手别和 `target` 配对 `VrxCompat local` 与 `local_q`。指定 `--odm` 后解码镜像内六处动作参数，检查本体位姿与局部变换的乘积能否重现联想同帧握持点和射线。仍需单独核对屏幕上的模型、透视深度、头动时的静止漂移和边界触地。
+
+在双手放稳、只移动头显的已知区间，可加 `--stationary-targets 起始target 结束target`。两个值均取日志里的单调时钟纳秒。按手别和同一测量时刻比较灯环外圈最低 LED 的高度，拒绝跨参考系、跨设备代次的比较。报告同时列出首尾差与极差。新日志直接记录 `source_y`，旧日志用同帧头部相对位置、旋转、双世界竖直轴和头高之差反推。`published_y` 记录联想预测输出，`source_y` 记录撤销发布位移后的高度，`shift` 为撤销的三轴位移。工具核对高度差、位移长度和预测前后的同帧关系。旧日志缺少这些字段时只能估算。LED 高度也不能作为外壳接触面的独立实测。
+
+同时指定 `--odm`、`--system-ext` 和 `--stationary-targets` 时，工具从两张成图读取动作参数和已签名的模型资源。对同一段 `contact` 上方向采样，在同一套握持坐标下比较原始与修正后的 JEDI 模型，输出法向与竖直方向的夹角范围、模型最低点相对外圈最低灯珠的高度差。仅用于灯环朝下的静置片段。它不测量塑料壳厚度、相机深度、实际模型缓存或桌面高度。
+
+网关在预测前后核对 SCTRL 采集时间、游标、追踪状态与质量。中途换帧会丢弃这次预测，重新执行一次完整取样，禁止把上一帧时间用于新一帧的位移修正。诊断开启时，换帧重取会记录 `VrxCompat observation_retry`，成功发布的采样按目标时刻抽样记录 `VrxCompat prediction`。其中 `raw_y` 是预测前的本体高度，`delta` 是从原始采样到预测目标的三轴位置变化，单位为米。工具按手别、目标时间、采集时间关联 `contact`。若没有预测前记录，结果为 `null`，不能据此断言预测没有误差。
+
+`pose_loss age_ms=0` 表示当前参考系尚无有效历史，计入 `no_prior_pose_count`。已经有样本后出现的 `pose_timeout` 按左、右手分别计数。两种情况都会使整段日志验收失败。
 
 ### 扳机输入
 
@@ -101,9 +148,11 @@ QuestWorld_from_Body(t)
 
 [预测接口](../../src/system_ext/pose_gateway/native/vrx_controller_prediction.cpp)按服务实例和共享内存标识管理一组左右手共用的映射。第二只手接入时复用映射，避免重置两手的读取游标。服务或映射变化时重新初始化。
 
-[单手健康检查](../../src/system_ext/pose_gateway/java/ControllerPoseHealth.java)在取样时间冻结 1.5 秒、持续未初始化 3 秒或跟踪有效但预测失败持续 3 秒时尝试刷新。覆盖首次连接和运行中重新进入未初始化状态。所有活动手都已重试且再过 2 秒仍然冻结或持续异常，才允许重连一次共享会话。连续健康 5 秒或进入空闲后恢复重试额度。时间戳继续推进且状态为 `Lost` 时保留输入，避免遮挡导致循环重连。
+[单手健康检查](../../src/system_ext/pose_gateway/java/ControllerPoseHealth.java)在取样冻结 1.5 秒、未初始化 3 秒或预测失败 3 秒时记录 `OEM pose fault`。时间戳推进的 `Lost` 表示仍在出样。监测不替换共享内存，不重绑双手。正常摘戴、真实断线和服务代次变化仍按生命周期处理。
 
-佩戴时有手柄请求却没有有效位姿，[头姿辅助进程](../../src/odm/vrx_controller_qvr_helper.cpp)检查 QVR 时间戳。持续 6 秒无进展时，进程生命周期内只重建一次自己的客户端，只停止自己启动的模式。此操作不重启全局 QVR 服务。
+[头姿辅助进程](../../src/odm/vrx_controller_qvr_helper.cpp)在有请求时每半秒检查 QVR。只有通过 6DoF 状态和工厂质量检查的头姿时间戳才算进展。连续请求期间 6 秒无进展仅记录故障，保留原客户端。请求或轮询间隔超过 1.5 秒重新计时。
+
+按同一只手、同一目标时间关联 `VrxCompat contact`、`map` 和 `delivery`，分别检查本体坐标、双头姿读取及配准、等待及 Binder 交付。诊断默认关闭。联想和 Quest 两套世界坐标的原点会分别重置，须取同一时刻的头姿。直接计算 Quest 头部位置加上旋转后的手柄相对联想头部向量，保留实体手柄本体的局部坐标，不把模型角度写进世界坐标变换。
 
 ## 参考坐标系切换
 

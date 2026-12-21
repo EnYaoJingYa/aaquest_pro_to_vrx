@@ -22,7 +22,7 @@ NDK = "ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64"
 TOOLS = "build-tools/35.0.0"
 CERT_SHA = "221ee7de12fd99a6fe531d8e5c75e8190a82be7946fd779650e98a26393e0e68"
 LOCKS = {
-    "sources.lock.json": "c2687b737d56fd7b70c3d6b7bd9008f16d682bec085b076f73ec6e7953ccd747",
+    "sources.lock.json": "c58de3984c571b95de8fce9caaf38eb6b436be1d37f6a596b7b9f8caf204efa0",
     "toolchain.lock.json": "6e478ec9aa4a49e05e725337486d239cc5f95bc6bc258739b6d61adeec48526a",
 }
 # Original ZIP entry order and local DOS times, independent of the build host clock.

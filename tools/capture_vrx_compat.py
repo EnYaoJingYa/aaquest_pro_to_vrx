@@ -9,7 +9,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 TAG = "log.tag.VrxCompat"
-FILTER = ("vrx-controller-scaffold:I", "ControllerPoseGateway:I", "VrxControllerHeads:I",
+FILTER = ("VrxCompat:D", "SCTRL_CLIENT:D",
+          "vrx-controller-scaffold:I", "ControllerPoseGateway:I", "VrxControllerHeads:I",
           "VrxControllerPrediction:I", "QVRServiceTrackerNative:E", "VrxControllerQvrHead:I",
           "MRSS:I", "UsbDeviceManager:E",
           "ControllerManagement:D", "HandShankService:I", "VrxMetaCameraPlatform:I",

@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include "vrx_controller_prediction_time.h"
 
 namespace {
 struct VSharedMemory {
@@ -56,6 +57,17 @@ void* factory_library;
 std::string factory_path;
 jobject ring_owner;
 std::array<RingIdentity, 2> bound_rings{};
+// Read-only duplicate view of the predictor's IMU mapping. It lives with
+// the binding, never with the Java descriptor or a particular controller.
+class ImuView {
+public:
+    ImuView() = default;
+    ImuView(const ImuView&) = delete;
+    ImuView& operator=(const ImuView&) = delete;
+    ~ImuView() { if (data) munmap(data, vrx::kS1154ImuBytes); }
+    uint8_t* data = nullptr;
+};
+ImuView prediction_imu;
 
 bool ValidType(int32_t type) {
     return type == 1 || type == 2;
@@ -84,7 +96,7 @@ int CheckRing(const VSharedMemory& memory, int32_t expected_bytes, RingIdentity&
 
 int AttachPredictor(JNIEnv* env, jobject owner, const std::string& path, int32_t type,
                     const VSharedMemory& imu, const VSharedMemory& pose) {
-    constexpr int32_t imu_bytes = 512008;
+    constexpr int32_t imu_bytes = vrx::kS1154ImuBytes;
     constexpr int32_t pose_bytes = 27208;
     std::array<RingIdentity, 2> identities{};
     int result = CheckRing(imu, imu_bytes, identities[0]);
@@ -123,6 +135,10 @@ int AttachPredictor(JNIEnv* env, jobject owner, const std::string& path, int32_t
         }
         return -ENOSYS;
     }
+    ImuView candidate;
+    void* view = mmap(nullptr, imu_bytes, PROT_READ, MAP_SHARED, imu.fd, 0);
+    if (view == MAP_FAILED) return -errno;
+    candidate.data = static_cast<uint8_t*>(view);
     jobject next = env->NewGlobalRef(owner);
     if (!next) return -ENOMEM;
     if (ring_owner) {
@@ -150,6 +166,7 @@ int AttachPredictor(JNIEnv* env, jobject owner, const std::string& path, int32_t
     }
     ring_owner = next;
     bound_rings = identities;
+    std::swap(prediction_imu.data, candidate.data);
     __android_log_print(ANDROID_LOG_INFO, "VrxControllerPrediction",
                         "Shared S1154 predictor ready first=%d type=%d", first_bind, type);
     return 0;
@@ -178,8 +195,18 @@ extern "C" JNIEXPORT jint JNICALL Java_local_vrx_bridge_LenovoControllerPredicti
     {
         std::lock_guard lock(predictor_mutex);
         if (!ring_owner || read_pose == nullptr) return -ENODEV;
-        const int result = read_pose(type, static_cast<uint64_t>(target_ns), &pose);
+        const auto request_ns = vrx::PredictorRequestNs(prediction_imu.data, target_ns);
+        if (!request_ns) return -ERANGE;
+        const int result = read_pose(type, request_ns, &pose);
         if (result != 0) return result < 0 ? result : -EIO;
+        // A mode transition makes the predictor's query time ambiguous.
+        if (vrx::PredictorRequestNs(prediction_imu.data, target_ns) != request_ns) return -EAGAIN;
+        if (target_ns / 1'000'000 % 100 < 10 &&
+                __android_log_is_loggable(ANDROID_LOG_DEBUG, "VrxCompat", ANDROID_LOG_INFO)) {
+            __android_log_print(ANDROID_LOG_DEBUG, "VrxCompat",
+                                "VrxCompat request hand=%d target=%lld query=%llu",
+                                2-type, (long long)target_ns, (unsigned long long)request_ns);
+        }
     }
     // The firmware wrapper can return zero with a zeroed tracking quality
     // when its internal predictor did not produce a sample.

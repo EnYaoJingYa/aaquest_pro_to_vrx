@@ -14,15 +14,18 @@ struct PoseEvidence {
     float quality;
     int32_t cursor;
     unsigned hand;
+    float x, y, z;
 };
 constexpr int controller_pose_bytes = 27208;
 inline int ReadPoseEvidence(const void* memory, size_t bytes, unsigned hand, PoseEvidence& out) {
     out = {};
+    out.cursor = -1;
     if (!memory || bytes != controller_pose_bytes || hand > 1 ||
         reinterpret_cast<uintptr_t>(memory) % alignof(int32_t)) return -EINVAL;
     const unsigned ring = 1 - hand;
     const auto* index = static_cast<const int32_t*>(memory) + ring;
     const int cursor = __atomic_load_n(index, __ATOMIC_ACQUIRE);
+    out.cursor = cursor;
     if (cursor == -1) return -ENOTCONN;
     if (cursor < 0 || cursor >= 100) return -EPROTO;
     struct Entry { double seconds; float payload[32]; } entry;
@@ -34,8 +37,14 @@ inline int ReadPoseEvidence(const void* memory, size_t bytes, unsigned hand, Pos
     if (!(entry.seconds > 0 && entry.seconds < 9e9) || !std::isfinite(entry.payload[23]) ||
         !std::isfinite(entry.payload[24])) return -EBADMSG;
     const auto ns = static_cast<int64_t>(entry.seconds * 1e9);
-    if (ns <= 0 || entry.payload[24] <= 0) return -ENODATA;
-    out = {ns, entry.payload[23], entry.payload[24], cursor, hand};
+    // Preserve status even when quality is zero, using this same read.
+    // from_pose_info loads position[4..6]. Apply the S1154 native axis
+    // order for diagnostics only. The predictor still supplies the pose.
+    out = {ns, entry.payload[23], entry.payload[24], cursor, hand,
+           entry.payload[4], entry.payload[6], -entry.payload[5]};
+    if (ns <= 0 || out.quality <= 0) return -ENODATA;
+    if (!std::isfinite(out.x) || !std::isfinite(out.y) || !std::isfinite(out.z))
+        return -EBADMSG;
     return 0;
 }
 
@@ -47,6 +56,7 @@ inline int ReadPoseEvidence(const void* memory, size_t bytes, unsigned hand, Pos
 inline int64_t CorrelatePoseClock(const int64_t (&a)[7], const int64_t (&b)[7],
                                   int64_t max_age_ns) {
     // Each snapshot: capture, status bits, quality bits, index, low, high, now.
+    if (a[3] < 0 || a[3] >= 100 || b[3] < 0 || b[3] >= 100) return -EPROTO;
     for (unsigned i = 0; i < 4; ++i) if (a[i] != b[i]) return -EAGAIN;
     if (a[0] <= 0 || max_age_ns <= 0 || a[6] <= 0 || b[6] < a[6]) return -ESTALE;
     for (const auto* snapshot : {a, b}) {
@@ -60,37 +70,6 @@ inline int64_t CorrelatePoseClock(const int64_t (&a)[7], const int64_t (&b)[7],
     // Even the earliest possible measurement must still be fresh. Even the
     // latest must precede the first read, not merely the prediction target.
     if (a[0] - low > a[6] || b[6] - (a[0] - high) > max_age_ns) return -ESTALE;
-    return a[0] - (low + (high - low) / 2);
-}
-
-// Bounded window used by the gateway's diagnostic probe. The native VRX
-// predictor consumes the newest ring sample during the call; a normal ring
-// advance between the before/after evidence reads must not turn a valid
-// pose into -EAGAIN. Keep the first capture as the conservative measurement
-// timestamp, require monotonic bounded advance, and still reject suspend,
-// stale data, future captures and torn same-capture writes.
-inline int64_t CorrelatePoseClockWindow(const int64_t (&a)[7], const int64_t (&b)[7],
-                                        int64_t max_age_ns, int64_t max_advance_ns) {
-    if (a[0] <= 0 || b[0] <= 0 || max_age_ns <= 0 || max_advance_ns < 0 ||
-        a[6] <= 0 || b[6] < a[6]) return -ESTALE;
-    if (b[0] < a[0] || b[0] - a[0] > max_advance_ns) return -ESTALE;
-    // A new timestamp must belong to the next physical slot, including
-    // 99 -> 0. Never associate a torn or skipped ring write with prediction.
-    if (a[3] < 0 || a[3] >= 100 || b[3] < 0 || b[3] >= 100) return -EPROTO;
-    if (b[0] != a[0] && b[3] != (a[3] + 1) % 100) return -EAGAIN;
-    if (b[0] == a[0] &&
-        (a[1] != b[1] || a[2] != b[2] || a[3] != b[3])) return -EAGAIN;
-    for (const auto* snapshot : {a, b}) {
-        if (snapshot[4] < 0 || snapshot[5] < snapshot[4] ||
-            snapshot[5] - snapshot[4] > static_cast<int64_t>(sensor_clock_bracket_max_ns))
-            return -ESTALE;
-    }
-    const auto low = std::max(a[4], b[4]);
-    const auto high = std::min(a[5], b[5]);
-    if (low > high || a[0] <= high) return -ESTALE;
-    if (a[0] - low > a[6] || b[0] - low > b[6]) return -ESTALE;
-    if (b[6] - (a[0] - high) > max_age_ns ||
-        b[6] - (b[0] - high) > max_age_ns) return -ESTALE;
     return a[0] - (low + (high - low) / 2);
 }
 

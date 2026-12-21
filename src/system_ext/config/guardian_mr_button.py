@@ -7,11 +7,14 @@ Do not edit the APK, its certificate, permissions, or AllowMRVRSwitching.
 
 from hashlib import sha256
 from io import BytesIO
-import math
+import functools
+import json
+import subprocess
 from pathlib import Path
-import re
 import struct
 from zipfile import ZIP_STORED, ZipFile
+
+from vrx_controller_geometry import SCTRL_CONFIG, SCTRL_PIN, body_markers, controller_frames
 
 APP = "/priv-app/Guardian"
 APK = APP + "/Guardian.apk"
@@ -22,12 +25,11 @@ LIB_PIN = "ad15206eccec90b03e8d55c5d27e8427ceb4b4a59ef4bdfc7720fb91f2e28977"
 PAGE = 4096
 CHECK = 0x23FAEC
 FLOOR = 0x19CD14
-CONTACT = 0x4E6E50
-RING = 0x19CA38
-CHANGED = (FLOOR // PAGE, CHECK // PAGE, CONTACT // PAGE)
-SCTRL_CONFIG = (Path(__file__).resolve().parents[3] /
-                "inputs/vrx_1154/filesystem/vendor/etc/qvr/ivctrl.yaml")
-SCTRL_PIN = "6d3273c9bddb538938c0e7cf0cd4a39edba4d5fa1d061f7e56e12000c1922a36"
+CONTACT = 0x4E6DEC
+RAW = 0x4E68B4
+RING = 0x19CA2C
+CONTACT_ASM = Path(__file__).with_name("guardian_contact.S")
+CHANGED = (FLOOR // PAGE, 0x1DE, 0x1E1, CHECK // PAGE, CONTACT // PAGE)
 PRIVATE_BLOCKS = len(CHANGED) + 2  # Tail and extent leaf
 HEADER = 0x112000
 PANTHER, SEACLIFF = 6, 3
@@ -38,63 +40,87 @@ def require(ok, reason):
         raise ValueError("Guardian: " + reason)
 
 
-def ring_reference(raw: bytes) -> tuple[float, float, float]:
-    """Shared reference inside the two mirrored outer LED rows, in metres.
-
-    The emitter plane is a physical lower bound on the ring's reach. The
-    S1154 file does not give the thickness of the plastic above the LEDs.
-    """
-    require(sha256(raw).hexdigest() == SCTRL_PIN, "unexpected S1154 controller geometry")
-    rows = re.findall(rb'leds_pos:\s*\[([^\]]+)\]', raw)
-    require(len(rows) == 2, "expected the right and left SCTRL models")
-    points = []
-    for side, row in enumerate(rows):
-        values = list(map(float, row.split(b',')))
-        require(len(values) == 42 and all(map(math.isfinite, values)), "invalid LED geometry")
-        # The outer and inner rows alternate. Right starts on the outer
-        # row, left ends on it. S1154 Pose::to_qvr_pose uses (Z,-X,-Y)
-        # columns. libprediction postmultiplies by Rz(-90), giving the
-        # (X,Z,-Y) basis for the body passed to Quest.
-        leds = [(x, z, -y) for x, y, z in zip(*[iter(values)] * 3)]
-        outer, inner = leds[side::2], leds[1-side::2]
+def ring_vertices(raw: bytes) -> tuple[tuple[tuple[float, ...], ...], ...]:
+    """Return physical outer LED positions in Quest slot order, left then right."""
+    rings = []
+    for hand, markers in enumerate(body_markers(raw)):
+        # Left starts on the inner row, right starts on the outer row.
+        leds = [p for p, _ in markers]
+        outer, inner = leds[1-hand::2], leds[hand::2]
         require(min(y-z for _, y, z in outer) > max(y-z for _, y, z in inner),
                 "unexpected SCTRL outer ring")
-        points.extend(outer)
-    # Average mirrored landmarks so the left and right inputs share a
-    # physical contact reference, independent of the active Quest model ID.
-    return tuple(math.fsum(axis) / len(points) for axis in zip(*points))
+        rings.append(tuple(outer))
+    return tuple(rings)
+
+
+@functools.lru_cache(maxsize=1)
+def contact_code(source: bytes) -> bytes:
+    """Assemble the two fixed v74 regions in memory with the project NDK."""
+    root = Path(__file__).resolve().parents[3]
+    clang = root / "toolchain/local/android-sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe"
+    pins = json.loads((Path(__file__).parent.parent / "mrengine/source-lock.json").read_bytes())
+    require(sha256(clang.read_bytes()).hexdigest() == pins["tool_pins"]["clang.exe"],
+            "unexpected AArch64 assembler")
+    obj = subprocess.run([str(clang), "-cc1as", "-triple", "aarch64-linux-android",
+                          "-filetype", "obj", "-o", "-", "-"], input=source,
+                         stdout=subprocess.PIPE, check=True).stdout
+    require(obj[:6] == b"\x7fELF\x02\x01" and obj[18:20] == b"\xb7\0", "expected ARM64 ELF")
+    table, = struct.unpack_from("<Q", obj, 40)
+    stride, count, strings = struct.unpack_from("<3H", obj, 58)
+    sections = [struct.unpack_from("<II4Q", obj, table + i * stride) for i in range(count)]
+    names = sections[strings][4]
+    require(not any(s[1] in (4, 9) and s[5] for s in sections), "unresolved contact relocation")
+    text, = [obj[s[4]:s[4]+s[5]] for s in sections if obj[names+s[0]:].startswith(b".text\0")]
+    require(len(text) == 244 and text[-56:] == bytes(56), "contact code exceeds private regions")
+    return text
 
 
 def ring_contact(data: bytearray) -> None:
-    """Give v74's native controller minimum one additional local point."""
-    def branch(at, target):
-        return 0x14000000 | (((target - at) // 4) & 0x3ffffff)
+    """InputSourceView reads grd_aim_pose. Express the LED points in that frame."""
+    require(struct.unpack_from("<Q", data, 0x5cdd08 + 0x38)[0] == 0x4e6684
+            and struct.unpack_from("<Q", data, 0x5cdd08 + 0x58)[0] == 0x4e6d88
+            and data[0x4e68b4:0x4e68c4].hex() == "e10f803de02300fde24b00bd08fddf08"
+            and data[0x4e6de8:0x4e6df4].hex() == "20013fd6e8734039081b0034"
+            and data[0x19ca04:0x19ca08] == struct.pack("<I", 0x14000010),
+            "unexpected controller pose or floor dispatch")
+    code = contact_code(CONTACT_ASM.read_bytes())
+    rings = ring_vertices(SCTRL_CONFIG.read_bytes())
+    aim = controller_frames()["aim"][4:]
+    vertices = b"".join(struct.pack("<3bx", *(round((x - a) * 1024) for x, a in zip(p, aim)))
+                        for ring in rings for p in ring)
+    require(len(vertices) == 56, "expected two rows of seven contact points")
+    data[RING:RING+24] = code[:24]
+    data[CONTACT:CONTACT+220] = code[24:-56] + vertices
+    struct.pack_into("<I", data, RAW, 0x14000000 | ((CONTACT+12-RAW) // 4))
 
-    stub = RING - 12
-    require(data[stub:stub+24] == bytes.fromhex("00c1221e42f5ffd042703a9180008052e10314aab832fe97")
-            and struct.unpack_from("<I", data, 0x19ca04)[0] == branch(0x19ca04, 0x19ca44)
-            and struct.unpack_from("<Q", data, 0x5cdd08+0x58)[0] == 0x4e6d88
-            and struct.unpack_from("<5I", data, CONTACT) == (
-                0x1e270866, 0x1e270847, 0x2d405111, 0xbd400913, 0x91003108)
-            and struct.unpack_from("<I", data, 0x4e6ea0)[0] == 0x1e3128d1
-            and struct.unpack_from("<I", data, 0x4e6ebc)[0] == 0x54fffce1,
-            "unexpected Guardian InputSourceView controller height path")
-    # Reuse the end of the retired automatic-height block for a literal
-    # and two loads. No extra executable mapping or writable instructions.
-    point = ring_reference(SCTRL_CONFIG.read_bytes())
-    struct.pack_into("<3I3f", data, stub, 0x1000006a,  # adr x10, .+12
-                     0x2d405151,  # ldp s17,s20,[x10]
-                     branch(stub+8, CONTACT+4), *point)
-    # Optional pose, controller type and nonempty stock vector were
-    # checked before this point. s7 is already zero. Reuse it in place
-    # of qz*0 and qx*0 to free two instructions for the extra point.
-    struct.pack_into("<5I", data, CONTACT, branch(CONTACT, stub),
-                     0xbd400953,  # ldr s19,[x10,#8]
-                     branch(CONTACT+8, 0x4e6e64),
-                     0xbd400913,  # ldr s19,[x8,#8]
-                     0x2cc1d111)  # ldp s17,s20,[x8],#12
-    struct.pack_into("<I", data, 0x4e6ea0, 0x1e3128f1)  # fadd s17,s7,s17
-    struct.pack_into("<I", data, 0x4e6ebc, 0x54fffd01)  # b.ne 4e6e5c
+
+def stationary_floor(data: bytearray) -> None:
+    """Route only the initial stationaryStart transition through the manual floor state."""
+    require(data[0x173e2:0x173f2] == b"stationaryStart\0"
+            and data[0x1de9c8:0x1de9d0].hex() == "e84f40f9e1220091"
+            and data[0x1de9f0:0x1de9f8].hex() == "c1f1ffb021880f91"
+            and struct.unpack_from("<I", data, 0x1e0d34)[0] == 0x37280db4
+            and data[0x1e1504:0x1e1514].hex() == "a1f1ffd021880f91e00314aad0ffff17",
+            "unexpected stationary request or confirmation path")
+    # v74 constructs the floor shared_ptr at SP+0x98 with control block x23.
+    # Change both halves, including the temporary's retain and release.
+    # The original floor -> stationaryComplete edge at 0x1de9c8 stays intact.
+    for pc, old, new in STATIONARY_EDITS:
+        require(struct.unpack_from("<I", data, pc)[0] == old, "unexpected stationary state")
+        struct.pack_into("<I", data, pc, new)
+
+
+STATIONARY_EDITS = (
+    (0x1de4fc, 0xf94047e8, 0xf9404fe8), (0x1de500, 0x91002381, 0x910022e1),
+    (0x1de508, 0xf90167fc, 0xf90167f7), (0x1de52c, 0x91002381, 0x910022e1),
+    (0x1de53c, 0xf9400388, 0xf94002e8), (0x1de540, 0xaa1c03e0, 0xaa1703e0),
+    (0x1de54c, 0xaa1c03e0, 0xaa1703e0),
+    # Load the parent in callee-saved x20 before querying setup flags. Keep
+    # the existing floor-only, cancel and forced-stationary decisions.
+    (0x1e134c, 0xf9400668, 0xf9400674), (0x1e1350, 0xf940b100, 0xf940b280),
+    (0x1e1368, 0xf9400674, 0x37d00960),  # tbnz w0,#26,0x1e1494
+    (0x1e136c, 0x37d00940, 0x37280cc0),  # tbnz w0,#5,0x1e1504
+)
 
 
 def manual_floor(data: bytearray) -> None:
@@ -194,6 +220,7 @@ def build(apk: bytes) -> bytes:
     adapted = bytearray(original)
     struct.pack_into("<I", adapted, CHECK, cmp_w0(SEACLIFF))
     manual_floor(adapted)
+    stationary_floor(adapted)
     ring_contact(adapted)
     return bytes(adapted)
 
@@ -268,7 +295,9 @@ def verify(volume):
     data = build(volume.inode_at(APK).open().read())
     require(volume.inode_at(LIB).open().read() == data, "installed library differs")
     return {"apk_sha256": APK_PIN, "library_sha256": sha256(data).hexdigest(),
-            "sctrl_geometry_sha256": SCTRL_PIN, "ring_reference_m": list(ring_reference(SCTRL_CONFIG.read_bytes())),
+            "sctrl_geometry_sha256": SCTRL_PIN, "contact_points_per_hand": 7,
+            "contact_source": sha256(CONTACT_ASM.read_bytes()).hexdigest(),
+            "stationary_floor_confirmation": True,
             "shared_pages": len(data) // PAGE - len(CHANGED),
             "private_pages": len(CHANGED) + 1, "extent_pages": 1,
             "recipe_sha256": sha256(Path(__file__).read_bytes()).hexdigest()}

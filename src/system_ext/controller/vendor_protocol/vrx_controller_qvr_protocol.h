@@ -11,13 +11,12 @@ namespace vrx::qvr {
 
 inline constexpr uint32_t kRequestMagic = 0x56525148u;   // "HQRV"
 inline constexpr uint32_t kResponseMagic = 0x56525248u;  // "HRRV"
-inline constexpr uint16_t kVersion = 1;
+inline constexpr uint16_t kVersion = 2;
 inline constexpr uint16_t kKindSample = 1;
 inline constexpr size_t kRequestBytes = 48;
 inline constexpr size_t kResponseBytes = 96;
-// QVR head samples arrive at 30 Hz and the controller pose target is commonly
-// 45-65 ms after the latest QVR capture. Allow one extra head-frame of
-// interpolation/prediction while still rejecting genuinely stale samples.
+// The SCTRL optical observation and prediction target are distinct.
+inline constexpr uint64_t kMaxObservationAgeNs = 80'000'000ULL;
 inline constexpr uint64_t kMaxPredictionNs = 100'000'000ULL;
 inline constexpr uint64_t kCurrentToleranceNs = 5'000'000ULL;
 inline constexpr char kInterfaceDescriptor[] =
@@ -27,6 +26,7 @@ inline constexpr uint32_t kSampleTransaction = 1;
 struct SampleRequest {
     uint32_t sequence = 0;
     int64_t target_ns = 0;
+    int64_t measurement_ns = 0;  // Zero only for a head-only readiness probe.
 };
 
 struct SampleResponse {
@@ -38,6 +38,8 @@ struct SampleResponse {
     std::array<float, 3> position{};
     float quality = 0;
     uint32_t tracking_state = 0;
+    std::array<float, 3> publish_delta{};
+    int64_t measurement_ns = 0;
 };
 
 inline void Put16(uint8_t* output, size_t offset, uint16_t value) {
@@ -100,6 +102,7 @@ inline std::array<uint8_t, kRequestBytes> Encode(const SampleRequest& request) {
     Put16(output.data(), 6, kKindSample);
     Put32(output.data(), 8, request.sequence);
     Put64(output.data(), 16, static_cast<uint64_t>(request.target_ns));
+    Put64(output.data(), 24, static_cast<uint64_t>(request.measurement_ns));
     return output;
 }
 
@@ -110,10 +113,14 @@ inline int Parse(const std::array<uint8_t, kRequestBytes>& input,
             Get16(input.data(), 4) != kVersion ||
             Get16(input.data(), 6) != kKindSample ||
             !Zero(input.data(), 12, 16) ||
-            !Zero(input.data(), 24, kRequestBytes))
+            !Zero(input.data(), 32, kRequestBytes))
         return -EPROTO;
     const int64_t target = static_cast<int64_t>(Get64(input.data(), 16));
-    if (target <= 0) return -EPROTO;
+    const int64_t measurement = static_cast<int64_t>(Get64(input.data(), 24));
+    if (target <= 0 || measurement < 0 || measurement > target ||
+            (measurement && uint64_t(target - measurement) > kMaxObservationAgeNs))
+        return -EPROTO;
+    request.measurement_ns = measurement;
     request.sequence = Get32(input.data(), 8);
     request.target_ns = target;
     return 0;
@@ -134,6 +141,9 @@ inline std::array<uint8_t, kResponseBytes> Encode(const SampleResponse& response
         PutFloat(output.data(), 48 + i * 4, response.position[i]);
     PutFloat(output.data(), 60, response.quality);
     Put32(output.data(), 64, response.tracking_state);
+    for (size_t i = 0; i < 3; ++i)
+        PutFloat(output.data(), 68 + i * 4, response.publish_delta[i]);
+    Put64(output.data(), 80, static_cast<uint64_t>(response.measurement_ns));
     return output;
 }
 
@@ -143,7 +153,7 @@ inline int Parse(const std::array<uint8_t, kResponseBytes>& input,
     if (Get32(input.data(), 0) != kResponseMagic ||
             Get16(input.data(), 4) != kVersion ||
             Get16(input.data(), 6) != kKindSample ||
-            !Zero(input.data(), 68, kResponseBytes))
+            !Zero(input.data(), 88, kResponseBytes))
         return -EPROTO;
     response.sequence = Get32(input.data(), 8);
     response.status = static_cast<int32_t>(Get32(input.data(), 12));
@@ -155,6 +165,9 @@ inline int Parse(const std::array<uint8_t, kResponseBytes>& input,
         response.position[i] = GetFloat(input.data(), 48 + i * 4);
     response.quality = GetFloat(input.data(), 60);
     response.tracking_state = Get32(input.data(), 64);
+    for (size_t i = 0; i < 3; ++i)
+        response.publish_delta[i] = GetFloat(input.data(), 68 + i * 4);
+    response.measurement_ns = static_cast<int64_t>(Get64(input.data(), 80));
     return 0;
 }
 
@@ -163,8 +176,12 @@ inline bool Finite3(const std::array<float, 3>& value) {
 }
 
 inline bool ValidSample(const SampleResponse& response, uint32_t sequence,
-                        uint64_t target_ns) {
+                        uint64_t target_ns, uint64_t measurement_ns = 0) {
     if (response.status != 0 || response.sequence != sequence ||
+            measurement_ns > target_ns ||
+            (measurement_ns && target_ns - measurement_ns > kMaxObservationAgeNs) ||
+            response.measurement_ns != static_cast<int64_t>(measurement_ns) ||
+            !Finite3(response.publish_delta) ||
             !(response.tracking_state & (1u << 2)) ||
             response.target_ns != static_cast<int64_t>(target_ns) ||
             response.captured_ns <= 0 ||
@@ -172,6 +189,10 @@ inline bool ValidSample(const SampleResponse& response, uint32_t sequence,
             target_ns - static_cast<uint64_t>(response.captured_ns) > kMaxPredictionNs ||
             !std::isfinite(response.quality) || response.quality <= 0 ||
             response.quality > 1 || !Finite3(response.position))
+        return false;
+    double displacement = 0;
+    for (float v : response.publish_delta) displacement += double(v) * v;
+    if (measurement_ns ? !(displacement > 0 && displacement < 0.01) : displacement != 0)
         return false;
     double squared_norm = 0;
     for (float component : response.rotation) {

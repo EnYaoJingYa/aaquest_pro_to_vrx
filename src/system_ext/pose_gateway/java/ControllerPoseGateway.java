@@ -183,13 +183,20 @@ public final class ControllerPoseGateway extends Service {
                 throws IOException, android.os.RemoteException {
             lastReading = null;
             LenovoControllerPoseBridge.LocalProbe.Reading reading = probe.read(MAX_AGE_NS);
-            // If a producer published while we sampled, retry the entire
-            // observation once. Never substitute a later capture for an
-            // earlier prediction. Quality loss without a new frame must wait.
+            // A producer write can change the exposure angle by a whole
+            // frame. Retry the complete read/predict/read transaction once.
+            // Neither capture alone identifies a prediction spanning a write.
             if (reading.rawCode == -android.system.OsConstants.EAGAIN
                     || reading.endCode == -android.system.OsConstants.EAGAIN
-                    || (reading.measurementNs < 0 && reading.endBootNs > reading.bootNs)) {
+                    || reading.measurementNs == -android.system.OsConstants.EAGAIN) {
+                boolean crossing = reading.measurementNs == -android.system.OsConstants.EAGAIN;
+                long start = reading.bootNs, end = reading.endBootNs;
                 reading = probe.read(MAX_AGE_NS);
+                if (crossing && Log.isLoggable("VrxCompat", Log.DEBUG)) {
+                    Log.d("VrxCompat", "VrxCompat observation_retry slot=" + slot
+                            + " crossed_ns=" + (end - start)
+                            + " retry_measurement=" + reading.measurementNs);
+                }
             }
             lastReading = reading;
             return reading;
@@ -197,6 +204,18 @@ public final class ControllerPoseGateway extends Service {
 
         void published(int hand, LenovoControllerPoseBridge.LocalProbe.Reading reading) {
             long now = SystemClock.elapsedRealtime();
+            // Only attribute a prediction to the observed entry if the
+            // producer did not advance during the call. Match native traces.
+            if (reading.targetNs / 1_000_000 % 100 < 10
+                    && reading.bootNs == reading.endBootNs
+                    && reading.rawCursor == reading.endCursor
+                    && Log.isLoggable("VrxCompat", Log.DEBUG)) {
+                float[] p = reading.sample.positionMeters;
+                Log.d("VrxCompat", "VrxCompat prediction hand=" + hand
+                        + " target=" + reading.targetNs + " capture=" + reading.measurementNs
+                        + " raw_y=" + reading.rawY + " delta=" + (p[0] - reading.rawX)
+                        + "," + (p[1] - reading.rawY) + "," + (p[2] - reading.rawZ));
+            }
             health.accepted(now, reading.bootNs);
             if (lastValidMs == 0) {
                 Log.i(TAG, "OEM first pose hand=" + hand + " slot=" + slot
@@ -209,24 +228,6 @@ public final class ControllerPoseGateway extends Service {
             }
             lastValidMs = now;
             lastValidBootNs = reading.bootNs;
-        }
-
-        void refreshPose(LenovoControllerHost host)
-                throws IOException, android.os.RemoteException {
-            // Do not replay the input ring or synthesize a trigger release
-            // while the optical producer recovers.
-            LenovoControllerHost.VendorPoseChannels next = host.vendorPoseChannels(slot);
-            if (next == null) throw new IOException("Missing replacement channels");
-            try {
-                probe = new LenovoControllerPoseBridge.LocalProbe(host, slot, type, next);
-            } catch (IOException | android.os.RemoteException | RuntimeException failure) {
-                try { next.close(); } catch (IOException ignored) { }
-                throw failure;
-            }
-            LenovoControllerHost.VendorPoseChannels old = channels;
-            channels = next;
-            lastReading = null;
-            old.close();
         }
 
         Source(LenovoControllerHost host, int slot, int type)
@@ -619,7 +620,6 @@ public final class ControllerPoseGateway extends Service {
     private void work() {
         Context app = getApplicationContext();
         android.os.PowerManager power = app.getSystemService(android.os.PowerManager.class);
-        ControllerPoseHealth.Session recovery = new ControllerPoseHealth.Session();
         Transport transport = new Transport();
         while (running.get()) {
             if (!handshankStarted) {
@@ -678,7 +678,6 @@ public final class ControllerPoseGateway extends Service {
                             nextPowerPoll = tick + 150;
                             boolean interactive = power.isInteractive();
                             if (awake && !interactive) {
-                                recovery.idle();
                                 for (int slot = 0; slot < 2; ++slot) {
                                     closeSlot(transport, host, sources, slot, "screen off");
                                     transport.send(invalidate(slot));
@@ -822,13 +821,7 @@ public final class ControllerPoseGateway extends Service {
                                         r != null && r.rawStatus == 0 && r.rawQuality == 0,
                                         r != null && r.rawCode == 0 && r.rawQuality > 0);
                                 if (action != ControllerPoseHealth.Action.WAIT) {
-                                    Log.w(TAG, "OEM pose recovery hand=" + hand + " reason=" + action);
-                                    slotGenerations[slot].incrementAndGet();
-                                    try {
-                                        source.refreshPose(host);
-                                    } catch (IOException failed) {
-                                        Log.w(TAG, "Cannot refresh pose hand=" + hand, failed);
-                                    }
+                                    Log.w(TAG, "OEM pose fault hand=" + hand + " reason=" + action);
                                 }
                             } catch (android.os.RemoteException | RuntimeException unavailable) {
                                 logSampleFailure(hand, source, unavailable);
@@ -872,11 +865,6 @@ public final class ControllerPoseGateway extends Service {
                         }
                         if (sources[0] == null && sources[1] == null) {
                             host.setTracking(false);
-                        } else if (recovery.restart(SystemClock.elapsedRealtime(),
-                                sources[0] == null ? null : sources[0].health,
-                                sources[1] == null ? null : sources[1].health)) {
-                            Log.w(TAG, "No usable controller pose after refresh, rebinding OEM clients once");
-                            break;
                         }
                         SystemClock.sleep(anyActivity ? 8 : 20);
                     }
@@ -953,6 +941,6 @@ public final class ControllerPoseGateway extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 }

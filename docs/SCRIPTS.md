@@ -71,7 +71,7 @@ $py = '.\toolchain\local\python310\python.exe'
 | [audit_tracking_sessions.py](../tools/audit_tracking_sessions.py) | 关联相机会话、头显降级、房间重定位、锚点和地面回退 | `epoch日志 跟踪快照.jsonl` |
 | [build_controller_probe.py](../tools/controller_probe/build_controller_probe.py) | 编译原厂手柄只读采样 APK，仅供独立诊断 | `无参数，仅构建` |
 | [analyze_controller_motion.py](../tools/controller_probe/analyze_controller_motion.py) | 分左右手比较机身轴和世界轴角速度误差 | `采样日志 [更多日志]` |
-| [verify_controller_alignment.py](../tools/verify_controller_alignment.py) | 检查相对距离、目标时间、SCTRL 警告及恢复间隔 | `日志文件 [--hand left或right] [--allow-legacy]` |
+| [verify_controller_alignment.py](../tools/verify_controller_alignment.py) | 回放双手握持点、射线、失追前的灯珠投影和静置期间带环模型的投影 | `日志文件 [--odm 镜像路径] [--stationary-targets 开始纳秒 结束纳秒] [--system-ext 镜像路径] [--hand left或right] [--allow-legacy]` |
 | [verify_b_image_pair.py](../tools/verify_b_image_pair.py) | 检查当前产物、整树与文件系统，历史对照显式加 `--compare-readback` | `分区名 第一份目录 [第二份目录]` |
 | [audit_system_trees.py](../tools/audit_system_trees.py) | 核对系统树和共享块归属 | `system_ext_b --check-baseline` |
 | [verify_system_ext_members.py](../tools/verify_system_ext_members.py) | 核对两份装配成员及来源 | `两个运行名，按需加 --camera-runs 和 --pose-runs` |
@@ -181,7 +181,10 @@ $py = '.\toolchain\local\python310\python.exe'
 | [run_space_bridge_synthetic_test.ps1](../src/system/run_space_bridge_synthetic_test.ps1) | 合成数据验证空间桥 | `-SdkRoot <主机工具目录>` |
 | [run_space_bridge_host_test.ps1](../src/system/run_space_bridge_host_test.ps1) | 运行空间桥主机测试 | `-SdkRoot <主机工具目录>` |
 | [relink_camera_qvr.py](../src/system_ext/camera_qvr_pure/relink_camera_qvr.py) | 重编相机 QVR 纯函数并重新链接 | `--base-run --run-id` |
-| [guardian_mr_button.py](../src/system_ext/config/guardian_mr_button.py) | 适配 VRX 机身透视键到 Guardian 硬件按键处理 | 由 SYSTEM_EXT 配方与核验器导入 |
+| [guardian_mr_button.py](../src/system_ext/config/guardian_mr_button.py) | 适配 VRX 机身透视键、手动测地和灯环触地计算 | 由 SYSTEM_EXT 配方与核验器导入 |
+| [vrx_controller_geometry.py](../src/system_ext/config/vrx_controller_geometry.py) | 从锁定的 S1154 手柄参数读取握持点和射线变换，生成左右手灯珠标定并核对成图内的手柄服务 | 由 ODM 和 SYSTEM_EXT 配方导入 |
+| [controller_ring.py](../src/system_ext/config/controller_ring.py) | 根据 VRX 外圈灯珠与 Quest 模型顶点计算握持坐标中的安装姿态 | 由模型资源配方导入 |
+| [controller_models.py](../src/system_ext/config/controller_models.py) | 编译、签名并验证左右手带环模型的资源覆盖包 | 由 SYSTEM_EXT 配方与核验器导入 |
 | [vrx_wm.sh](../src/system_ext/config/vrx_wm.sh) | 返回 VRX 面板尺寸 | `Android 系统脚本，不在 Windows 执行` |
 | [imu_profile.py](../src/system_ext/native_services/imu_profile.py) | 生成 IMU 工厂配置 | `由 system-ext-native 导入` |
 

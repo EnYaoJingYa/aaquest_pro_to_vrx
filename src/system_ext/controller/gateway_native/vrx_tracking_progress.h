@@ -38,9 +38,10 @@ struct TrackingProgress {
     TrackingSample previous{};
     double since = 0, delivering = 0;
     unsigned consecutive = 0, stalled_inputs = 0;
-    bool frozen = false, attempted = false;
+    bool frozen = false, reported = false;
 
-    bool Observe(TrackingSample s, bool budget) {
+    // Returns true on a newly confirmed fault. No service control.
+    bool Observe(TrackingSample s) {
         const auto stalled = stalled_inputs;
         stalled_inputs = 0;
         const auto p = previous;
@@ -57,6 +58,7 @@ struct TrackingProgress {
         if (p.rotation_only != s.rotation_only || p.generation != s.generation || p.mount != s.mount ||
             !(s.dump > p.dump && s.dump - p.dump <= 6) || s.head < p.head ||
             s.frames < p.frames || s.imu < p.imu) {
+            reported = false;
             since = delivering = s.dump;
             consecutive = 0;
             return false;
@@ -76,14 +78,15 @@ struct TrackingProgress {
                 return false;
             }
             if (++consecutive < 5 || s.dump - delivering < 10 ||
-                !budget || attempted) return false;
-            attempted = true;
+                reported) return false;
+            reported = true;
             return true;
         }
         if (s.head > p.head) {
             // A new service may initially expose a cached valid position.
             // Wait for a current sample before registering either hand.
             if (s.head <= s.dump + 0.1 && s.dump - s.head <= 0.5) frozen = false;
+            reported = false;
             since = delivering = s.dump;
             consecutive = 0;
             return false;
@@ -97,8 +100,8 @@ struct TrackingProgress {
             if (!stalled) delivering = p.dump;
             stalled_inputs = stalled + 1;
             if (stalled_inputs < 5 || s.dump - delivering < 10 ||
-                s.dump - s.head < 10 || !budget || attempted) return false;
-            attempted = true;
+                s.dump - s.head < 10 || reported) return false;
+            reported = true;
             return true;
         }
         if (stalled) {
@@ -111,8 +114,8 @@ struct TrackingProgress {
             return false;
         }
         if (++consecutive < 3 || s.dump - delivering < 6 || !frozen ||
-            !budget || attempted) return false;
-        attempted = true;
+            reported) return false;
+        reported = true;
         return true;
     }
 };

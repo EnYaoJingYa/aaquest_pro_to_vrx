@@ -13,12 +13,12 @@
 
 ### 关机充电
 
-关机插电时由 `vr_bootanim.rc` 启动 `/system_ext/bin/vrx-charger`。[原生组件配方](../src/system_ext/native_services/build_system_ext_native.py)沿用 S1154 充电程序的双眼绘制，将电池图标和电量文字统一走 minui 的 180° 旋转路径。每眼按 2280 × 2280 像素和本机 `xr_device_config.json` 里的 `meshOffsetLeft`、`meshOffsetRight` 计算偏移。该设置只影响充电程序。验证时需关机后插电，分别观察图标和数字的朝向，再双眼确认是否重合。开机运行时的画面无法验证此项。
+关机插电时由 `vr_bootanim.rc` 声明 `/system_ext/bin/vrx-charger`。[原生组件配方](../src/system_ext/native_services/build_system_ext_native.py)沿用 S1154 的左右分屏和零旋转，保留左右眼顺序。每眼按 2280 × 2280 像素和本机 `xr_device_config.json` 里的 `meshOffsetLeft`、`meshOffsetRight` 计算偏移。只影响充电程序。关机插电后应看到正常可读的百分比、端子朝右且指示点在下的电池。需分别核对左右眼，再确认双眼是否重合。开机后的服务配置无法证明关机模式实际启动了哪个程序。
 
 <a id="members"></a>
 ## 装配成员
 
-[装配器](../recipes/images/system_ext_b/build_system_ext_b.py)先用 `collect` 核对 60 个成员，再把 [VRX 机身键位表](../src/system_ext/config/gpio-keys.kl) 写入 `/system_ext/usr/keylayout/gpio-keys.kl`。键位表和 [Guardian 机身键适配库](../src/system_ext/config/guardian_mr_button.py) 单独检查，合计 62 个文件。以下统计沿用原有 60 项。59 个文件新增或内容改变。`oculus-system-services.vdex` 由编译器重建，内容与原厂一致，安装时间改变。
+[装配器](../recipes/images/system_ext_b/build_system_ext_b.py)先用 `collect` 核对 60 个成员，再把 [VRX 机身键位表](../src/system_ext/config/gpio-keys.kl) 写入 `/system_ext/usr/keylayout/gpio-keys.kl`。键位表、[手柄模型覆盖包](../src/system_ext/config/controller_models.py) 和 [Guardian 机身键适配库](../src/system_ext/config/guardian_mr_button.py) 单独检查，合计 63 个文件。以下统计沿用原有 60 项。59 个文件新增或内容改变。`oculus-system-services.vdex` 由编译器重建，内容与原厂一致，安装时间改变。
 
 | 入口 | 文件数 | 来源 |
 | --- | ---: | --- |
@@ -52,9 +52,9 @@ Quest Pro 和 Quest 3 v74 的 Guardian 使用相同的 `SetFloorHeightChildState
 
 `tools/capture_vrx_compat.py` 采集原厂地面设置日志。`tools/audit_tracking_sessions.py` 的 `boundary_sessions` 按会话记录设置步骤、绘制射线生效时间、左右手超时和桥接层扳机采样。未启用输入诊断时峰值可为空。扳机记录不能证明 Guardian 已将轨迹画到地面。
 
-构建时从锁定的 Quest Pro 分区读取原始 APK。原 APK、证书和权限不变。适配库安装在 `/system_ext/priv-app/Guardian/lib/arm64/libguardian.so`。地面预览、机身键与手柄触地计算各占一页，另分配末尾不足一页的数据块和一个 ext4 extent 叶节点。其余 1489 个完整数据页与 APK 共享。此机制只适用于当前只读共享块文件系统。更换 APK 或文件系统布局时构建会停止。
+构建时从锁定的 Quest Pro 分区读取原始 APK。原 APK、证书和权限不变。适配库安装在 `/system_ext/priv-app/Guardian/lib/arm64/libguardian.so`。地面预览、原地边界入口与确认、机身键、手柄触地计算合计修改五页，另分配末尾不足一页的数据块和一个 ext4 extent 叶节点。其余 1487 个完整数据页与 APK 共享。此机制只适用于当前只读共享块文件系统。更换 APK 或文件系统布局时构建会停止。
 
-[手柄触地计算](architecture/05-guardian.md#手柄触地)读取项目内 `inputs/vrx_1154/filesystem/vendor/etc/qvr/ivctrl.yaml`。在 `result.json` 的 `guardian_mr_button` 下核对配置摘要和以米为单位的灯环参考点。原厂坐标转换及测地回放用 `python -B -m unittest discover -s recipes/images/system_ext_b -p test_build_system_ext_b.py` 检查，需使用工程附带的 Python 和原厂 S1154 手柄插件。
+[手柄触地计算](architecture/05-guardian.md#手柄触地)读取项目内 `inputs/vrx_1154/filesystem/vendor/etc/qvr/ivctrl.yaml`。在 `result.json` 的 `guardian_mr_button` 下核对配置摘要和每只手的七个测地点。原厂坐标转换及测地回放用 `python -B -m unittest discover -s recipes/images/system_ext_b -p test_build_system_ext_b.py` 检查，需使用工程附带的 Python、NDK 和原厂 S1154 手柄插件。
 
 实机须确认 Guardian 使用该库。按键应触发 `MR button pressed to enable/disable Passthrough` 和 `method: 6`，再核对状态转换与实际画面。面板的 `method: 5` 不计作实体键验收。原有状态检查依旧可能拒绝切换。
 
@@ -65,14 +65,20 @@ Quest Pro 和 Quest 3 v74 的 Guardian 使用相同的 `SetFloorHeightChildState
 联想 S1154 的 ScHandShankOpenxrPlugin 和 Snapdragon Spaces 按手读取预测位姿与握持、射线标定。原厂 `SnapdragonInputDevice::getTrackingPose` 分别选择 grip 和 aim。保持 VRX 原点与工厂标定，向 Quest 传递注册后的本体。未对静止位置或倾角增加固定补偿。
 
 - 手柄到达次序独立。已有在线地址时立即返回枚举结果，后到的 VRX 手柄沿用 CMS 状态流注册。只有该手的有效输入事件才能接管 Nordic 按键。纯光学丢失继续支持握压。连接结束时网关发送类型 5 的单手清空通知，服务同时处理换绑、断线和重连。输入队列满时保留最近状态以补发最后一次松开。两端修改一起编译进 `system_ext_b`。
-- 刚接入、会话变化、间隔至少 250 ms 或异常跳变后，需不同捕获时间、累计跨度至少 40 ms 再发布。以 30 Hz 持续出帧时通常约 2 个间隔。判断突变的距离上限为 0.12 m 加帧间隔乘以两端最大速度与 2 m/s 之和。这是工程保护阈值，仍需实机检查快速挥手与重连延迟。正常位姿不平滑、不缩放。可用 [ARM64 回放工具](../tools/controller_probe/replay_acquisition.py) 检查原厂样本。
-- 手柄采样线程同读 `init.svc.trackingservice` 的状态与变更序号。服务重启或采样期间切换时，销毁旧头姿句柄，丢弃本批两手位姿，保留配对，分别重新采集。Quest 头姿连续读取失败或无效达到 250 ms 时允许重建一次，成功读取或服务变更后才再次允许。QVR 读失败独立记录，不延长手柄的失追期限。
+- 刚接入、会话变化、间隔至少 250 ms 或异常跳变后，至少收到 4 个不同的采样，累计跨度达到 90 ms 才开始发布。确认期间相邻采样超过 80 ms 时重新计数。正常跟踪时不附加这段等待。判断突变的距离上限为 0.12 m 加帧间隔乘以两端最大速度与 2 m/s 之和。这是工程保护阈值，仍需实机检查快速挥手与重连延迟。正常位姿不平滑、不缩放。可用 [ARM64 回放工具](../tools/controller_probe/replay_acquisition.py) 检查原厂样本。
+- 手柄采样线程同读 `init.svc.trackingservice` 的状态与变更序号。服务重启或采样期间切换时，销毁旧头姿句柄，丢弃本批两手位姿，保留配对，分别重新采集。无效头姿只记录错误并拒绝当前样本。QVR 读失败独立记录，不延长手柄的失追期限。
 - `head session reset reason=` 报告重建原因。打开下述诊断后可按同一手和目标时间关联 `VrxCompat local` 与 `VrxCompat local_q`，分别比对联想手柄本体、握把和射线在头部坐标系中的位置与旋转。几何回放只检查坐标变换，不能证明 Quest 最终渲染模型贴合实体手柄。
 - 新增日志默认关闭。经授权在混合版运行 `python -I -B tools/capture_vrx_compat.py --serial USB序列号 --seconds 30`。工具只在指定 USB 混合版上临时将 `log.tag.VrxCompat` 设为 `D`，完成或异常时尝试恢复原值。USB 短时断开时最多重试恢复六次。重启后或用户已改动日志级别时跳过写入。持续断线时恢复可能失败，重新连接后检查该值。原值为空时用 `adb -s USB序列号 shell "setprop log.tag.VrxCompat ''"` 清空。未更改持久属性。采集文件保存在 `out/diagnostics/compat-*/`，可能包含设备标识和姿态，仅在本机使用。
 - 用 `tools/verify_controller_alignment.py device.log --hand left` 或 `--hand right` 单独验收一侧。省略参数要求两只手。区分 `VrxCompat event` 的原始事件和 `VrxCompat input` 的队列写入。界面是否点击仍需结合实际操作。SCTRL 直接报告的图像间隔、编号帧间隔和网关恢复耗时分列。
+- `prediction_clock` 按同一进程、线程和手别关联 `SCTRL_CLIENT: predict_dt`、`VrxCompat request` 与 `VrxCompat prediction`。后两条必须使用同一目标时间。比较预测时间相对采集时间的间隔，避免直接比较休眠后不同的时钟。误差超过 53 微秒单列为时序异常，其中 50 微秒来自时钟取样窗口，3 微秒用于日志舍入。`matched_by_hand` 为零时没有该手的实测证据。`max_time_error_us` 为 `null` 表示没有匹配，不能按零误差处理。
+- 需同时核对新 `odm_b` 内的 OpenXR 动作参数。执行 `python -I -B tools/verify_controller_alignment.py device.log --odm out/odm_b/source-运行名/odm.img`。`openxr_replay` 只验证握持点和射线的同帧变换。旧日志中的丢失事件依旧会让综合检查失败。
 - 用 `tools/audit_tracking_sessions.py device.log tracking.jsonl` 对照重定位事件和 Guardian 锚点、地面回退。追踪服务的历史事件可能早于录制窗口。单次定位成功不能证明房间边界有效。保持原有安全检查，保留房间数据。
 
 ## 手柄定位和镜像检查
+
+装配器从锁定的 Quest Pro `framework-res.apk` 和 S1154 `ivctrl.yaml` 生成 `/system_ext/overlay/VrxControllerModels.apk`。它只覆盖 `jedi`、`lcon`、`default` 的左右手带环 GLB。沿用 PoseGateway 的项目内签名材料。独立 Quest 2 固件只用于一次性对照。编译后检查资源均以未压缩形式存放，按[手柄坐标说明](architecture/03-controllers.md)回读和计算校正前后的圆心、法向与半径，结果记录在 `result.json` 的 `controller_models`。实机上须另行确认 Android 已启用 `local.vrx.controllermodels` 且应用没有优先使用缓存模型。
+
+编译 `vrx-controller-scaffold` 时从 S1154 的 `ivctrl.yaml` 生成追踪标定。构建器核对 CMS 工厂记录、左右手顺序及每手 14 颗灯珠的位置和法向。镜像验收直接读取 `/bin/vrx-controller-scaffold`，检查两份 `TrackedObject` 都与预测本体坐标一致。此项不验证运行时光学可见性或实机定位精度。
 
 原厂 S1154 手柄可用[临时只读采样程序](../tools/controller_probe/build_controller_probe.py)对照。程序通过联想服务取得预测和标定参数，使用本机联想预测库，在客户端计算握持点和射线。它不会注册新手柄回调。采样程序与系统镜像分开，安装前确认包名未占用，采完卸载。使用 `adb -s <原厂设备> shell am instrument -w -r local.vrx.controllerprobe/local.vrx.bridge.ControllerProbe` 保存单次输出，传给[运动分析器](../tools/controller_probe/analyze_controller_motion.py)。原始记录留在 `out`。
 
@@ -80,15 +86,15 @@ Quest Pro 和 Quest 3 v74 的 Guardian 使用相同的 `SetFloorHeightChildState
 
 默认装配 `controller-registered`。单独编译可用 `.\vrx.ps1 build -Target controller-registered -RunName test01`，输出目录为 `out/system_ext/controller-aligned-test01/`。
 
-- [ODM 头姿服务](../src/odm/vrx_controller_qvr_helper.cpp)从本机 S1154 工厂配置生成标定参数。先在传感器原点对相邻 QVR 观测插值或短时外推，再按目标朝向旋转传感器到头部的偏移。外推采用两帧差分，未复刻原厂完整 IMU 预测器。
+- [ODM 头姿服务](../src/odm/vrx_controller_qvr_helper.cpp)从本机 S1154 工厂配置生成标定参数。两手按各自的目标时间从最近 32 个有效观测中选取相邻帧。先在传感器原点对 QVR 观测插值或短时外推，再按目标朝向旋转传感器到头部的偏移。外推采用两帧差分，未复刻原厂完整 IMU 预测器。
 - [手柄服务](../src/system_ext/controller/gateway_state/source/vrx_controller_state_stream.cpp)按联想预测目标时间取得两套头姿，通过 Quest 的 `ITrackingDataInjectionService` 提交。位置和朝向使用同一套刚体变换。线速度和线加速度沿用世界坐标系间的旋转。联想手柄角速度以手柄自身为坐标系，使用配准后的手柄完整朝向转换到 Quest 参考系。没有额外平移、缩放或调平。两套头姿的相对误差也会传递到手柄，需在实机核对。
 - v74 接收位姿字段时读取单调时钟。适配层在首次发送前按实际排队时长推进位置和朝向，最多一个 90 Hz 周期。只补预测目标至提交之间的耗时，静止时无补偿。过期门限保持不变。
 - 预测目标必须严格递增。同一次相机观测的跨时钟换算允许最多 50 微秒的抖动，不能用重复观测确认重定位。若位移或朝向突变超出速度所支持的范围，重新等待跨帧确认。朝向按最短旋转检查，等价的正负四元数不会触发丢失。
 - 可选日志 `VrxCompat local` 记录同一时刻相对头部的本体、握持点和射线原点。`verify_controller_alignment.py` 检查这三点之间的距离是否符合 S1154 标定，按手输出源端距离范围。`delivery_us` 为预测目标到准备提交的时间差。源端标定通过仍需核对 Quest 模型原点与真实位置。
 - Quest 拒收全部字段或传输失败时，同一帧在 8 ms 后最多重试一次。新帧直接替换等待中的旧帧。已接受部分字段时不重放，等待下一帧。入队成功和五项均获接收分开记录。
-- [网关](../src/system_ext/pose_gateway/java/ControllerPoseGateway.java)直接发送两次原始观测之间的同一份预测。SCTRL 在 30 Hz 下每帧间隔约 33.33 ms。跨帧时只接受相邻的环形缓冲槽，前后时间差上限 35 ms，原始样本时限仍为 80 ms。撞上写入或新帧越界时最多重新观察一次。短暂丢失后保持正常轮询 500 ms，等候新样本，不重发旧位姿。连续 250 ms 没有有效注入时仍要上报丢失。
+- [网关](../src/system_ext/pose_gateway/java/ControllerPoseGateway.java)直接发送两次原始观测之间的同一份预测。SCTRL 在 30 Hz 下每帧间隔约 33.33 ms。预测前后要求同一采样时间、同一槽位、相同状态和质量。即使只跨一帧，原时间也可能选错用于撤销发布位移的头姿。撞上写入或换帧时最多重新取样和预测一次，仍不匹配就拒绝该结果。原始样本时限保持 80 ms。短暂丢失后保持正常轮询 500 ms，等候新样本，不重发旧位姿。连续 250 ms 没有有效注入时仍要上报丢失。
 - 两端共同限制 QVR 观测到预测目标的时间差，最长 100 ms。只有一帧时最多容许 5 ms。手柄目标时间落后提交检查超过 80 ms 或超前超过 5 ms 时拒绝注入。
-- 头姿服务位于 `odm_b`，手柄服务位于 `system_ext_b`。修改两端后应配套构建和验证。单刷一张无法验证整条链路。
+- 头姿服务位于 `odm_b`，手柄服务位于 `system_ext_b`。修改两端后应配套构建和验证。单刷一张无法验证整条链路。 两端现在使用第 2 版头姿协议，旧版不能混搭。厂商 SCTRL 的正常追踪路径在发布时加入随头旋转的平移。ODM 根据工厂标定和手柄光学测量时刻的头姿计算这段位移，SYSTEM_EXT 在配准前撤销它。
 
 ### 离线回归和设备日志
 
@@ -98,6 +104,8 @@ Quest Pro 和 Quest 3 v74 的 Guardian 使用相同的 `SetFloorHeightChildState
 .\vrx.ps1 verify -Target odm-b -RunName odm-first
 & .\toolchain\local\python310\python.exe -I -B tools/verify_controller_alignment.py out/diagnostics/controller.log
 ```
+
+只有在确认两只手柄静止的时段内才使用 `--stationary-targets 起始纳秒 结束纳秒`。检查器按 `contact` 和 `floor_ray` 还原灯环中心，`stationary_drift.pair_motion` 报告两手中点位移、间距范围和最大的目标时间差。只匹配同一参考系与采样时间的两手，跳过无法从竖直射线确定朝向的记录。相同采样时间仍可能对应不同预测时刻。结果用于比较漂移，不能测量手柄的绝对位置误差。 新日志通过 `published_y`、`shift` 和 `source_y` 比较撤销发布位移前后的高度。旧日志缺这些字段时不判定修正已生效。
 
 [自动化测试](../tests/test_controller_registration.py)离线调用项目内 S1154 原版坐标转换函数，并编译执行两端 ARM64 位姿代码。测试覆盖转头、时间边界、重新居中、双手静止，以及本机两颗手柄追踪相机和左右 RGB 相机外参下的合成点往返。相机测试验证三维坐标的一致性，未覆盖实拍图像、镜头畸变、合成器延迟和真实手柄模型。
 

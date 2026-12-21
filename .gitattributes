@@ -11,7 +11,9 @@ src/odm/ssc_imu_temperature/vrx_ssc_imu_temperature.cpp -whitespace
 src/system_ext/tracking/vrx_cms_discovery_v273.S whitespace=-blank-at-eof
 recipes/images/odm_apex/test_compositor_timing.py whitespace=cr-at-eol
 tests/controller_registration/probe.cpp whitespace=cr-at-eol
+tests/controller_registration/timing.cpp whitespace=cr-at-eol
 tests/test_audit_timewarp.py whitespace=cr-at-eol
 tests/test_controller_registration.py whitespace=cr-at-eol
 tools/audit_timewarp.py whitespace=cr-at-eol
 tools/capture_vrx_compat.py whitespace=cr-at-eol
+tools/verify_controller_alignment.py whitespace=cr-at-eol

@@ -174,7 +174,9 @@ class RecipeTests(unittest.TestCase):
                         config.POLICY_ORDER.index("color_passthrough_v357"))
 
     def test_native_inputs_fail_closed(self):
-        for function in (native.charger, native.spacing, imu_profile.compose_qvr_imu_axes):
+        with self.assertRaisesRegex(ValueError, "Unexpected original charger"):
+            native.charger(b"unverified", b"{}")
+        for function in (native.spacing, imu_profile.compose_qvr_imu_axes):
             with self.assertRaises(ValueError):
                 function(b"unverified")
         with self.assertRaises(ValueError):

@@ -146,6 +146,8 @@ def main() -> None:
         if digest((source_dir / rel).read_bytes()) != checksum:
             raise ValueError(f"Staged source digest mismatch: {rel}")
     sys.dont_write_bytecode = True
+    sys.path.insert(0, str(HERE / "config"))
+    import vrx_controller_geometry as geometry
     sys.path.insert(0, str(args.ext4_python.resolve(strict=True)))
     from ext4 import Volume, File
     mkdir_output()
@@ -155,6 +157,9 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="compile-", dir=OUT) as temp:
         work = Path(temp)
         stage_headers(args.headers, work)
+        generated = work / "generated"
+        generated.mkdir()
+        (generated / "vrx_controller_quest_calibration.h").write_bytes(geometry.tracking_header())
         with args.quest_system.open("rb") as stream:
             stage_libs(Volume(stream), File, "/system/lib64/", DONOR_LIBS, work)
         if args.local_deps:
@@ -174,6 +179,7 @@ def main() -> None:
             "-D_LIBCPP_SUPPORT_XLOCALE_POSIX_L_FALLBACK_H",
             f"-fmacro-prefix-map={work}={diagnostic_prefix}",
             f"-fmacro-prefix-map={source_dir}=/vrx-source",
+            "-I", str(generated),
         ]
         for rel in lock["includes"]:
             flags.extend(("-I", str(source_dir / rel)))
@@ -193,12 +199,15 @@ def main() -> None:
         if "ELF64" not in elf or "AArch64" not in elf:
             raise ValueError("Unexpected controller target architecture")
         data = built.read_bytes()
+        geometry.verify_installed_profiles(data)
         with target.open("xb") as output:
             output.write(data)
         (OUT / "registration.json").write_text(json.dumps({
             "sha256": digest(data), "bytes": len(data),
             "lock": file_digest(HERE / "controller-source-lock.json"),
             "recipe": file_digest(Path(__file__)),
+            "geometry": file_digest(Path(geometry.__file__)),
+            "sctrl": geometry.SCTRL_PIN,
             "local_deps": args.local_deps, "historical": False,
         }, indent=2), encoding="utf-8")
         print(elf)

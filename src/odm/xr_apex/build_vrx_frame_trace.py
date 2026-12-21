@@ -9,7 +9,7 @@ from build_vrx_performance_profile import NDK, append_executable
 from stage_xr_inputs import HERE
 
 
-BASELINE_CLIENT_SHA256 = "612ada2d2a8cd58c878199134f597b0daebe5db7ce81ccb8e3b524e83ef9c40b"
+BASELINE_CLIENT_SHA256 = "7db8fb97d7af1212a41a03d759b99852994e209a0119b4cec519d3fb09a6edf3"
 WAIT_FRAME = 0x2FF89C
 END_FRAME = 0x301248
 END_TRACE_OFFSET = 0x100

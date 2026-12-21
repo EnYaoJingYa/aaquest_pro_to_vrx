@@ -32,7 +32,6 @@ VRX_PERSIST_SHA = "163d60cc37470d5d2a8969fd17f8e7a06a0fb9c74b48863a9e3f42d87ee49
 VRX_PERSIST_BYTES = 33554432
 OPTICS_SERVER_SHA = "e692edca0200808e56d1a3616fe0b2fc08809385ab0074a87422dee38560739f"
 FINAL_APEX_BYTES = 72380744
-OPTICS_BODY_SHA = "b55e38b5ca42cbac2a7df99f88b63fea72a108ab35b8c879ca1b2dfd314f4774"
 V10_RUNTIME_SHA = "b42b275c5a4ec559e93bcaf86aeeca6c20d99f4a881b1ff9f80cb042bc006b56"
 V10_HASH_SEED = "29cc1bb1-9daa-4403-87be-cd180fcecbbd"
 ORIGINAL_RUNTIME_SHA = "a1f723999c880b1a97f568e4a3687c1b1cfc7cd997506bb8a6f81fd2a8fec882"
@@ -47,19 +46,9 @@ STAGE_BODY_SHA = {
     "perf": "2b638e277eb92c03aabfae192c887b2ac6a441989f66a92ae333aaa9c0ae90d5",
     "shader": "703f448a0fd28b1b45031e3c9722e670d76d81184df49e8583aa99ec61be0606",
     "scene": "c4394720a1d30d8b5a722692ad0151a422ca1e675f8630212971d62c8010f80b",
-    "ctrl": "5cad7ee4847d4ab7d70e9fc602f757329e345842b2b228f923d12ffec7c75153",
-    "faceeye": "39b9079e018cce10a60ee5415045860f2bddb7b51734a0bc4a82846d5e00f122",
-    "mesh": "e882344aa3bf26f4f509feb0132df3b79dd96f3c0fd9989bc8175257908e999a",
-    "frame": "99c8316cb18c0daf5d5f9f5a431949f5ec20458b5e542d41688673c4933a12c4",
-    "aperture": "1f8257bdfbb3fae96a4e656bcb4ba3628f174943c478ef7fa4478f0675c7b67b",
-    "stage": "8a1e37fcae3dc865ae564d9708431c4e555b59810c3306957eb354f6d2eecf3f",
-    "sampled": "9f4c43ab58aabc5693b59bb2220d8e1723b5db479bfb8350ac530db43c8e07ab",
-    "native": "e4b383736c6a226725d5cbd7e9a108129973ca8e57c4c98ab0772f92a543e4f9",
-    "projection": "966d97692c4164200c91ad6ca149505d2b331efaaa29404b3a7729ad4d10af78",
-    "factory": "3be4931be2b667542da46d4a388aeef91921747235ae3886729949676f893015",
-    "optics": OPTICS_BODY_SHA,
 }
-STAGE_ORDER = tuple(STAGE_BODY_SHA)
+STAGE_ORDER = (*STAGE_BODY_SHA, "ctrl", "faceeye", "mesh", "frame", "aperture", "stage",
+               "sampled", "native", "projection", "factory", "optics")
 STAGE_EPOCH = {
     "v10_mkfs": 1794847780,
     "v10_restore": 1794847781,
@@ -218,7 +207,8 @@ def verify_pins(
 
 def load_modules(sdk_root: Path):
     os.environ["VRX_ANDROID_SDK"] = str(sdk_root)
-    sys.path[:0] = [str(SOURCE), str(PROJECT / "toolchain" / "local" / "python-ext4")]
+    sys.path[:0] = [str(SOURCE), str(PROJECT / "src/system_ext/config"),
+                    str(PROJECT / "toolchain" / "local" / "python-ext4")]
     import audit_boot
     import build_boot_probe
     import build_vrx_frame_trace
@@ -608,8 +598,16 @@ def main() -> int:
 
         def replace_files(stage: str, replacements: dict[str, tuple[bytes, tuple | None, str | None]]) -> None:
             install_replacements(payload, work, modules, replacements, stage, STAGE_EPOCH[stage], toolchain)
-            require(body_sha(payload) == STAGE_BODY_SHA[stage], f"{stage} payload body identity differs")
-            report["stages"].append({"stage": stage, "body_sha256": body_sha(payload)})
+            digest = body_sha(payload)
+            if stage in STAGE_BODY_SHA:
+                require(digest == STAGE_BODY_SHA[stage], f"{stage} payload body identity differs")
+            # From controller registration onwards the payload includes current
+            # VRX code. Check the installed bytes against this build's inputs.
+            for path, (data, attributes, _) in replacements.items():
+                require(read_payload_file(path) == data, f"{stage} content mismatch for {path}")
+                if attributes is not None:
+                    require(existing_attrs(path) == attributes, f"{stage} metadata mismatch for {path}")
+            report["stages"].append({"stage": stage, "body_sha256": digest})
             emit_layout_apex(stage, payload)
 
         def existing_attrs(path: str) -> tuple:
@@ -674,9 +672,9 @@ def main() -> int:
             exit_code = 0
             return exit_code
 
-        # guardian unknown controller fallback
+        # VRX uses the JEDI ring resource before CMS supplies a model ID.
         client = read_payload_file(modules["guardian"].CLIENT_PATH)
-        client = modules["guardian"].allow_unknown_controller_model(client)
+        client = modules["guardian"].select_vrx_ring_model(client)
         replace_files("ctrl", {
             modules["guardian"].CLIENT_PATH: (client, existing_attrs(modules["guardian"].CLIENT_PATH), None),
         })
@@ -877,8 +875,18 @@ def main() -> int:
         require(sha256_bytes(server) == OPTICS_SERVER_SHA, "Unexpected VRX compositor before timing")
         metadata = existing_attrs(library)
         timed = modules["timing"].adapt(server, modules["performance"].NDK, work, panel)
-        install_replacements(payload, work, modules, {library: (timed, metadata, None)},
+        client_path = modules["guardian"].CLIENT_PATH
+        client_metadata = existing_attrs(client_path)
+        client, anchors = modules["guardian"].adapt_controller_frames(read_payload_file(client_path))
+        install_replacements(payload, work, modules, {
+                                 library: (timed, metadata, None),
+                                 client_path: (client, client_metadata, None),
+                             },
                              "compositor_timing", STAGE_EPOCH["optics"], toolchain)
+        require(read_payload_file(client_path) == client and existing_attrs(client_path) == client_metadata,
+                "Controller anchor installation failed")
+        report["controller_frames"] = {"runtime_validated": False, "anchors": anchors, "vrx_model": "jedi",
+                                       "client_sha256": sha256_bytes(client)}
         require(read_payload_file(library) == timed and existing_attrs(library) == metadata,
                 "Compositor timing installation failed")
         require(read_payload_file(mesh_mod.APEX_MESH_PATH) == final_mesh, "Installed VRX mesh changed")

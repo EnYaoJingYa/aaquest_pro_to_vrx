@@ -1,31 +1,20 @@
 package local.vrx.bridge;
 
 import android.os.RemoteException;
-import android.os.SystemClock;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.StructStat;
-import android.util.Log;
 
 import java.io.IOException;
 import java.util.Arrays;
 
 /**
- * One hand in the existing Lenovo plugin session. The full path still requires
- * one stable observation. The diagnostic probe used by ControllerPoseGateway
- * bounds a normal ring advance during the prediction call so a valid OEM pose
- * is not turned into EAGAIN.
+ * Both paths require one unchanged optical observation throughout prediction.
+ * A timestamp that only establishes freshness cannot select the exposure-time
+ * head angle used to undo SCTRL's publication translation.
  */
 public final class LenovoControllerPoseBridge {
     static { System.loadLibrary("vrx_controller_pose_bridge"); }
-
-    // S1154 SCTRL publishes at 30 Hz (33.33 ms). Permit one frame crossing
-    // the predictor call. Native correlation also checks the ring cursor,
-    // both clock brackets and the original 80 ms freshness limit.
-    private static final long MAX_OBSERVATION_ADVANCE_NS = 35_000_000L;
-    private static final long ADVANCE_LOG_INTERVAL_MS = 1_000L;
-    private static final long[] advanceCounts = new long[2];
-    private static final long[] lastAdvanceLogMs = new long[2];
 
     /** The runtime owns reference points and status semantics.
      * Never infer these from the requested prediction time or the connection bit.
@@ -103,7 +92,7 @@ public final class LenovoControllerPoseBridge {
     }
 
     private long[] observe(LenovoControllerHost.VendorPoseChannels channels) throws IOException {
-        long[] raw = new long[7];
+        long[] raw = new long[EVIDENCE_FIELDS];
         int code = evidence(channels.pose.getFd(), channels.poseBytes, hand, raw);
         if (code != 0) throw new IOException("Controller observation unavailable (" + code + ")");
         return raw;
@@ -149,23 +138,6 @@ public final class LenovoControllerPoseBridge {
         }
     }
 
-    private static synchronized void logAdvance(
-            int hand, long[] first, long[] last, long measurementNs) {
-        long now = SystemClock.elapsedRealtime();
-        long count = ++advanceCounts[hand];
-        if (count == 1 || count % 1000 == 0
-                || now - lastAdvanceLogMs[hand] >= ADVANCE_LOG_INTERVAL_MS) {
-            lastAdvanceLogMs[hand] = now;
-            Log.i("VrxControllerPoseBridge",
-                    "ring window hand=" + hand
-                            + " rawCursor=" + first[3]
-                            + " endCursor=" + last[3]
-                            + " advance_ns=" + (last[0] - first[0])
-                            + " measurement_ns=" + measurementNs
-                            + " count=" + count);
-        }
-    }
-
     /**
      * Package-only observation path for a bounded diagnostic. No synthetic
      * heads, no inferred XR flags, and no pose or raw ring exported.
@@ -204,6 +176,7 @@ public final class LenovoControllerPoseBridge {
             int rawCursor;
             long bootNs, measurementNs, targetNs;
             float rawQuality, rawStatus, predictedQuality;
+            float rawX, rawY, rawZ;
             boolean calibrated;
             IOException predictionError;
             LenovoControllerPrediction.PoseSample sample;
@@ -225,13 +198,16 @@ public final class LenovoControllerPoseBridge {
             Reading out = new Reading();
             if (!Arrays.equals(identity, identify(channels)) || host.controllerType(slot) != type)
                 throw new IOException("Controller channels or hand changed");
-            long[] first = new long[7], last = new long[7];
+            long[] first = new long[EVIDENCE_FIELDS], last = new long[EVIDENCE_FIELDS];
             int hand = 2 - type;
             out.rawCode = evidence(channels.pose.getFd(), channels.poseBytes, hand, first);
             out.bootNs = first[0];
             out.rawStatus = Float.intBitsToFloat((int) first[1]);
             out.rawQuality = Float.intBitsToFloat((int) first[2]);
             out.rawCursor = (int) first[3];
+            out.rawX = Float.intBitsToFloat((int) first[7]);
+            out.rawY = Float.intBitsToFloat((int) first[8]);
+            out.rawZ = Float.intBitsToFloat((int) first[9]);
             // Count real predictor availability independently. Without a
             // matching raw observation this can never count as correlated.
             out.targetNs = System.nanoTime();
@@ -248,11 +224,7 @@ public final class LenovoControllerPoseBridge {
                 out.endBootNs = last[0];
                 out.endCursor = (int) last[3];
                 if (out.endCode == 0) {
-                    out.measurementNs = correlateWindow(
-                            first, last, maxAgeNs, MAX_OBSERVATION_ADVANCE_NS);
-                    if (out.measurementNs > 0 && last[0] != first[0]) {
-                        logAdvance(hand, first, last, out.measurementNs);
-                    }
+                    out.measurementNs = correlate(first, last, maxAgeNs);
                 }
             }
             if (!host.connected(slot)) throw new IOException("Disconnected during observation");
@@ -260,9 +232,8 @@ public final class LenovoControllerPoseBridge {
         }
     }
 
+    private static final int EVIDENCE_FIELDS = 10;
     private static native int evidence(int fd, int bytes, int hand, long[] fields);
     private static native long correlate(long[] first, long[] last, long maxAgeNs);
-    private static native long correlateWindow(
-            long[] first, long[] last, long maxAgeNs, long maxAdvanceNs);
     private static native int resolve(float[] poses, long[] metadata, float quality, float[] output);
 }

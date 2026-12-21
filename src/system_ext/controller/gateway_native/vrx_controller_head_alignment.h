@@ -13,23 +13,11 @@ namespace vrx {
 // Owned by the pose thread. A restart may complete between two samples.
 struct TrackingSession {
     uint64_t generation = 0;
-    uint64_t failed_since_ns = 0;
-    bool reopened = false;
-
     bool Changed(uint64_t current) {
         if (current == generation) return false;
         const bool discard = generation != 0;
         generation = current;
-        Healthy();
         return discard;
-    }
-    void Healthy() { failed_since_ns = 0; reopened = false; }
-    bool Failed(uint64_t now) {
-        if (!now || reopened) return false;
-        if (!failed_since_ns || now < failed_since_ns) failed_since_ns = now;
-        if (now - failed_since_ns < 250'000'000ULL) return false;
-        reopened = true;
-        return true;
     }
 };
 
@@ -177,17 +165,16 @@ inline int AlignControllerBodyToQuest(const HeadPose3D& quest_from_head,
             || !ValidHeadPose(lenovo_world_from_body)) return -ENODATA;
     quest_from_lenovo_rotation = Normalize4(Multiply4(
         Normalize4(quest_from_head.rotation), Inverse4(Normalize4(lenovo_world_from_head.rotation))));
-    HeadPose3D quest_from_lenovo{
-        quest_from_lenovo_rotation,
-        quest_from_head.position,
-    };
-    const auto rotated_offset = Rotate3(
-        quest_from_lenovo_rotation, {-lenovo_world_from_head.position[0],
-                                     -lenovo_world_from_head.position[1],
-                                     -lenovo_world_from_head.position[2]});
+    // Transform one head-relative displacement. Absolute room translations
+    // cancel before rotation, including after a Lenovo origin change.
+    std::array<float, 3> relative{};
     for (size_t i = 0; i < 3; ++i)
-        quest_from_lenovo.position[i] += rotated_offset[i];
-    quest_from_body = Compose3(quest_from_lenovo, lenovo_world_from_body);
+        relative[i] = lenovo_world_from_body.position[i] - lenovo_world_from_head.position[i];
+    const auto delta = Rotate3(quest_from_lenovo_rotation, relative);
+    quest_from_body.rotation = Normalize4(Multiply4(
+        quest_from_lenovo_rotation, Normalize4(lenovo_world_from_body.rotation)));
+    for (size_t i = 0; i < 3; ++i)
+        quest_from_body.position[i] = quest_from_head.position[i] + delta[i];
     return ValidHeadPose(quest_from_body) ? 0 : -EPROTO;
 }
 
@@ -241,6 +228,7 @@ inline bool ControllerTargetFresh(uint64_t target, uint64_t now) {
 struct ControllerAcquisition {
     HeadPose3D previous{};
     uint64_t epoch = 0, target = 0, capture = 0, begin = 0;
+    unsigned observations = 0;
     float speed = 0, spin = 0;
     bool ready = false;
 
@@ -253,7 +241,7 @@ struct ControllerAcquisition {
                 !Finite3(velocity) || !Finite3(gyro)) return Stale;
         const bool same = session == epoch;
         if (same && predicted <= target) return Stale;
-        // CorrelatePoseClockWindow recomputes BOOTTIME - MONOTONIC on each
+        // CorrelatePoseClock recomputes BOOTTIME - MONOTONIC on each
         // call. Its bounded midpoint jitter does not create a new capture
         // or invalidate a newer prediction of that same physical sample.
         if (same && measured < capture) {
@@ -293,11 +281,17 @@ struct ControllerAcquisition {
                 jump = __builtin_fabsf(dot) < __builtin_cosf(.5f * angle);
             }
         }
-        if (restart || jump) {
+        // S1154 can return several plausible poses at its provisional
+        // origin, including Updated repeats, before optical relocation.
+        // Require a contiguous run spanning ~3 camera periods only on
+        // acquisition. A newly predicted pose is not a new measurement.
+        if (restart || jump || (!ready && measured - capture > 80'000'000ULL)) {
             ready = false;
             begin = measured;
-        } else if (measured > capture && measured - begin >= 40'000'000ULL) {
-            ready = true;
+            observations = 1;
+        } else if (!ready && measured > capture) {
+            ++observations;
+            ready = observations >= 4 && measured - begin >= 90'000'000ULL;
         }
         previous = body;
         epoch = session;

@@ -322,11 +322,28 @@ private:
             any |= r.accepted;
             return r;
         };
+        const bool trace = CompatTrace();
+        const uint64_t start = trace ? MonotonicNs() : 0;
         const auto position_result = send(0, position);
         const auto orientation_result = send(1, orientation);
         send(2, linear_acceleration);
         send(3, linear_velocity);
         send(4, angular_velocity);
+        if (trace) {
+            const auto finish = MonotonicNs();
+            if (!accepted || finish - start >= 2'000'000ULL ||
+                    sample.target_ns / 1'000'000 % 100 < 10) {
+                const auto up = Rotate3(Inverse4(at_delivery.rotation), {0, 1, 0});
+                ALOGI("VrxCompat delivery hand=%u target=%llu wait_us=%lld binder_us=%llu "
+                      "ok=%d up=%.6f,%.6f,%.6f body_y=%.5f shift=%.6f,%.6f,%.6f",
+                      sample.hand, (unsigned long long)sample.target_ns,
+                      ((long long)receipt - (long long)sample.target_ns) / 1000,
+                      (unsigned long long)((finish - start) / 1000), int(accepted),
+                      up[0], up[1], up[2], position[1],
+                      position[0]-sample.pose.position[0], position[1]-sample.pose.position[1],
+                      position[2]-sample.pose.position[2]);
+            }
+        }
         if (accepted) {
             ++accepted_[sample.hand];
             if (accepted_[sample.hand] <= 3 ||

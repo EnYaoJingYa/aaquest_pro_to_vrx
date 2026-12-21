@@ -7,7 +7,7 @@ import tempfile
 from hashlib import sha256 as hash_bytes
 from io import BufferedReader, BytesIO
 from pathlib import Path
-from struct import pack_into, unpack_from
+from struct import pack, pack_into, unpack_from
 from zipfile import ZipFile
 
 from audit_boot import Volume, file_bytes
@@ -47,7 +47,8 @@ CLIENT_PATH = str(Path(ROM_LIBRARY).with_name(CLIENT).as_posix())
 DONOR_CLIENT_SHA256 = "600e0e01ac844e4981537cd72577af84046793e986f8f3a1e5345986c202f681"
 APEX_PATH_CASE = 0x2EDCB0
 RETURN_NATIVE_LIBRARY_DIR = 0x2EDE1C
-UNKNOWN_CONTROLLER_MODEL_BRANCH = 0x3C26F4
+VRX_CONTROLLER_MODEL_BRANCH = 0x3C26F4
+JEDI_DEFAULT = 0x3C26B4
 SCENE_PERMISSION = b"com.oculus.permission.USE_SCENE\0"
 SCENE_QUERY_ROWS = {
     "XR_METAX1_spatial_entity_room_polygon": 0x6B86E0,
@@ -121,12 +122,65 @@ def use_external_client(server: bytes) -> bytes:
     return bytes(updated)
 
 
-def allow_unknown_controller_model(client: bytes) -> bytes:
-    """Use the existing unset-model return for a headset outside the Meta model table."""
-    if unpack_from("<2I", client, UNKNOWN_CONTROLLER_MODEL_BRANCH) != (0x540000A2, 0x2A1F03E0):
-        raise ValueError("Unexpected last-seen controller model fallback")
+def adapt_controller_frames(client: bytes):
+    """Set local grip and aim in the v74 Touch profile constructors on VRX.
+
+    The provider supplies the tracked S1154 body. At 0x4bb398 OATS copies
+    the seven floats at x4 into the action. The pose bindings at 0x4beb18
+    and 0x4beb64 are grip and aim respectively. Keep the original profile
+    selection, hand association, controls, tracking flags and timestamps.
+    """
+    from vrx_controller_geometry import controller_frames
+
+    frames = controller_frames()
+    blob = b"".join(pack("<7f", *frames[k]) for k in ("grip", "aim"))
+    table, = unpack_from("<Q", client, 32)
+    segment = table + 4 * PHDR.size
+    header = ProgramHeader(*PHDR.unpack_from(client, segment))
+    size = header.size + len(blob)
+    if (header.kind != PT_LOAD or header.flags != PF_R | PF_X or header.address % PAGE
+            or header.offset != table or header.size != header.memory or header.size % 4
+            or header.offset + header.size != len(client) or size > PAGE):
+        raise ValueError("Unexpected v74 VRX client optical segment")
+    output = bytearray(client)
+    output.extend(blob)
+    PHDR.pack_into(output, segment, *header._replace(size=size, memory=size))
+    # Replace only the two instructions selecting the identical left/right
+    # anchors. The Plus and Pro paths preserve the pointer across a call.
+    for reg, grip, aim, first, second in (
+        (4,  0x4c5540, 0x4c55bc, "1f01096ac4028a9a", "1f01096a44018b9a"),  # Touch / Quest 2
+        (21, 0x4c67ec, 0x4c6870, "1f19007135018a9a", "1f19007135018a9a"),  # Touch Plus
+        (23, 0x4c7cf4, 0x4c7d78, "1f21007137018a9a", "1f21007137018a9a"),  # Touch Pro
+    ):
+        for i, (pc, expected) in enumerate(((grip, first), (aim, second))):
+            if client[pc:pc+8] != bytes.fromhex(expected):
+                raise ValueError(f"Unknown v74 controller selector at {pc:#x}")
+            target = header.address + header.size + 28 * i
+            pages = (target >> 12) - (pc >> 12)
+            if not 0 <= pages < 1 << 20:
+                raise ValueError("Controller frame outside client ADRP range")
+            adrp = 0x90000000 | (pages & 3) << 29 | (pages >> 2) << 5 | reg
+            add = 0x91000000 | (target & 0xfff) << 10 | reg << 5 | reg
+            pack_into("<II", output, pc, adrp, add)
+    return bytes(output), frames
+
+
+def select_vrx_ring_model(client: bytes) -> bytes:
+    """Match the VRX CMS JEDI class when v74 has no last-seen ID for this hand.
+
+    Keep the nonzero-ID return, all Meta headset cases and the explicit
+    no-model case. In the VRX build the unrecognised headset branch goes
+    to Hollywood's existing 6000 return. The stock render selector at
+    0x2b10cc maps that family to asset row 2. This never creates a pose.
+    """
+    if (unpack_from("<I", client, 0x3C2684)[0] != 0x350003C0
+            or unpack_from("<2I", client, JEDI_DEFAULT) != (0x5282EE00, 0x14000011)
+            or unpack_from("<2I", client, VRX_CONTROLLER_MODEL_BRANCH) != (0x540000A2, 0x2A1F03E0)
+            or client[0x2B10CC:0x2B10E4].hex() != "e8ed82120800080b1fa10f71a20000544000805214000014"):
+        raise ValueError("Unexpected v74 controller model selection")
     updated = bytearray(client)
-    pack_into("<I", updated, UNKNOWN_CONTROLLER_MODEL_BRANCH, 0xD503201F)
+    displacement = (JEDI_DEFAULT - VRX_CONTROLLER_MODEL_BRANCH) // 4
+    pack_into("<I", updated, VRX_CONTROLLER_MODEL_BRANCH, 0x54000002 | ((displacement & 0x7FFFF) << 5))
     return bytes(updated)
 
 
@@ -148,8 +202,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     changes = parser.add_mutually_exclusive_group()
-    changes.add_argument("--unknown-controller-model", action="store_true",
-                         help="Use the runtime's unset controller model on the verified Guardian baseline")
+    changes.add_argument("--vrx-ring-model", action="store_true",
+                         help="Select the v74 JEDI ring model on VRX before the first observed model ID")
     changes.add_argument("--vrx-lens-mesh", type=Path, help="Bundle the VRX mesh in the Quest runtime")
     changes.add_argument("--no-face-eye-hardware", action="store_true",
                          help="Disable FaceEye initialization for VRX 1154 on the passive QVR baseline")
@@ -187,7 +241,7 @@ def main() -> None:
     baseline_directory = BASELINE
     if args.vrx_lens_mesh:
         baseline_directory = args.lens_base or GUARDIAN_ROM
-    elif args.unknown_controller_model:
+    elif args.vrx_ring_model:
         baseline_directory = SCENE_ROM
     elif args.no_face_eye_hardware:
         baseline_directory = QVR_ROM
@@ -273,11 +327,11 @@ def main() -> None:
             verified_mesh_offsets(mesh, args.vrx_persist)
             fov = calibrated_default_fov(mesh)
             replacements = {}
-    elif args.unknown_controller_model:
+    elif args.vrx_ring_model:
         client = file_bytes(payload, CLIENT_PATH)
         if hash_bytes(client).hexdigest() != record["guardian_client_sha256"]:
             raise ValueError("Unexpected original runtime client library")
-        replacements = {CLIENT_PATH: allow_unknown_controller_model(client)}
+        replacements = {CLIENT_PATH: select_vrx_ring_model(client)}
     else:
         if CLIENT_PATH in expected_payload:
             raise ValueError("Expected original runtime client in the APK")
@@ -349,9 +403,9 @@ def main() -> None:
             "guardian_client_sha256": expected_payload[CLIENT_PATH][2],
             "guardian_scene_queries": {name: hex(row + 0x3C) for name, row in SCENE_QUERY_ROWS.items()},
         }
-        if args.unknown_controller_model:
-            manifest["status"] = "vrx_guardian_unset_controller_model"
-            manifest["unknown_controller_model_branch"] = hex(UNKNOWN_CONTROLLER_MODEL_BRANCH)
+        if args.vrx_ring_model:
+            manifest["status"] = "vrx_guardian_jedi_ring_model"
+            manifest["vrx_controller_model_branch"] = hex(VRX_CONTROLLER_MODEL_BRANCH)
         if args.sampled_rgb_preview:
             manifest["status"] = "vrx_sampled_rgb_preview"
             manifest["sampled_rgb_preview"] = sampled_rgb
