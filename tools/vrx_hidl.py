@@ -24,6 +24,7 @@ HEADERS = (
     "system/libhidl/base/include",
     "system/libhidl/transport/include",
     "system/libhwbinder/include",
+    "system/media/camera/include",
     "system/logging/liblog/include_vndk",
 )
 

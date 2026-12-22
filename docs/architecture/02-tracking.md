@@ -18,7 +18,7 @@
 | `IIad`、`IZapper`、`IExternalTimingProvider` | 前两项有追踪端创建函数引用，外部计时入口见公共库 | 分别查明机型条件与实际调用，缺失能力不能返回假数据 |
 | `IFaceEyeTrackingLed` | Pro 原件在启动路径引用构造函数，Quest 2 无该构造引用 | 排除 Pro 专用灯控与代理，保留 Quest 2 原有公共接口 |
 
-这些是原厂调用关系。S1154 的标准 Android 相机、传感器服务和两项 Nordic 服务均不能直接充当同名 Quest 提供者。当前已装入 `IPowerstate/default` 和 `IImu/default` 各一个实例，其余七个接口还需分别确认需求或排除。设备端注册、真实调用和数据连续性均待测。
+这些是原厂调用关系。S1154 的标准 Android 相机、传感器服务和两项 Nordic 服务均不能直接充当同名 Quest 提供者。当前已装配 `IPowerstate/default`、`IImu/default` 和 `ICameraProvider/default` 各一个实例，其余接口还需分别确认需求或排除。设备端注册、真实调用和数据连续性均待测。
 
 ### 佩戴状态
 
@@ -105,6 +105,10 @@ Quest 2 和 Pro v74 的 `trackingservice` 调用 `createImuSensor()`。[原厂�
 
 [QVR 只读观察程序](../../src/hardware/vrx_qvr_observe.cpp)复用 [S1154 QVR 客户端连接模块](../../src/hardware/vrx_qvr_camera.cpp)，按锁定 `libqvrcamera_client.qti.so` 的 client API 8、device API 9 布局编译；`native` 同时核对锁定库仍导出 `getQvrCameraClientInstance` 与 `getQvrCameraDeviceInstance`，观察程序默认不启动。手动执行时枚举相机名称；指定 `--camera tracking` 等名称后依次检查 start/ready、读取布局、逐帧 `current_frame → get_frame → release_frame`，并输出帧号、宽度、高度、字节数、原始时间戳、曝光起点/中点/结束和时长范围。`--dual` 同时建立两个客户端并启动 `tracking` 与 `ctrl-tracking` 两套立体流，保留先到的帧直到另一流到达，再输出成对帧、`ctrl_minus_tracking_ns`、最大绝对偏差和两流曝光范围。它不写曝光、不创建 FMQ、不注册 `ICameraProvider`，只用于在设备上确认真实客户端 ABI、双流并发、流名和原始像素/时序字段；采集失败按获取、返回、停止阶段返回不同退出码。
 
+### Quest 相机提供者
+
+[相机提供者源码](../../src/hardware/vrx_camera_provider.cpp)由 [system_ext 配方](../../tools/vrx_camera.py)编译到 `/system_ext/bin/vrx-camera`，注册 `vendor.oculus.hardware.sensors@1.0::ICameraProvider/default`。进程只复用未修改的 S1154 `libqvrcamera_client.qti.so`；为避开旧 QxR Java/引导依赖，把该锁定客户端放入 system_ext 的独立库目录，通过 QVR 本地套接字采集 `tracking` 与 `ctrl-tracking` 两组 640×480 Y8 立体流。服务从 QVR 环形元数据逐帧读取两颗相机的曝光起点、时长、ISO 和传感器偏斜，按本机 `TimeAlignment` 偏移与全局快门曝光中点换算到单调时钟；只有四帧同周期、曝光一致且时间差满足门限时才组成 frame type 10 的完全帧集。Quest 侧沿用 `getMetadata → prepareStream → getConfiguration / setConfigUpdateHandling → streamControl → FrameSet / recycle`，并保留目标 60 Hz、四个时隙、`handTracking` 与 `handsAndControllers` 模式表。`getCalibrationData` 从本机 persist 的内参、Rig、显示参考与 CPF 变换生成 v74 标定文档，像素尺寸、曝光与增益范围在设备上从 VRX Android 相机特性只读查询。固定补偿、模拟图像、假曝光值和缺失色彩路径均不发布；双 RGB 透视路径尚未接入，对应 stream 返回空。离线编译、v74 Binder 虚表、QVR 扩展 ABI 和镜像依赖已通过，实际注册、首帧、曝光写入、标定一致性和 Quest 追踪消费仍待设备验证。
+
 时间换算只在相同会话的两个实测同步点之间插值，计数器回绕超过可区分范围时拒绝换算。长区间使用完整乘积做整数插值，避免两个纳秒数相乘溢出时误丢有效样本。采集端串行处理缓冲归还，最后一个读者释放后等待驱动确认，旧会话事件无法释放新缓冲。当前验证只覆盖模拟输入，尚缺实际相机回调、同步点、脉冲和归还记录。
 
 每个资源只有一个端点能写入硬件配置，可以有多个只读消费者。先用 S1154 的实际打开记录、请求、回调和设备节点核对下表。服务声明只能证明存在入口。
@@ -159,7 +163,7 @@ S1154 的 `sync_config_tracker` 与 `sync_config_rgb` 均为 1，原文件注释
 | product 与 odm 的 configv2.json | Quest 2 四个灰度模式。Pro 原有彩色曝光控制保留，按 Quest 3 的单时隙双相机结构列出逻辑 4、5 | Pro MR 是否处理两路数据、实际读取频率和标定 |
 | VRX 采集端 | 物理灰度分组为 1、5 和 0、4，彩色为 2、3 | 物理顺序、相位和有效帧仍需测量。不得按同号直接绑定逻辑相机 |
 
-这里只配置上层请求。尚未提供 `ICameraProvider`，实际灯环曝光、双彩摄采集与标定未通过。
+这里配置上层请求。`vrx-camera` 已提供四路灰度的 `worldTracking` 路径，实际灯环曝光、双彩摄采集与标定一致性仍未通过。
 
 [标定分析](../../tools/vrx_calibration.py)用显示坐标中的镜头中心判定左右，用每颗镜头光轴的朝向比较视野。当前工厂标定中，trackingA、B 分别在左、右，两颗朝前下方。ctrl-trackingA、B 也分别在左、右，两颗朝外上方。两侧都以 tracking 组的水平偏角更小，列为灰度透视候选。这个结论只描述标定记录。必须用实际像素、遮挡顺序和重投影确认左右半帧及重叠视野，才能给 Quest 逻辑 1、2 绑定硬件。
 

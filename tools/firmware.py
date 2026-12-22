@@ -98,6 +98,8 @@ def system_ext(fs: Filesystem, sources: Sources, config: dict) -> dict:
     from vrx_wear import install_service
     install_extension_policy(fs, sources)
     wear = install_service(fs, sources)
+    import vrx_camera
+    camera = vrx_camera.install(fs, sources, config)
     import vrx_cms
     scan = vrx_cms.install(fs, sources)
     tracking = vrx_tracking.install(fs, sources, config)
@@ -105,7 +107,8 @@ def system_ext(fs: Filesystem, sources: Sources, config: dict) -> dict:
     fs.write(prop, data)
     result = fs.finish()
     result.update(physical_composer="vendor.qti.hardware.display.composer", panel_orientation_verified=False,
-                  xr_display_verified=False, wear=wear, tracking=tracking, pairing_scan=scan)
+                  xr_display_verified=False, wear=wear, camera=camera,
+                  tracking=tracking, pairing_scan=scan)
     return result
 
 
@@ -257,7 +260,8 @@ def publish(work: Path, folder: Path, filename: str) -> None:
         factory.folder_chain(folder)
         managed = {"report.json", filename}
         if folder.name == "native" and filename == "libvrx_observation.so":
-            managed.update(("libvrx_controller.so", "libvrx_pair_client.so", "vrx-controller"))
+            managed.update(("libvrx_controller.so", "libvrx_pair_client.so",
+                            "vrx-controller", "vrx-camera"))
         if any(not p.is_file() or p.is_symlink() or p.name not in managed
                for p in folder.iterdir()):
             raise ValueError("Unmanaged files in " + str(folder))
@@ -315,9 +319,19 @@ def main() -> None:
         from vrx_native import compile_observation
         with tempfile.TemporaryDirectory(dir=base, prefix=".native-") as temp, Sources() as sources:
             name = compile_observation(Path(temp), sources, config)
+            from vrx_camera import compile_service as compile_camera_service
+            camera_work = Path(temp) / "camera-native"
+            camera_work.mkdir()
+            camera_data, camera_report = compile_camera_service(camera_work, sources)
+            (Path(temp) / "publish" / "vrx-camera").write_bytes(camera_data)
+            report_path = Path(temp) / "publish" / "report.json"
+            report = json.loads(report_path.read_bytes())
+            report["camera_provider"] = camera_report
+            report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
             publish(Path(temp) / "publish", base / "native", name)
         print("ARM64 hardware components:", base / "native" / name, base / "native" / "libvrx_controller.so",
-              base / "native" / "libvrx_pair_client.so", base / "native" / "vrx-controller")
+              base / "native" / "libvrx_pair_client.so", base / "native" / "vrx-controller",
+              base / "native" / "vrx-camera")
         return
     if args.action in ("inspect", "assembly", "policy"):
         if args.action == "inspect":

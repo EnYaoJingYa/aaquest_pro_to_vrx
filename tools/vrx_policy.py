@@ -165,6 +165,7 @@ def install_vendor_policy(fs, sources) -> dict:
 def install_extension_policy(fs, sources) -> None:
     """Retire Pro-only persist grants and label the VRX wake-up service."""
     from vrx_wear import LABEL, PACKAGE, SOURCE
+    from vrx_camera import CONTEXTS as CAMERA_CONTEXTS, SOURCE as CAMERA_SOURCE
 
     path = BASE + "system_ext_sepolicy.cil"
     data = fs.original(path)
@@ -185,16 +186,30 @@ def install_extension_policy(fs, sources) -> None:
             retained.append(line)
     if removed != 42:
         raise ValueError("Unexpected Pro persist grants")
-    fs.write(path, b"".join(retained) + b"\n" + (SOURCE / "vrx_wear.cil").read_bytes())
-    for kind, key, label in (
-        ("file", b"/system_ext/bin/vrx-wear", LABEL),
-        ("hwservice", PACKAGE.encode() + b"::IPowerstate", b"u:object_r:vrx_wear_hwservice:s0"),
-    ):
+    fs.write(path, b"".join(retained) + b"\n" +
+             (SOURCE / "vrx_wear.cil").read_bytes() +
+             (CAMERA_SOURCE / "vrx_camera.cil").read_bytes())
+    additions = {
+        "file": [
+            (b"/system_ext/bin/vrx-wear", LABEL),
+            *[(key, b"u:object_r:" + label + b":s0")
+              for key, label in CAMERA_CONTEXTS["file"]],
+        ],
+        "hwservice": [
+            (PACKAGE.encode() + b"::IPowerstate",
+             b"u:object_r:vrx_wear_hwservice:s0"),
+            *[(key, b"u:object_r:" + label + b":s0")
+              for key, label in CAMERA_CONTEXTS["hwservice"]],
+        ],
+    }
+    for kind, rules in additions.items():
         path = BASE + "system_ext_" + kind + "_contexts"
         data = fs.original(path)
-        if key in data:
-            raise ValueError("Conflicting wear context: " + path)
-        fs.write(path, data.rstrip(b"\n") + b"\n" + key + b" " + label + b"\n")
+        for key, label in rules:
+            if key in data:
+                raise ValueError("Conflicting extension context: " + path)
+            data = data.rstrip(b"\n") + b"\n" + key + b" " + label + b"\n"
+        fs.write(path, data)
 
 
 def verify_property_consumers(fs) -> dict:

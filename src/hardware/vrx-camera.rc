@@ -1,0 +1,6 @@
+service vrx-camera /system_ext/bin/vrx-camera
+    class hal
+    user system
+    group system camera graphics
+    interface vendor.oculus.hardware.sensors@1.0::ICameraProvider default
+    oneshot

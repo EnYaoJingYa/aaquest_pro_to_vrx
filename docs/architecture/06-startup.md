@@ -41,7 +41,7 @@
 | 功能 | 机型处理 | 验收 |
 | --- | --- | --- |
 | 头显 IMU | [vrx-imu](02-tracking.md#头显惯性服务)通过 SSC 发现三路传感器，提供 `IImu/default` 的 FMQ 路径 | 记录原厂通道选择、注册、打开、首样本、队列消费、停止和重新打开 |
-| 相机与控制器 | 保留 `ICameraProvider`、`IControllerProvider` 的调用语义，由 VRX 采集与接收器接口提供真实结果 | 逐一完成注册、打开、首样本、停止和重新打开。检查每个消费者使用的实例 |
+| 相机与控制器 | [vrx-camera](02-tracking.md#quest-相机提供者)在 system_ext 提供 `ICameraProvider/default` 的灰度世界追踪路径；[vrx-controller](03-controllers.md)在 vendor 提供 `IControllerProvider/default` | 逐一完成注册、打开、首样本、停止和重新打开。检查每个消费者使用的实例；双 RGB 尚未接入 |
 | 电源与同步 | 由[佩戴服务](02-tracking.md#佩戴状态)提供 `IPowerstate/default`，等待真实接近样本。对照清单和实际调用核实 `IExternalTimingProvider`、磁传感器和其他共用接口 | 逐项明确必要能力、真实来源、单位及不可用时的处理。无真实来源的功能不得虚报 |
 | 眼动、面部、磁吸底座 | 沿消费者移除专用需求，收回 `IFaceEyeTrackingLed`、`IDock` 等不适用的注册、权限和设备操作 | 引导和设置不再等待不存在的硬件。相机、手柄、佩戴检测和 USB-C 充电保持可用 |
 | 进程生命周期 | 核对原厂 init 的 `onrestart` 关系，解除未经证明的校准、MR、代理和追踪服务连锁重启 | 终止受影响会话，标明失效并保留首个错误。重新绑定后只接收新会话数据，不加重启守护进程 |

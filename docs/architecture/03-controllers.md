@@ -285,7 +285,7 @@ Quest 2 的 FirstTimeNuxHollywood 和 Pro 的 FirstTimeNuxSeacliff 都由 `Contr
 
 **进程分工。** [前台客户端](../../src/hardware/vrx_pair_client.cpp)单独编译为 `libvrx_pair_client.so`，使用 Pro 的 system_ext 传感器通信接口和 system 运行库。客户端依赖清单由编译后的 ELF 动态段读取，不允许引入接收器、光学观测库或联想 Nordic 库。设备侧 `libvrx_controller.so` 保留唯一的接收器实例。原厂引导和设置通过控制器管理服务提交操作，不直接持有驱动。
 
-**镜像装配。** [vendor 配方](../../tools/vrx_controller.py)重新编译并安装 `/vendor/bin/hw/vrx-controller`、`libvrx_controller.so` 和 `libvrx_observation.so`。不从上一次输出复制，不把前台客户端或离线模拟程序放进 vendor。[手柄进程](../../src/hardware/vrx-controller.rc)与 S1154 Nordic 服务同属 `hal`，早于 `late_start` 的追踪服务。原厂客户端通过 `INordic::getService` 取得接收端。进程以 system 用户启动一次，失败后不自动重启。[配对声明](../../src/hardware/vrx-controller.xml)与[原厂传感器声明](../../tools/vrx_services.py)分开装配。后者只保留 `IImu` 和 `IControllerProvider`，由两个进程分别提供。
+**镜像装配。** [vendor 配方](../../tools/vrx_controller.py)重新编译并安装 `/vendor/bin/hw/vrx-controller`、`libvrx_controller.so` 和 `libvrx_observation.so`。不从上一次输出复制，不把前台客户端或离线模拟程序放进 vendor。[手柄进程](../../src/hardware/vrx-controller.rc)与 S1154 Nordic 服务同属 `hal`，早于 `late_start` 的追踪服务。原厂客户端通过 `INordic::getService` 取得接收端。进程以 system 用户启动一次，失败后不自动重启。[配对声明](../../src/hardware/vrx-controller.xml)与[原厂传感器声明](../../tools/vrx_services.py)分开装配。后者只保留 `IImu`、`IControllerProvider` 和 `ICameraProvider`，由各自独立进程提供。
 
 [访问策略](../../src/hardware/vrx_controller.cil)将接收器客户端限定在独立域，允许只读核对设备树，命令端口可读写和加锁。取消原厂普通系统应用共用的 Nordic 访问授权。追踪进程只能查询标准手柄接口。Quest 管理服务还可以通过专用配对接口请求操作，不能借此直接打开 SPI 端口。运行时还需验证接收器原厂进程是否已就绪、内核是否允许访问及实际 IPC 调用者身份。
 

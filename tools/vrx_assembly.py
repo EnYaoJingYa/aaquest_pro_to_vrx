@@ -17,6 +17,7 @@ import vrx_controller
 import vrx_cms
 import vrx_tracking
 import vrx_camera_modes
+import vrx_camera
 import vrx_display
 from vrx_radio import radio_inventory
 from vrx_policy import compile_policy, inspect_mappings
@@ -145,6 +146,14 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
         if wear["missing_libraries"] or wear["unresolved"] or wear["name_only"]:
             raise ValueError("Wear service platform dependencies incomplete")
         services["/system_ext/bin/vrx-wear"] = wear
+        camera_binary = fs.read("", "system_ext", "/bin/vrx-camera")
+        camera_imports = imports.inspect(camera_binary)
+        if (camera_imports["missing_libraries"] or camera_imports["unresolved"] or
+                camera_imports["name_only"]):
+            raise ValueError("Camera provider dependencies incomplete")
+        services["/system_ext/bin/vrx-camera"] = camera_imports
+        camera_provider = vrx_camera.inspect(
+            fs, sources, config, imports, sensors["stanzas"])
         tracking = tracking_comparison(fs, sources, imports)
         tracker = vrx_tracking.inspect(fs, sources, config, imports)
         camera_requests = vrx_camera_modes.inspect(fs, sources, config)
@@ -178,7 +187,8 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
             "static_properties": requirements, "controller_mode": controller, "receiver": receiver,
             "selinux": policy, "xr_scheduling": schedule,
             "vintf": vintf, "charger": charger, "direct_imports": services, "composer": composer,
-            "sensors": sensors, "tracking_clients": tracking, "tracking": tracker, "sources": sources.report(),
+            "sensors": sensors, "camera_provider": camera_provider,
+            "tracking_clients": tracking, "tracking": tracker, "sources": sources.report(),
             "camera_requests": camera_requests, "camera_observer": camera_observer_report,
             "full_vintf_checked": False, "root_verified": False, "camera_timing_verified": False,
             "factory_super_sha256": sources.report()["source_sha256"][factory.SUPER],

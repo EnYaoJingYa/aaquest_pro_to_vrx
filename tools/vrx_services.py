@@ -177,7 +177,10 @@ def inspect_wear(fs, sources, framework, interfaces) -> dict:
         lines = fs.read("", "system_ext", base + kind + "_contexts").decode().splitlines()
         if [line.split() for line in lines if line.split()[:1] == [key]] != [[key, expected]]:
             raise ValueError("Wrong wear context for " + key)
-    if not fs.read("", "system_ext", base + "sepolicy.cil").endswith((SOURCE / "vrx_wear.cil").read_bytes()):
+    from vrx_camera import SOURCE as CAMERA_SOURCE
+    if not fs.read("", "system_ext", base + "sepolicy.cil").endswith(
+            (SOURCE / "vrx_wear.cil").read_bytes() +
+            (CAMERA_SOURCE / "vrx_camera.cil").read_bytes()):
         raise ValueError("Wear policy missing or changed")
     sensor = "sxr2130_trinity_rpr0521rs_0.json"
     if (b'".proximity"' not in fs.read("", "vendor", "/etc/sensors/config/" + sensor)
@@ -195,7 +198,7 @@ def sensor_manifest(sources) -> bytes:
     """Keep one v1.0 HAL declaration across separate board processes."""
     root = ET.fromstring(sources.read(PRO, "odm", "/etc/vintf/manifest/" + SENSORS + "@1.0-service.xml"))
     hal, = root.findall("hal")
-    expected = {"IImu", "IControllerProvider"}
+    expected = {"IImu", "IControllerProvider", "ICameraProvider"}
     for interface in hal.findall("interface"):
         if interface.findtext("name") not in expected:
             hal.remove(interface)
@@ -254,7 +257,8 @@ def sensor_consumers(fs, sources, config) -> dict:
     from vrx_sensor_start import missing_service
 
     board = service_stanzas(fs, "vendor", BOARD_RC)
-    framework = service_stanzas(fs, "system_ext", CLIENTS + ("vrx-wear",))
+    framework = service_stanzas(fs, "system_ext",
+                                CLIENTS + ("vrx-wear", "vrx-camera"))
     if board.keys() & framework.keys():
         raise ValueError("Overlapping sensor services")
     wrapper_path = "/lib64/" + WRAPPER
