@@ -39,11 +39,10 @@ public:
     ReceiverReport runReceiver(int stop_fd, uint64_t interval_ns, ReceiverEncoder& encoder);
 private:
     Result advance(uint64_t command_timeout_ns);
-    int wait(int stop_fd, const timespec* delay);
+    int wait(int stop_fd, const timespec* delay, bool consume_notice = true);
     void shutdown();
     const std::shared_ptr<Doorbell> bell;
     bool closed = false;
-    std::mutex runner;
     status_t receive(pid_t, uint32_t, const Parcel&, Parcel&) override;
     std::shared_ptr<NordicSession> session;
     std::mutex lock;

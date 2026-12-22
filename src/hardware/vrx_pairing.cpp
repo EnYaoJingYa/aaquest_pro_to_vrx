@@ -116,9 +116,10 @@ NordicSession::PairResult NordicSession::scanPair(PairStep step) {
     return pair.outcome;
 }
 
-NordicSession::PairResult NordicSession::sendPair(PairStep step) {
+NordicSession::PairResult NordicSession::sendPair(PairStep step, pairing::CommandGate* gate) {
     const auto check = port->emptySlot();
     if (check != IO::complete) return finishPair(failure(check));
+    if (gate && !gate->commit(step == PairStep::remove)) return finishPair(PairResult::cancelled);
     const auto& cmd = step == PairStep::open ? kBind : step == PairStep::remove ? kForget : kClose;
     pair.step = step;
     pair.sent = pair.last;
@@ -131,6 +132,11 @@ NordicSession::PairResult NordicSession::sendPair(PairStep step) {
 }
 
 NordicSession::PairResult NordicSession::pollPair(uint64_t token, uint64_t now, bool cancel) {
+    return pollForeground(token, now, cancel, nullptr);
+}
+
+NordicSession::PairResult NordicSession::pollForeground(uint64_t token, uint64_t now, bool cancel,
+                                                        pairing::CommandGate* gate) {
     if (!pairing() || token != pair.token) return PairResult::stale;
     if (now < pair.last) return PairResult::invalid;
     pair.last = now;
@@ -191,7 +197,7 @@ NordicSession::PairResult NordicSession::pollPair(uint64_t token, uint64_t now, 
         // Preflight can span multiple reads. Never open a pairing window
         // or remove a controller for an abandoned foreground request.
         if (!management.attached()) return finishPair(PairResult::cancelled);
-        return sendPair(removing ? PairStep::remove : PairStep::open);
+        return sendPair(removing ? PairStep::remove : PairStep::open, gate);
     }
     if (step == PairStep::final_scan) {
         if (pair.outcome == PairResult::paired && !same) return finishPair(PairResult::changed);

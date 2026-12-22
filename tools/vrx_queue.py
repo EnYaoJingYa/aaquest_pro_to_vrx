@@ -223,7 +223,10 @@ class QueueGuest(Guest):
         # abandoned and expired actions before this point must produce no IO.
         bound_right = query(2, 1)
         self.transactions.extend(idle + idle + control(3, 1) + bound_right + control(25, 1) +
-                                 bound_right + bound_right + control(4, 1) + idle)
+                                 bound_right + bound_right + bound_right + control(4, 1) + idle)
+        self.transactions.extend(idle + control(3, 1, *([empty] * 24)) + control(25, 1) + idle)
+        self.stop_words = {81: pairing[4, 1][0], 83: words[4], 84: pairing[3, 1][0]}
+        self.last_word = None
         self.doorbells = {}
         self.interrupted = self.removing_at_stop = False
         self.control_wakes = 0
@@ -340,12 +343,12 @@ class QueueGuest(Guest):
                 self.u.mem_write(ptr + 14, struct.pack("<H", 1))
                 rc += 1
             return rc
-        if fd not in (-1, 80, 81, 82):
+        if fd not in (-1, 80, 82) and fd not in self.stop_words:
             raise ValueError("Unexpected control wait")
         if not self.interrupted:
             self.interrupted = True
             return -errno.EINTR
-        if fd == 80 or (fd == 81 and self.requests == 110):
+        if fd == 80 or (timeout and fd in self.stop_words and self.last_word == self.stop_words[fd]):
             self.removing_at_stop |= fd == 81
             self.u.mem_write(ptr + 6, struct.pack("<H", 1))
             return 1
@@ -459,6 +462,7 @@ class QueueGuest(Guest):
                 return len(value)
             if number == 64 and c == 9 and self.u.mem_read(b, c) == value:
                 self.requests += 1
+                self.last_word = value
                 return c - 1 if self.requests == 9 else c
             raise ValueError("Receiver request or reply out of sequence")
         if number == 64 and a == 86 and c == 8:
@@ -646,12 +650,12 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                 raise ValueError(f"Missing v74 controller transport, status {status}")
             if any("/system" + path not in guest.opened for path in nordic_libs):
                 raise ValueError(f"Factory Nordic dependencies not loaded, status {status}")
-            if (guest.locked is not None or guest.transactions or guest.requests != 111 or
+            if (guest.locked is not None or guest.transactions or guest.requests != 118 or
                     guest.loop_posts != [[0, 0], [3, 37], [0, 1], [0, 1]] or
                     guest.ring_updates != [1, 1, 0, 0, 1]):
                 raise ValueError(f"Receiver discovery failed at step {status}, requests {guest.requests}, loop {guest.loop_posts}")
             if (guest.doorbells or not guest.interrupted or not guest.removing_at_stop or
-                    guest.control_wakes != 5):
+                    guest.control_wakes != 9):
                 raise ValueError(f"Pair owner failed: {status}, {guest.control_wakes}, {guest.doorbells}")
             if guest.wakes != len(fixtures) + 2 or guest.state_wakes != 15 or guest.imu_wakes != len(fixtures) + 2:
                 raise ValueError(f"Wakes {guest.wakes}/{guest.state_wakes}/{guest.imu_wakes}, probe status {status}")
@@ -714,6 +718,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                              "single_collection": True, "drop_before_io": True, "queue_time_counted": True,
                              "binder_handle_roundtrip": True, "peer_metadata_simulated": True,
                              "control_wakes": guest.control_wakes, "interrupted_wait": guest.interrupted,
+                             "cancel_during_preflight": True, "late_open_drained_by_same_owner": True,
                              "drained_removal": guest.removing_at_stop, "stop_before_write": True,
                              "active_wake_without_io": True, "busy_preserves_streams": True,
                              "registered": False, "kernel_ipc": False},

@@ -47,7 +47,7 @@ struct Doorbell {
     }
 };
 
-struct Action {
+struct Action final : CommandGate {
     std::weak_ptr<Doorbell> bell;
     std::weak_ptr<NordicSession> session;
     Request request;
@@ -59,6 +59,13 @@ struct Action {
     bool abandoned = false, collected = false, removal_started = false;
     Result result = Result::waiting;
     Client ready;
+
+    bool commit(bool removing) override {
+        std::lock_guard guard(lock);
+        if (abandoned || result != Result::waiting) return false;
+        removal_started = removing;
+        return true;
+    }
 
     bool abandon() {
         std::lock_guard guard(lock);
@@ -147,7 +154,7 @@ status_t Channel::receive(pid_t caller, uint32_t code, const Parcel& in, Parcel&
     return rc;
 }
 
-int Channel::wait(int stop_fd, const timespec* delay) {
+int Channel::wait(int stop_fd, const timespec* delay, bool consume_notice) {
     if (bell->fd < 0 || stop_fd == bell->fd) return -1;
     pollfd fds[] = {{stop_fd, POLLIN, 0}, {bell->fd, POLLIN, 0}};
     const int rc = ppoll(fds, 2, delay, nullptr);
@@ -155,6 +162,7 @@ int Channel::wait(int stop_fd, const timespec* delay) {
     if (rc <= 0) return rc;
     if (fds[0].revents & (POLLIN | POLLHUP)) return 1;
     if (fds[0].revents || fds[1].revents != POLLIN) return -1;
+    if (!consume_notice) return 0;
     uint64_t count;
     ssize_t n;
     do { n = read(bell->fd, &count, sizeof(count)); } while (n < 0 && errno == EINTR);
@@ -173,10 +181,15 @@ void Channel::shutdown() {
 ControlReport Channel::runIdle(int stop_fd, uint64_t interval_ns, uint64_t command_timeout_ns) {
     using End = ControlReport::End;
     ControlReport report;
-    std::unique_lock running(runner, std::try_to_lock);
-    if (!running || !session || session->started || stop_fd < 0 || !interval_ns ||
+    if (!session) return report;
+    std::unique_lock running(session->runner, std::try_to_lock);
+    if (!running || session->started || stop_fd < 0 || !interval_ns ||
         interval_ns > command_timeout_ns || command_timeout_ns > kPairWindowNs) return report;
 
+    if (session->pairing()) {
+        std::lock_guard guard(lock);
+        if (!pending || pending->token != session->pair.token) return report;
+    }
     const timespec interval{time_t(interval_ns / 1000000000), long(interval_ns % 1000000000)};
     uint64_t drain_start = 0;
     for (;;) {
@@ -224,17 +237,13 @@ Result Channel::advance(uint64_t command_timeout_ns) {
     {
         std::lock_guard guard(op->lock);
         cancelled = op->abandoned || op->result != Result::waiting;
-        if (op->removal && op->token && !cancelled) op->removal_started = true;
     }
     // No queue or ticket mutex held during receiver I/O.
     const uint64_t now = monotonic();
-    if (!now || now < op->submitted) {
-        std::lock_guard guard(op->lock);
-        op->result = Result::io_error;
-        return Result::io_error;
-    }
     auto result = Result::waiting;
-    if (!op->token) {
+    if (!now || now < op->submitted) {
+        result = Result::io_error;
+    } else if (!op->token) {
         const auto elapsed = now - op->submitted;
         const auto limit = op->removal ? kPairWindowNs :
             std::min<uint64_t>(kPairWindowNs, uint64_t(op->request.timeout_ms)*1'000'000);
@@ -256,7 +265,7 @@ Result Channel::advance(uint64_t command_timeout_ns) {
             }
         }
     } else {
-        result = session->pollPair(op->token, now, cancelled || !op->active);
+        result = session->pollForeground(op->token, now, cancelled || !op->active, op.get());
     }
     // Keep draining untagged replies after an error. They must never be
     // consumed by the next request, even after its predecessor was dropped.

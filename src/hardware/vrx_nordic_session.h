@@ -5,7 +5,16 @@
 #include "vrx_pair_client.h"
 
 namespace vrx {
-namespace pairing { class Channel; }
+namespace pairing {
+class Channel;
+// Called once after the preflight identity and empty slot checks. No
+// receiver I/O takes place while the action's cancellation lock is held.
+struct CommandGate {
+    virtual bool commit(bool removal) = 0;
+protected:
+    ~CommandGate() = default;
+};
+}
 // Private to the control thread. Never accept addresses, function pointers
 // or memory mappings from the Quest-facing Binder interface.
 struct NordicApi {
@@ -70,6 +79,8 @@ public:
 
 private:
     friend class pairing::Channel;
+    std::mutex runner;
+    PairResult pollForeground(uint64_t token, uint64_t now, bool cancel, pairing::CommandGate* gate);
     PairResult prepareForeground(const PairRequest& request, uint64_t removal, uint64_t token,
                                  uint64_t now, uint64_t query_ns, uint64_t window_ns);
     NordicSession(NordicApi driver, std::unique_ptr<IdentityPort> owner, void* mapping)
@@ -85,7 +96,7 @@ private:
         char serial[14]{};
         PairResult outcome = PairResult::waiting;
     } pair;
-    PairResult sendPair(PairStep step);
+    PairResult sendPair(PairStep step, pairing::CommandGate* gate = nullptr);
     PairResult scanPair(PairStep step);
     PairResult finishPair(PairResult result);
     NordicApi api;

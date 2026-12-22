@@ -80,13 +80,15 @@ bool consume(NordicSession& owner, unsigned c, const VrxReceiverClock& clock,
 
 ReceiverReport pairing::Channel::runReceiver(int stop_fd, uint64_t interval_ns, ReceiverEncoder& encoder) {
     ReceiverReport report;
-    std::unique_lock running(runner, std::try_to_lock);
-    if (!running || !session || closed || stop_fd < 0 || !interval_ns) return report;
+    if (!session) return report;
+    std::unique_lock running(session->runner, std::try_to_lock);
+    if (!running || closed || session->pairing() || stop_fd < 0 || !interval_ns) return report;
     auto& owner = *session;
     const timespec immediate{};
     const timespec interval{time_t(interval_ns / 1000000000), long(interval_ns % 1000000000)};
     int initial;
-    do { initial = wait(stop_fd, &immediate); } while (initial == -2);
+    // Keep the notification readable if resume fails and control returns to idle.
+    do { initial = wait(stop_fd, &immediate, false); } while (initial == -2);
     if (initial != 0) {
         shutdown();
         report.end = initial > 0 ? End::cancelled : End::wait_error;

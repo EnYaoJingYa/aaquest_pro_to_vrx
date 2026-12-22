@@ -637,6 +637,12 @@ int foreground_channel(const std::shared_ptr<NordicSession>& session, pairing::R
         collect(action, result, client) || result != P::cancelled || client) return 205;
     const uint64_t address = 0x020000000004;
     for (bool remove : {false, true}) {
+        // Stop after the bond read, while the receiver is still checking
+        // the address. The original binding must survive the cancellation.
+        if (remove && (forget(front, right.slot, address, ticket) || !accept() ||
+                       !run(P::cancelled, 83) || collect(action, result, client) ||
+                       result != P::cancelled || client ||
+                       vrx_controller_id(1, &session->receiver().hands[1]) != address)) return 206;
         if ((remove ? forget(front, right.slot, address, ticket) : submit(front, right, ticket)) ||
             !accept()) return 193;
         auto expected = remove ? P::forgotten : P::paired;
@@ -668,6 +674,17 @@ int foreground_channel(const std::shared_ptr<NordicSession>& session, pairing::R
 #endif
         client.clear();
     }
+    // A late open ACK outlives the stop budget. Retain the same receiver,
+    // consume that ACK once, close once, then reconcile the final inventory.
+    if (submit(front, right, ticket) || !accept()) return 207;
+    const auto interrupted = channel->runIdle(84, 100'000'000, budget);
+    if (interrupted.end != ControlReport::End::drain_pending || !session->pairing() ||
+        interrupted.completed || submit(front, right, extra) != android::NO_INIT ||
+        session->resume() != NordicSession::Result::busy) return 208;
+    sp<Channel> other = new Channel(session);
+    if (other->runIdle(84, 100'000'000, budget).end != ControlReport::End::invalid ||
+        !run(P::timed_out, 84) || collect(action, result, client) ||
+        result != P::cancelled || client) return 209;
     return 0;
 }
 
