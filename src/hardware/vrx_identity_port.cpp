@@ -1,22 +1,84 @@
 #include "vrx_identity_port.h"
 
+#include "vrx_radio_board.h"
+#include <errno.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/file.h>
 #include <unistd.h>
 
 namespace vrx {
-std::unique_ptr<IdentityPort> IdentityPort::openS1154() {
-    // Pinned libnordic_command.so uses this controller for BOTH jsmem and
-    // jsrequest. Do not mix another DT overlay's replies with its data.
-    constexpr auto path = "/sys/devices/platform/soc/88c000.spi/spi_master/spi0/spi0.0/jsrequest";
-    const int fd = open(path, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) return nullptr;
-    // Advisory only: protects against a second cooperating instance. The
-    // stock HAL does not take this lock, so the caller still owns sequencing.
-    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
-        close(fd);
+namespace {
+bool property(int dir, const char* name, void* dst, size_t size) {
+    const int fd = openat(dir, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return false;
+    size_t used = 0;
+    auto* bytes = static_cast<uint8_t*>(dst);
+    uint8_t extra;
+    while (used <= size) {
+        const auto n = used < size ? read(fd, bytes + used, size - used) : read(fd, &extra, 1);
+        if (n < 0 && errno == EINTR) continue;
+        if (!n) break;
+        if (n < 0) { close(fd); return false; }
+        used += size_t(n);
+    }
+    close(fd);
+    return used == size;
+}
+
+IdentityPort::Open checkDevice(int dir) {
+    using Open = IdentityPort::Open;
+    char link[256];
+    const auto n = readlinkat(dir, "of_node", link, sizeof(link));
+    constexpr size_t suffix = sizeof(radio::node) - 1;
+    if (n < ssize_t(suffix) || n >= ssize_t(sizeof(link)) ||
+        __builtin_memcmp(link + n - suffix, radio::node, suffix)) return Open::wrong_node;
+
+    // Follow only the kernel's of_node link. DT cells are big endian.
+    const int node = openat(dir, "of_node", O_DIRECTORY | O_RDONLY | O_CLOEXEC);
+    if (node < 0) return Open::wrong_node;
+    constexpr char expected[] = "nordic,spicontroller";
+    char compatible[sizeof(expected)];
+    uint32_t chip, speed, gpio[3];
+    const bool valid = property(node, "compatible", compatible, sizeof(compatible)) &&
+        !__builtin_memcmp(compatible, expected, sizeof(expected)) &&
+        property(node, "reg", &chip, sizeof(chip)) && __builtin_bswap32(chip) == radio::chip &&
+        property(node, "spi-max-frequency", &speed, sizeof(speed)) &&
+        __builtin_bswap32(speed) == radio::max_hz &&
+        property(node, "nordic,irq-gpio", gpio, sizeof(gpio)) && gpio[0] && gpio[0] != UINT32_MAX &&
+        __builtin_bswap32(gpio[1]) == radio::irq && __builtin_bswap32(gpio[2]) == radio::flags;
+    close(node);
+    if (!valid) return Open::invalid_properties;
+    struct stat info{};
+    if (fstatat(dir, "jsmem", &info, AT_SYMLINK_NOFOLLOW) || !S_ISREG(info.st_mode))
+        return Open::missing_memory;
+    return Open::ready;
+}
+}  // namespace
+
+std::unique_ptr<IdentityPort> IdentityPort::openS1154(Open* status) {
+    // Both attributes must belong to the device selected by the S1154
+    // command library. Do not probe the other overlay with a command.
+    const int dir = open(radio::device, O_DIRECTORY | O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (dir < 0) {
+        if (status) *status = Open::missing_bus;
         return nullptr;
     }
+    const auto result = checkDevice(dir);
+    const int fd = result == Open::ready ?
+        openat(dir, "jsrequest", O_RDWR | O_CLOEXEC | O_NOFOLLOW) : -1;
+    close(dir);
+    if (fd < 0) {
+        if (status) *status = result == Open::ready ? Open::command_unavailable : result;
+        return nullptr;
+    }
+    // Advisory only: the stock HAL does not take this lock.
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        close(fd);
+        if (status) *status = Open::locked;
+        return nullptr;
+    }
+    if (status) *status = Open::ready;
     return std::unique_ptr<IdentityPort>(new IdentityPort(fd));
 }
 

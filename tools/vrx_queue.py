@@ -13,6 +13,7 @@ import subprocess
 import zipfile
 
 from ext4 import Volume
+from vrx_board_tree import command_wiring, wiring_header
 from vrx_discovery import stock_requests
 from vrx_android_libs import bionic
 from vrx_guest import File, Guest, PAGE
@@ -172,9 +173,15 @@ def stream_configs(sources: Sources) -> tuple[bytes, dict]:
 class QueueGuest(Guest):
     """Share separate state, input and notification pages between guest descriptors."""
 
-    def __init__(self, files: dict[str, bytes], samples: bytes, replies: tuple, command: bytes, producer: bytes):
+    def __init__(self, files: dict[str, bytes], samples: bytes, replies: tuple,
+                 command: bytes, producer: bytes, board: dict):
         super().__init__(files, PROGRAM)
         self.port = command[0x159d:command.index(0, 0x159d)].decode("ascii")
+        self.board = board
+        if self.port != board["directory"] + "/jsrequest":
+            raise ValueError("Command and DTBO path disagree")
+        self.wiring_cases = []
+        self.port_opens = 0
         self.locked = None
         self.requests = 0
         words = stock_requests(command)
@@ -366,7 +373,59 @@ class QueueGuest(Guest):
         self.loop_now += 100000000
         return 0
 
+    def check_wiring(self, number, a, b, c, d):
+        case = self.wiring_cases[-1]
+        root = self.board["directory"]
+        node = root + "/of_node"
+        path = self.path(a, b)
+        if number == 78 and path == node:
+            target = "/soc/spi@894000/nordic@0" if case == 1 else self.board["node"]
+            link = ("../../../../../../../firmware/devicetree/base" + target).encode()[:d]
+            self.u.mem_write(c, link)
+            return len(link)
+        if number == 79 and path == root + "/jsmem":
+            if case == 6:
+                return -errno.ENOENT
+            self.stat(File(path, b""), c)
+            return 0
+        if number != 56:
+            raise ValueError("Unexpected board syscall")
+        if path == self.port:
+            if case != 7 or c & 3 != 2 or not c & O_CLOEXEC or not c & O_NOFOLLOW:
+                raise ValueError("Unverified receiver reached the command port")
+            self.port_opens += 1
+            entry = File(path, b"", flags=c)
+        else:
+            if c & 3 or not c & O_CLOEXEC:
+                raise ValueError("Board properties must be opened read-only")
+            props = {
+                node + "/compatible": b"other,spi\0" if case == 2 else b"nordic,spicontroller\0",
+                node + "/reg": struct.pack(">I", self.board["chip_select"]) + (b"x" if case == 3 else b""),
+                node + "/spi-max-frequency": struct.pack(">I", self.board["max_hz"]),
+                node + "/nordic,irq-gpio": struct.pack(">III", 1, 64 if case == 4 else self.board["irq_gpio"],
+                                                        self.board["irq_flags"])[:8 if case == 5 else 12],
+            }
+            if path == root and case == 0:
+                return -errno.ENOENT
+            if path in (root, node):
+                entry = File(path, b"", flags=c, mode=0o40755)
+            elif path in props:
+                entry = File(path, props[path], flags=c)
+            else:
+                raise ValueError("Unexpected SPI access " + path)
+        fd = next(i for i in range(9, 69) if i not in self.fd)
+        self.fd[fd] = entry
+        return fd
+
     def syscall(self, number, a, b, c, d, e, f):
+        if number == 64 and a == 69 and c == 4:
+            case, = struct.unpack("<I", self.u.mem_read(b, c))
+            if case != len(self.wiring_cases) or case > 7:
+                raise ValueError("Unexpected SPI test sequence")
+            self.wiring_cases.append(case)
+            return c
+        if number in (56, 78, 79) and self.path(a, b).startswith("/sys/devices/platform/soc/"):
+            return self.check_wiring(number, a, b, c, d)
         if number == 19 and not a and b == O_CLOEXEC | 0o4000:  # eventfd2
             fd = next(i for i in range(70, 80) if i not in self.fd)
             self.fd[fd] = File("anon_inode:[eventfd]", b"", flags=b)
@@ -433,12 +492,6 @@ class QueueGuest(Guest):
             self.u.mem_write(self.radio_base, ring)
             self.ring_updates.append(channel)
             return c
-        if number == 56 and self.path(a, b) == self.port:
-            if c & 3 != 2 or not c & O_CLOEXEC or not c & O_NOFOLLOW:
-                raise ValueError("Unexpected identity port open flags")
-            fd = next(i for i in range(9, 97) if i not in self.fd)
-            self.fd[fd] = File(self.port, b"", flags=c)
-            return fd
         if number in (32, 57, 62, 63, 64) and a in self.fd and self.fd[a].path == self.port:
             if number == 32:
                 if b != 6 or self.locked is not None:
@@ -573,6 +626,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
             "-Wall", "-Wextra", "-Werror", "-fno-rtti", "-nostdinc++", "-nostdlib++",
             "-D_LIBCPP_SUPPORT_XLOCALE_POSIX_L_FALLBACK_H",
             "-Wl,--no-undefined,-z,relro,-z,now,--pack-dyn-relocs=none", *includes, "-L.", "-I", SOURCE]
+    board = command_wiring(sources, command)
+    (work / "vrx_radio_board.h").write_text(wiring_header(board), encoding="ascii")
     declaration = (SOURCE / "IPairing.hal").read_bytes().replace(b"\r\n", b"\n")
     hash_bytes = hashlib.sha256(declaration).digest()
     (work / "vrx_pair_hash.h").write_text(
@@ -634,7 +689,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
 
     def replay(runtime, program):
         runtime[PROGRAM] = program.read_bytes()
-        guest = QueueGuest(runtime, samples, replies, command, producer)
+        guest = QueueGuest(runtime, samples, replies, command, producer, board)
         guest.fd[85] = File("/pair-requests", requests)
         guest.fd[95] = File("/calibration-inputs", calibration_inputs)
         guest.fd[8] = File("/stream-configs", configs)
@@ -648,6 +703,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                 raise ValueError(f"Missing standalone CMS client in {program.name}")
             if 218 <= status <= 233:
                 raise ValueError(f"Pair service transport failed at step {status} in {program.name}")
+            if guest.wiring_cases != list(range(8)) or guest.port_opens != 3:
+                raise ValueError(f"SPI selection failed at {status}: {guest.wiring_cases}, {guest.port_opens}")
             if guest.fd[85].pos != len(requests):
                 raise ValueError(f"Missing foreground pairing requests, status {status}")
             if guest.fd[95].pos != len(calibration_inputs) or len(guest.calibrations) != 2:
@@ -742,6 +799,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                         "wake_without_binding": True, "cancel_before_and_after_write": True,
                         "wrong_ack_blocked": True, "max_window_ns": 120_000_000_000,
                         "controller_firmware_changed": False, "hardware_io": False},
+            "receiver_wiring": {"required": board, "rejected_before_command": len(guest.wiring_cases) - 1,
+                                "live_device_verified": False},
             "identity_port": {"guest_requests": guest.requests, "stock_path": guest.port,
                               "stale_ack_rejected": True, "short_write_not_repeated": True,
                               "targeted_refresh": True, "hardware_io": False},

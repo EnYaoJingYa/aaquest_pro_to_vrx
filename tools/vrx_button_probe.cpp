@@ -123,8 +123,20 @@ constexpr uint32_t imu_mask = 16;
 // The guest supplies S1154 driver responses at the syscall boundary.
 int read_inventory() {
     using R = IdentityPort::Result;
-    auto port = IdentityPort::openS1154();
-    if (!port || port->catalog() || IdentityPort::openS1154()) return 73;
+    using Open = IdentityPort::Open;
+    Open result{};
+    uint32_t scenario = 0;
+    for (const auto expected : {Open::missing_bus, Open::wrong_node, Open::invalid_properties,
+                                Open::invalid_properties, Open::invalid_properties,
+                                Open::invalid_properties, Open::missing_memory}) {
+        if (write(69, &scenario, sizeof(scenario)) != sizeof(scenario) ||
+            IdentityPort::openS1154(&result) || result != expected) return 234;
+        ++scenario;
+    }
+    if (write(69, &scenario, sizeof(scenario)) != sizeof(scenario)) return 235;
+    auto port = IdentityPort::openS1154(&result);
+    if (!port || result != Open::ready || port->catalog() ||
+        IdentityPort::openS1154(&result) || result != Open::locked) return 73;
     auto matches = [&](unsigned mask) {
         bool match = false;
         if (!port->catalog()) return false;

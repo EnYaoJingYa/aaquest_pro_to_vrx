@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from struct import unpack_from
 
 from vrx_sources import BOARD, Sources
@@ -106,3 +107,47 @@ def receiver_wiring(sources: Sources) -> dict:
     if not candidates:
         raise ValueError("No S1154 Nordic wiring")
     return {"base_count": len(bases), "overlay_count": count, "candidates": candidates}
+
+
+def command_wiring(sources: Sources, command: bytes) -> dict:
+    """Bind the only supported factory transport to its actual DTBO candidate."""
+    paths = re.findall(rb"/sys/devices/platform/soc/[0-9a-f]+\.spi/spi_master/spi\d+/spi\d+\.\d+/js(?:mem|request)\0",
+                       command)
+    names = {p.decode("ascii").rstrip("\0").rsplit("/", 1)[1] for p in paths}
+    if names != {"jsmem", "jsrequest"} or len(paths) != 2:
+        raise ValueError("Review Nordic control and shared-memory paths")
+    parent, = {p.decode("ascii").rsplit("/", 1)[0] for p in paths}
+    match = re.fullmatch(r"/sys/devices/platform/soc/([0-9a-f]+)\.spi/spi_master/spi(\d+)/spi\2\.(\d+)", parent)
+    if not match:
+        raise ValueError("Review S1154 SPI master and chip select")
+    spi = "/soc/spi@" + match[1]
+    chip = int(match[3])
+    selected, = [row for row in receiver_wiring(sources)["candidates"]
+                 if row["spi"] == spi and row["chip_select"] == chip]
+    table = sources.source(BOARD + "/partitions/dtbo_b.img").read_bytes()
+    stride, _, offset = unpack_from(">III", table, 12)
+    length, start = unpack_from(">II", table, offset + selected["index"] * stride)
+    nodes = tree(table[start:start+length])
+    child, = [path for path, values in nodes.items()
+              if values.get("compatible") == b"nordic,spicontroller\0"]
+    if child.rsplit("/", 1)[1] != f"nordic@{chip:x}":
+        raise ValueError("Unexpected Nordic DT child")
+    irq = nodes[child]["nordic,irq-gpio"]
+    if len(irq) != 12:
+        raise ValueError("Unexpected Nordic IRQ cell count")
+    return {"directory": parent, "node": spi + "/" + child.rsplit("/", 1)[1],
+            "overlay": selected["index"], "chip_select": chip, "max_hz": selected["max_hz"],
+            "irq_gpio": selected["irq_gpio"], "irq_flags": unpack_from(">I", irq, 8)[0]}
+
+
+def wiring_header(row: dict) -> str:
+    return f"""#pragma once
+namespace vrx::radio {{
+inline constexpr char device[] = "{row['directory']}";
+inline constexpr char node[] = "{row['node']}";
+inline constexpr unsigned chip = {row['chip_select']};
+inline constexpr unsigned max_hz = {row['max_hz']};
+inline constexpr unsigned irq = {row['irq_gpio']};
+inline constexpr unsigned flags = {row['irq_flags']};
+}}
+"""

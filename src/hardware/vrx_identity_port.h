@@ -12,8 +12,10 @@ public:
         timed_out, late_discarded, incomplete, retire_previous
     };
 
-    // Only after confirming the live SPI path and exclusive command ownership.
-    static std::unique_ptr<IdentityPort> openS1154();
+    enum class Open { ready, missing_bus, wrong_node, invalid_properties, missing_memory,
+                      command_unavailable, locked };
+    // The caller must still ensure exclusive access against non-cooperating HALs.
+    static std::unique_ptr<IdentityPort> openS1154(Open* status = nullptr);
     ~IdentityPort();
     IdentityPort(const IdentityPort&) = delete;
     IdentityPort& operator=(const IdentityPort&) = delete;
