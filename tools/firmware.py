@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "toolchain/local/python-ext4")]
 
 import vrx_charger
+import vrx_adbd
 import vrx_camera_modes
 import vrx_tracking
 from vrx_ext4 import Filesystem, attrs, verify_tools
@@ -236,6 +237,7 @@ def system(fs: Filesystem, sources: Sources, config: dict) -> dict:
     if b"ro.apex.updatable=true" not in pro:
         raise ValueError("Unexpected Pro APEX configuration")
     data = vrx_charger.install(fs, sources, data)
+    data, debug = vrx_adbd.install(fs, key, data, config)
     fs.write(prop, data.rstrip(b"\n") + b"\nro.apex.updatable=true\n")
     tracking, _ = ring_profile(sources, config)
     fs.write(vrx_tracking.PROFILE, tracking)
@@ -244,6 +246,7 @@ def system(fs: Filesystem, sources: Sources, config: dict) -> dict:
     result = fs.finish(grow_mib=160)
     result["host_public_key_staged"] = True
     result["early_adb_verified"] = result["root_verified"] = False
+    result["early_usb_debug"] = debug
     return result
 
 

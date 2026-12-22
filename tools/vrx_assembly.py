@@ -15,6 +15,7 @@ from vrx_abi import Imports, inspect_composer, inspect_services
 from vrx_services import sensor_consumers, tracking_comparison
 import vrx_controller
 import vrx_cms
+import vrx_adbd
 import vrx_tracking
 import vrx_camera_modes
 import vrx_camera
@@ -114,13 +115,20 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
             "ro.ovr.timewarpViewportWidth": [["product/etc/build.prop", str(panel["eyes"] * panel["eye_width"])]],
             "ro.device.feature.tracking.default_controller_type": [["odm/etc/build.prop", controller]],
         }
-        for key, expected in requirements.items():
-            if props.get(key) != expected:
-                raise ValueError("Inconsistent cross-partition default: " + key)
         if {v for _, v in props.get("ro.adb.secure", [])} != {"1"}:
             raise ValueError("USB authentication setting mismatch")
         if fs.read("", "system", "/adb_keys") != public_key:
             raise ValueError("Unexpected ADB key")
+        early_usb_debug = vrx_adbd.inspect(fs, sources, public_key, config)
+        requirements.update({
+            "ro.build.type": [["system/system/build.prop", "userdebug"]],
+            "ro.debuggable": [["system/system/build.prop", "1"]],
+            "ro.secure": [["system/system/build.prop", "1"]],
+            "service.adb.root": [["system/system/build.prop", "1"]],
+        })
+        for key, expected in requirements.items():
+            if props.get(key) != expected:
+                raise ValueError("Inconsistent cross-partition default: " + key)
         profile = fs.read("", "system", "/system/etc/trackingservice.cfg")
         actual = re.findall(rb'(?m)^nice_constellation\s*=\s*"(\w+)"$', profile.split(b"[", 1)[0])
         if actual != [controller.lower().encode()]:
@@ -190,6 +198,7 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
             "sensors": sensors, "camera_provider": camera_provider,
             "tracking_clients": tracking, "tracking": tracker, "sources": sources.report(),
             "camera_requests": camera_requests, "camera_observer": camera_observer_report,
+            "early_usb_debug": early_usb_debug,
             "full_vintf_checked": False, "root_verified": False, "camera_timing_verified": False,
             "factory_super_sha256": sources.report()["source_sha256"][factory.SUPER],
         }

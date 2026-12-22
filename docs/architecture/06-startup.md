@@ -69,6 +69,21 @@ P0 用接收器读回左右手绑定、按键与电量，确认联网、时间�
 
 Quest Pro 的 adbd 与 APEX 依赖一起评估。若发布版会强制降权，仅在该系统中集成匹配 Android 12L 的可调试组件，核实签名、启动参数、服务定义、权限域和功能。S1188 只提供调试对照。系统中只注册一个 adbd，单独核实诊断权限，UID 0 本身不保证分区可写。
 
+## P0.5 当前离线装配
+
+`system_b` 已按这套单一调试策略生成，配方和检查位于 [vrx_adbd.py](../../tools/vrx_adbd.py)，SELinux 增量位于 [vrx_adbd.cil](../../src/hardware/vrx_adbd.cil)。以下是镜像内静态事实与离线检查结果，不代表已经上机通过。
+
+| 项目 | 当前装配事实 | 离线检查 | 仍待实机确认 |
+| --- | --- | --- | --- |
+| 构建标识 | `ro.build.type=userdebug`、`ro.debuggable=1`、`ro.secure=1`、`ro.adb.secure=1` | `build`、`assembly` 逐项核对单值 | 开机后的最终 `getprop` |
+| 默认 Root | `/system/build.prop` 设置 `service.adb.root=1`；Android 12L init 在 USB 属性触发前加载该非只读属性，adbd 首次启动即读到 Root 请求 | 构建属性检查；核对 AOSP 12L `PropertyLoadBootDefaults` 与 `adbd` 降权条件 | 指定主机认证后的首次 `adb shell id` |
+| 主机认证 | `/adb_keys` 只含登记的开发机公钥，权限 `0640`、属主 `root:root`、标签 `u:object_r:adb_keys_file:s0`；私钥不在镜像或 Git 中 | 与项目内登记公钥逐字节比较、SHA-256 核对 | 无历史授权主机认证与陌生主机拒绝 |
+| 唯一 adbd | `init.usb.rc` 只保留可覆盖占位服务；`com.android.adbd.apex` 内 `/etc/init.rc` 覆盖为 `/apex/com.android.adbd/bin/adbd --root_seclabel=u:r:su:s0`。系统内无 `/system/bin/adbd`，全部分区只声明一个 `adbd` 服务 | 扫描五分区 `.rc`、读取 APEX 内服务块和单一可执行文件；程序大小 `2,220,144` 字节，SHA-256 `5c3ad2832a18192a39a6a0489776f947852e29c8e2925a2f08dca0d846968bdb` | 开机实际进程路径、服务覆盖、APEX 激活和重启接管 |
+| 权限域 | Pro v74 的 user 策略没有 `adbd → su` 分支。增量只加入 `allow adbd self setcurrent`、`allow adbd su dyntransition`、`typepermissive su`，并把原有针对 `adbd` 的 neverallow 目标收窄为 `domain - su` | `policy` 严格编译退出码 0、冲突 0；全局强制模式未关闭，其他域仍强制执行。`su` 只可由已认证 adbd 进入且镜像内没有通用 `su` 程序，属于 AOSP userdebug 的标准调试域 | 内核装载新策略、`getenforce`、`adbd` 切换域是否实际成功 |
+| USB 与网络默认 | 系统与厂商持久 USB 默认均为 `adb`；S1154 `init.qcom.usb.rc` 在 boot 阶段应用，Pro 的 ConfigFS 与旧路径都在 `sys.usb.config=adb` 时启动 adbd。未设置 TCP、监听地址或 Wi-Fi ADB 默认值 | 检查两条 `start adbd` 触发、厂商属性写入链、全部 `.prop` 中无网络 ADB 默认值；`assembly` 同时检查系统/厂商默认值 | 首次枚举、拔插、休眠唤醒、框架接管后的持续在线 |
+
+`assembly` 将上述结果写入 `early_usb_debug`，并保留 `root_verified=false`、`fresh_boot_verified=false` 与 `device_verified=false`。当前只完成了离线装配和策略验证；`P0.5` 仍需在目标机上完成无历史授权首启、认证后首个 Shell 为 UID 0、陌生主机未授权、保留数据重启、框架接管和网络监听关闭的实测。
+
 ## 什么时候需要下沉到驱动
 
 | 可复现的缺口 | 优先调查位置 | 改动成立的证据 |

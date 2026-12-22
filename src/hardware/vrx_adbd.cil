@@ -1,0 +1,11 @@
+; The Pro v74 platform policy was compiled as a user build and omits the
+; standard AOSP userdebug adbd -> su branch.  Only the enrolled host can
+; authenticate to adbd, and no su executable is installed.  Keep the rest of
+; SELinux enforcing; this is the standard permissive su debug domain used by
+; Android userdebug builds.
+(typeattribute vrx_adbd_dyntransition_targets)
+(typeattributeset vrx_adbd_dyntransition_targets (and (domain ) (not (su ))))
+(allow adbd self (process (setcurrent)))
+(allow adbd su (process (dyntransition)))
+(typepermissive su)
+(neverallow adbd vrx_adbd_dyntransition_targets (process (dyntransition)))
