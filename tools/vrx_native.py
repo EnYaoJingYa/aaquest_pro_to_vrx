@@ -1226,12 +1226,13 @@ def compile_observation(work: Path, sources: Sources, config: dict) -> str:
 
     report["stock_binding_cache"] = cached_bond_evidence(command)
     report["bond_reader"] = check_bond_reader(fresh_bond_reader(command))
-    from vrx_camera_observe import compile_camera_observe, digest as camera_digest
-    camera_data = compile_camera_observe(work)
+    from vrx_camera_observe import compile_camera_observe, digest as camera_digest, inspect_client
+    camera_data = compile_camera_observe(work, sources)
     report["camera_observer"] = {
         "binary": "vrx-camera-observe",
         "bytes": len(camera_data),
         "sha256": camera_digest(camera_data),
+        "client_library": inspect_client(sources),
         "device_access": False,
         "launched_on_device": False,
     }

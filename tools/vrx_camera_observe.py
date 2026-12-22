@@ -35,6 +35,7 @@ def compile_camera_observe(work: Path, sources=None) -> bytes:
             "-fPIE",
             "-pie",
             "-Wl,--no-undefined,-z,relro,-z,now",
+            SOURCE / "vrx_qvr_camera.cpp",
             SOURCE / "vrx_qvr_observe.cpp",
             "-ldl",
             "-o",
@@ -53,3 +54,23 @@ def compile_camera_observe(work: Path, sources=None) -> bytes:
 
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def inspect_client(sources) -> dict:
+    """Verify the locked S1154 vendor library exports the two runtime factories."""
+    from vrx_abi import symbols
+    from vrx_sources import BOARD
+
+    path = "/lib64/libqvrcamera_client.qti.so"
+    data = sources.read(BOARD, "vendor", path)
+    _, exports = symbols(data)
+    required = {"getQvrCameraClientInstance", "getQvrCameraDeviceInstance"}
+    if not required.issubset(exports):
+        raise ValueError("Locked S1154 QVR camera client factories changed")
+    return {
+        "path": path,
+        "bytes": len(data),
+        "sha256": digest(data),
+        "factory_exports": sorted(required),
+        "runtime_loaded": False,
+    }
