@@ -12,6 +12,7 @@ from vrx_vintf import inspect_vintf
 from vrx_charger import inspect_charger
 from vrx_abi import Imports, inspect_composer, inspect_services
 from vrx_services import sensor_consumers, tracking_comparison
+import vrx_controller
 import vrx_tracking
 import vrx_camera_modes
 import vrx_display
@@ -26,6 +27,7 @@ class Assembled:
     """Read back the generated filesystems, refusing mixed targets and stale reports."""
 
     def __init__(self, base: Path, stack: ExitStack, sources: Sources, config: dict):
+        self.readers = stack.enter_context(ExitStack())
         self.volumes = {}
         self.snapshots = {}
         self.images = {}
@@ -34,7 +36,7 @@ class Assembled:
             folder = base / target
             path = folder / (target + ".img")
             receipt = folder / "report.json"
-            factory.stamp(receipt)
+            self.snapshots[receipt] = factory.stamp(receipt)
             report = json.loads(receipt.read_bytes(), object_pairs_hook=factory.unique_fields)
             if (report["target"] != target or report["board"] != config["target"]
                     or report["e2fsck"] != 0 or report["stage"] != "ext4_only"):
@@ -43,7 +45,7 @@ class Assembled:
                 if sources.pins[name]["sha256"] != pin:
                     raise ValueError("Stale source lock: " + name)
             self.snapshots[path] = factory.verify_file(path, report)
-            self.volumes[part] = Volume(stack.enter_context(path.open("rb")))
+            self.volumes[part] = Volume(self.readers.enter_context(path.open("rb")))
             self.images[target] = {"bytes": report["bytes"], "sha256": report["sha256"]}
 
     def volume(self, system: str, partition: str) -> Volume:
@@ -53,10 +55,16 @@ class Assembled:
         with self.volumes[partition].inode_at(path).open() as stream:
             return stream.read()
 
+    def release_images(self):
+        """Release Windows file handles before the long in-memory policy compilation."""
+        self.readers.close()
+        self.volumes.clear()
+        self.finish()
+
     def finish(self):
         for path, stamp in self.snapshots.items():
             if factory.stamp(path) != stamp:
-                raise ValueError("Image changed while reading " + path.name)
+                raise ValueError("Assembly input changed while reading " + str(path))
 
 
 def audit_policy(base: Path, config: dict) -> dict:
@@ -126,10 +134,10 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
             raise ValueError("Unexpected display service override")
         from vrx_head_imu import LIB, PROGRAM
         sensors = sensor_consumers(fs, sources, config)
-        for path in (PROGRAM, LIB):
+        for path in (PROGRAM, LIB, vrx_controller.PROGRAM, *vrx_controller.LIBRARIES):
             row = imports.inspect(fs.read("", "vendor", path), vendor=True)
             if row["missing_libraries"] or row["unresolved"] or row["name_only"]:
-                raise ValueError("Incomplete IMU dependencies for " + path)
+                raise ValueError("Incomplete sensor service dependencies for " + path)
             services["/vendor" + path] = row
         wear = imports.inspect(fs.read("", "system_ext", "/bin/vrx-wear"))
         if wear["missing_libraries"] or wear["unresolved"] or wear["name_only"]:
@@ -139,6 +147,7 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
         tracker = vrx_tracking.inspect(fs, sources, config, imports)
         camera_requests = vrx_camera_modes.inspect(fs, sources, config)
         receiver = radio_inventory(fs, entries)
+        receiver["pairing"] = vrx_controller.inspect(fs, sensors["stanzas"], entries)
         policy = inspect_mappings(fs, sources)
         schedule = inspect_schedule(fs)
         policy.update(compile_policy(fs, sources, audit=False))

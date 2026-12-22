@@ -1,0 +1,6 @@
+service vrx-controller /vendor/bin/hw/vrx-controller
+    class late_start
+    user system
+    group system
+    interface vendor.vrx.hardware.controller@1.0::IPairing default
+    oneshot

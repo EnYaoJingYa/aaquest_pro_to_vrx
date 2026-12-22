@@ -12,7 +12,7 @@ from vrx_vintf import declarations, manifests
 SENSORS = "vendor.oculus.hardware.sensors"
 WRAPPER = "libvrsensors-hidlwrapper.so"
 CLIENTS = ("trackingservice", "calibrationserver", "mrsystemservice", "cameramuxmodeservice")
-BOARD_RC = ("vrx-imu", "qvrd_vndr", "vendor.shadowcreator.hardware.nordic@1.0-service",
+BOARD_RC = ("vrx-imu", "vrx-controller", "qvrd_vndr", "vendor.shadowcreator.hardware.nordic@1.0-service",
             "android.hardware.camera.provider@2.4-service_64", "android.hardware.sensors@2.0-service-multihal")
 # A reference to a factory or constructor does not establish that a service got called.
 FACTORIES = {

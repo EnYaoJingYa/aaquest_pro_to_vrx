@@ -109,9 +109,11 @@ def system_ext(fs: Filesystem, sources: Sources, config: dict) -> dict:
 
 def install_vendor_labels(fs: Filesystem) -> None:
     """Combine changes from board services before writing each shared label file."""
-    from vrx_head_imu import CONTEXTS
+    from vrx_head_imu import CONTEXTS as imu
+    from vrx_controller import CONTEXTS as controller
     from vrx_radio import HW_LABELS, receiver_labels
-    for kind, rules in CONTEXTS.items():
+    for kind in sorted(imu.keys() | controller.keys()):
+        rules = [*imu.get(kind, ()), *controller.get(kind, ())]
         path = "/etc/selinux/vendor_" + kind + "_contexts"
         labels = fs.original(path).rstrip(b"\n") + b"\n"
         if path == HW_LABELS:
@@ -124,7 +126,7 @@ def install_vendor_labels(fs: Filesystem) -> None:
 
 
 def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
-    """Install USB defaults and an on-demand, read-only receiver diagnostic."""
+    """Install board services, the controller owner and the on-demand receiver diagnostic."""
     from vrx_native import OBSERVER, compile_observer, ndk
     from vrx_radio import select_receiver
     from vrx_services import QVR_RC, acquisition_rc
@@ -150,13 +152,15 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
     install_manifest(fs, sources)
     from vrx_head_imu import install as install_imu
     imu = install_imu(fs, sources, config)
+    from vrx_controller import install as install_controller
+    controller = install_controller(fs, sources, config)
     metadata = attrs(fs.volume.inode_at("/bin/controller_service_test"))
     if metadata != (0, 2000, 0o100755, b"u:object_r:vendor_file:s0\0"):
         raise ValueError("Unexpected vendor executable metadata")
     fs.write("/bin/" + OBSERVER, compile_observer(fs.work, sources), metadata)
     result = fs.finish()
     result.update(display=display, policy_api=api, usb_default="adb", existing_userdata_verified=False, compiler=ndk.NDK, imu=imu,
-                  nordic_observer={"binary": "/vendor/bin/" + OBSERVER, "autostart": False,
+                  controller=controller, nordic_observer={"binary": "/vendor/bin/" + OBSERVER, "autostart": False,
                                    "receiver_time": "CLOCK_BOOTTIME", "output_time": "CLOCK_MONOTONIC",
                                    "device_verified": False})
     return result

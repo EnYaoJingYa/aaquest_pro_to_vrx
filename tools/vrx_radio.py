@@ -91,7 +91,10 @@ def radio_inventory(fs, entries: set[str]) -> dict:
                        for line in hw_labels.splitlines())):
         raise ValueError("Nordic VINTF or hwservice context mismatch")
     observer = "/bin/" + OBSERVER
-    roots = [observer, CLIENT, "/lib64/libnordic_command.so"]
+    from vrx_controller import PROGRAM
+    if not clients or clients[1].split() != ["vrx_controller"]:
+        raise ValueError("Unexpected Nordic client attribute")
+    roots = [PROGRAM, observer, CLIENT, "/lib64/libnordic_command.so"]
     for path, digest in NORDIC_ABI.items():
         if hashlib.sha256(fs.read("", "vendor", path)).hexdigest() != digest:
             raise ValueError("Installed Nordic ABI differs from the reader: " + path)

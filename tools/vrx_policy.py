@@ -104,6 +104,8 @@ def media_contexts(sources, contexts: bytes) -> bytes:
 # The Pro platform has no Lenovo dpmd, automotive CAN bus consumer or
 # application-based calibration reader. No domain substitutes for those apps.
 OBSOLETE_GRANTS = (
+    # Only the receiver owner and stock Nordic HAL access the command slot.
+    "(allow system_app_30_0 vendor_nordic_sysfs_node (file (read write getattr open)))",
     # No Lenovo telephony APK or dpmd daemon owns these properties on v74.
     "(allow vendor_qtelephony_30_0 vendor_persist_camera_prop_30_0 (file (read getattr map open)))",
     "(allow vendor_dpmd_30_0 vendor_persist_dpm_prop_30_0 (file (read getattr map open)))",
@@ -125,7 +127,7 @@ def retire_grants(policy: bytes) -> bytes:
     old = b"(typeattributeset vendor_hal_nordic_client (system_app_30_0 vendor_nordic_app))\n"
     if lines.count(old) != 1 or any(lines.count(line + b"\n") != 1 for line in remove):
         raise ValueError("Unexpected board client policy")
-    lines[lines.index(old)] = b"(typeattributeset vendor_hal_nordic_client (system_app_30_0))\n"
+    lines[lines.index(old)] = b"(typeattributeset vendor_hal_nordic_client (vrx_controller))\n"
     retired = [line for line in lines if line.startswith(b"(allow vendor_nordic_app ")]
     if len(retired) != 7:
         raise ValueError("Unexpected controller application grants")
@@ -155,6 +157,7 @@ def install_vendor_policy(fs, sources) -> dict:
     props = BASE + "vendor_property_contexts"
     fs.write(props, media_contexts(sources, fs.original(props)))
     fs.write(path, retire_grants(narrowed).rstrip(b"\n") + b"\n" + declaration.encode() + classes
+             + (SOURCE / "vrx_controller.cil").read_bytes()
              + (SOURCE / "vrx_imu.cil").read_bytes())
     return api
 
@@ -267,7 +270,7 @@ def inspect_board_policy(fs, sources, vendor: bytes) -> dict:
             raise ValueError("Media property collision: " + part)
     if (b"domain=vendor_nordic_app" in fs.read("", "vendor", BASE + "vendor_seapp_contexts")
             or b"(allow vendor_nordic_app " in vendor
-            or b"(typeattributeset vendor_hal_nordic_client (system_app_30_0))" not in vendor
+            or b"(typeattributeset vendor_hal_nordic_client (vrx_controller))" not in vendor
             or any(line.encode() in vendor for line in OBSOLETE_GRANTS)):
         raise ValueError("Obsolete board application grant")
     for path in ("/bin/dpmd", "/etc/init/dpmd.rc"):
@@ -374,6 +377,7 @@ def compile_policy(fs, sources, *, audit: bool) -> dict:
     # Init's normal split-policy compilation and the independent engineering
     # assertions are distinct. Neither result is installed in any partition.
     init = original("/system/bin/init")
+    fs.release_images()
     offsets = (0x1112b, 0x210b3, 0x1dfa8, 0x18175, 0x131a3, 0x1b966, 0x1fead,
                0x1422f, 0x1a2cf, 0x19ecb)
     literals = [init[offset:init.index(b"\0", offset)].decode("ascii") for offset in offsets]
