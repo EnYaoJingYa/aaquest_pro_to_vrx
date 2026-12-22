@@ -140,6 +140,8 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
         raise ValueError("Unexpected USB configuration chain")
     fs.write(path, data.rstrip(b"\n") + b"\npersist.vendor.usb.config=adb\n")
     select_receiver(fs)
+    from vrx_display import install as install_display
+    display = install_display(fs, sources)
     install_vendor_labels(fs)
     fs.write(QVR_RC, acquisition_rc(sources))
     api = install_vendor_policy(fs, sources)
@@ -153,7 +155,7 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
         raise ValueError("Unexpected vendor executable metadata")
     fs.write("/bin/" + OBSERVER, compile_observer(fs.work, sources), metadata)
     result = fs.finish()
-    result.update(policy_api=api, usb_default="adb", existing_userdata_verified=False, compiler=ndk.NDK, imu=imu,
+    result.update(display=display, policy_api=api, usb_default="adb", existing_userdata_verified=False, compiler=ndk.NDK, imu=imu,
                   nordic_observer={"binary": "/vendor/bin/" + OBSERVER, "autostart": False,
                                    "receiver_time": "CLOCK_BOOTTIME", "output_time": "CLOCK_MONOTONIC",
                                    "device_verified": False})

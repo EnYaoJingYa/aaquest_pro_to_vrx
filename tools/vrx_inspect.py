@@ -87,7 +87,11 @@ def display_startup(sources: Sources) -> dict:
         entries[service[1]] = {"source": source + "/" + partition + path, "binary": service[2],
                                "init_rules": [" ".join(row) for row in rows if row[0] in (
                                    "class", "writepid", "task_profiles", "onrestart", "disabled")]}
-    return {"original_services": entries, "physical_scan_verified": False, "present_fences_measured": False}
+    from vrx_display import FLINGER, period_sources
+    period = period_sources(sources.read(PRO, "system", FLINGER),
+                            sources.read(PRO, "system", "/system/lib64/android.hardware.graphics.composer@2.4.so"))
+    return {"original_services": entries, "period_selection": period,
+            "physical_scan_verified": False, "present_fences_measured": False}
 
 
 def tracking_modes(sources: Sources, system: str) -> dict:

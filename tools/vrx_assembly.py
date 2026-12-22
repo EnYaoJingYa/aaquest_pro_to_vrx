@@ -14,6 +14,7 @@ from vrx_abi import Imports, inspect_composer, inspect_services
 from vrx_services import sensor_consumers, tracking_comparison
 import vrx_tracking
 import vrx_camera_modes
+import vrx_display
 from vrx_radio import radio_inventory
 from vrx_policy import compile_policy, inspect_mappings
 from vrx_schedule import inspect_schedule
@@ -120,6 +121,9 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
         charger = inspect_charger(fs, sources, props, imports)
         services = inspect_services(fs, imports)
         composer = inspect_composer(fs, sources, services)
+        composer["selection"] = vrx_display.inspect(fs, sources)
+        if {"debug.sf.hwc_service_name", "ro.ovr.hwc_service_name"} & props.keys():
+            raise ValueError("Unexpected display service override")
         from vrx_head_imu import LIB, PROGRAM
         sensors = sensor_consumers(fs, sources, config)
         for path in (PROGRAM, LIB):
