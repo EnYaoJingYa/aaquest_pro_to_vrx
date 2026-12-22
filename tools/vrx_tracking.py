@@ -53,6 +53,16 @@ def selected(sources, config) -> dict[str, bytes]:
     return bundle
 
 
+def product_properties(data: bytes) -> bytes:
+    """Remove the property that used to launch the retired Pro sensorproxy."""
+    line = b"persist.ovr.enable.sensorproxy=true\n"
+    lines = data.splitlines(keepends=True)
+    if lines.count(line) != 1:
+        raise ValueError("Unexpected Pro sensorproxy property")
+    lines.remove(line)
+    return b"".join(lines)
+
+
 def install(fs, sources, config) -> dict:
     bundle = selected(sources, config)
     if b"FaceEyeTrackingLedProvider14createProvider" not in fs.original("/bin/sensorproxy"):

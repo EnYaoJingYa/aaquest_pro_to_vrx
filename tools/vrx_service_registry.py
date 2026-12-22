@@ -99,6 +99,15 @@ def _manifest_present(fs, path: str) -> bool:
     return False
 
 
+def _properties(data: bytes) -> dict[str, list[str]]:
+    result = {}
+    for line in data.decode("utf-8", errors="replace").splitlines():
+        key, sep, value = line.partition("=")
+        if sep and not line.startswith("#"):
+            result.setdefault(key, []).append(value)
+    return result
+
+
 def inspect(fs, sources, config: dict, board: dict, framework: dict, interfaces: dict) -> dict:
     """Require one owner per provided interface and reject excluded hardware paths."""
     from vrx_tracking import endpoints
@@ -194,6 +203,16 @@ def inspect(fs, sources, config: dict, board: dict, framework: dict, interfaces:
         except FileNotFoundError:
             continue
         raise ValueError("Excluded hardware binary present: " + path)
+    excluded_properties = set(registry["excluded_properties"])
+    for part in PARTS:
+        for path, inode in tree(fs.volume("", part)):
+            if not path.endswith(".prop") or inode.i_mode.value >> 12 != 8:
+                continue
+            with inode.open() as stream:
+                props = _properties(stream.read())
+            for key in excluded_properties:
+                if any(value for value in props.get(key, [])):
+                    raise ValueError(f"Excluded property remains in {part}{path}: {key}")
 
     tracking = registry["tracking_framework"]
     installed_manifest = fs.read("", "system_ext", "/etc/vintf/manifest/tracking_manifest.xml")
@@ -225,6 +244,7 @@ def inspect(fs, sources, config: dict, board: dict, framework: dict, interfaces:
         "not_provided": not_provided,
         "excluded_services": [item["name"] for item in registry["excluded_services"]],
         "excluded_init_references": 0,
+        "excluded_property_references": 0,
         "tracking_framework": {
             "source": tracking["source"], "retained": sorted(installed),
             "removed_vs_pro": sorted(removed), "matches_registry": True,

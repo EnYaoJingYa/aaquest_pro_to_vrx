@@ -67,6 +67,7 @@ def product(fs: Filesystem, sources: Sources, config: dict) -> dict:
     prop = "/etc/build.prop"
     data = without_usb_override(fs.original(prop))
     data = vrx_charger.product_config(fs, data)
+    data = vrx_tracking.product_properties(data)
     fs.write(prop, change_property(data, "ro.ovr.timewarpViewportWidth", "3600", str(width)))
     for feature in config["unsupported_features"]:
         path = f"/etc/permissions/{feature}.xml"

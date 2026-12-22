@@ -27,7 +27,7 @@
 | `vrx-controller` | `vendor` | `vendor.oculus.hardware.sensors@1.0::IControllerProvider/default` 与私有 `vendor.vrx.hardware.controller@1.0::IPairing/default` | `class hal`；`oneshot`；`no-restart` |
 | `vrx-wear` | `system_ext` | `vendor.oculus.hardware.sensors_java@1.0::IPowerstate/default` | `class late_start`；`oneshot`；`no-restart` |
 
-`IExternalTimingProvider`、`IMag`、`IIad`、`IZapper`、`IFaceEyeTrackingLed` 和 `IDock` 在注册表中明确为不提供：不得出现 init service、VINTF 声明或伪造实现。Pro 的共享传感器进程 `vendor.oculus.sensors-hal-1-0`、IAD 服务、`sensorproxy` 和磁吸底座服务及其二进制禁止回流；装配检查扫描全部分区 `.rc`，拒绝启动、停止、重启、`wait_for_prop` 或其他引用。四个现有提供者都设置 `oneshot` 且没有 `onrestart`，避免缺失硬件引发校准、MR、追踪或代理的连锁重启。设备端逐进程打开、停用和注册仍待实测。
+`IExternalTimingProvider`、`IMag`、`IIad`、`IZapper`、`IFaceEyeTrackingLed` 和 `IDock` 在注册表中明确为不提供：不得出现 init service、VINTF 声明或伪造实现。Pro 的共享传感器进程 `vendor.oculus.sensors-hal-1-0`、IAD 服务、`sensorproxy` 和磁吸底座服务及其二进制、`persist.ovr.enable.sensorproxy` 属性禁止回流；装配检查扫描全部分区 `.rc` 和 `.prop`，拒绝启动、停止、重启、`wait_for_prop` 或其他引用。四个现有提供者都设置 `oneshot` 且没有 `onrestart`，避免缺失硬件引发校准、MR、追踪或代理的连锁重启。设备端逐进程打开、停用和注册仍待实测。
 
 ### 佩戴状态
 

@@ -179,6 +179,9 @@
       "reason": "Pro magnetic charging dock service; VRX uses USB-C charging."
     }
   ],
+  "excluded_properties": [
+    "persist.ovr.enable.sensorproxy"
+  ],
   "forbidden_binaries": [
     "/system_ext/bin/sensorproxy",
     "/odm/bin/hw/vendor.oculus.hardware.sensors@1.0-service",
