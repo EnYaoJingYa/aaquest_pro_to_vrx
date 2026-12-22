@@ -155,6 +155,10 @@ def radio_inventory(fs, entries: set[str], sources) -> dict:
         required = sorted({name for deps in dependencies.values() for name in deps})
         if b"hal_nordic_client_get_memory\0" not in fs.read("", "vendor", observer):
             raise ValueError("Nordic observer missing client entry")
+        client = fs.read("", "vendor", CLIENT)
+        if (b"hal_nordic_client_get_memory\0" not in client or
+                b"hal_nordic_client_set_vibration\0" not in client):
+            raise ValueError("Nordic client ABI missing required entry")
         return {
             "bond_reader": check_bond_reader(command),
             "services": services, "observer": observer, "excluded_vendor_apps": list(LEGACY_APPS),

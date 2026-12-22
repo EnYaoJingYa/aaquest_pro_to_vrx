@@ -94,6 +94,36 @@ STREAMING_METHODS = (
 )
 
 
+def haptic_evidence(sources: Sources) -> dict:
+    """Verify the S1154 test images encode both hands and a 100 ms envelope."""
+    service = sources.read(BOARD, "vendor", "/bin/controller_service_test")
+    fragment = sources.read(BOARD, "vendor", "/bin/controller_test_fragment")
+    if (struct.unpack_from("<I", service, 0x302c)[0] != 0xf9405f89 or
+            struct.unpack_from("<I", service, 0x3030)[0] != 0x529fe1c1 or
+            struct.unpack_from("<I", service, 0x3038)[0] != 0x72b04001):
+        raise ValueError("S1154 haptic service-test reference changed")
+    if (struct.unpack_from("<I", fragment, 0x14b34)[0] != 0x529fe188 or
+            struct.unpack_from("<I", fragment, 0x14b40)[0] != 0x72b04008 or
+            struct.unpack_from("<I", fragment, 0x14b4c)[0] != 0x3200010a or
+            struct.unpack_from("<I", fragment, 0x14b50)[0] != 0x321f0108):
+        raise ValueError("S1154 haptic fragment reference changed")
+    return {
+        "left_full_100ms": "0x8200ff0d",
+        "right_full_100ms": "0x8200ff0e",
+        "duration_quantum_ms": 100,
+        "maximum_duration_ms": 3100,
+        "simple_pulse_ms": 100,
+        "supported": ["setSimpleHaptics", "setBufferedHaptics"],
+        "unsupported": ["setMultiSimpleHaptics", "appendBufferedHaptics",
+                        "appendPCMHaptics", "setForceFeedbackProfile"],
+        "buffered_waveform_replayed": False,
+        "reference": ["/vendor/bin/controller_service_test",
+                      "/vendor/bin/controller_test_fragment"],
+        "hardware_motor_verified": False,
+        "hardware_stop_verified": False,
+    }
+
+
 def stream_configs(sources: Sources) -> tuple[bytes, dict]:
     """Run the pinned v74 wrapper from preparation through virtual dispatch."""
     from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
@@ -689,7 +719,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                SOURCE / "vrx_button_queue.cpp", SOURCE / "vrx_nordic_session.cpp",
                SOURCE / "vrx_controller_provider.cpp", SOURCE / "vrx_controller_calibration.cpp",
                SOURCE / "vrx_calibration_reply.cpp", SOURCE / "vrx_receiver_loop.cpp",
-               SOURCE / "vrx_input_encoder.cpp"]
+               SOURCE / "vrx_input_encoder.cpp", SOURCE / "vrx_haptics.cpp"]
     links = ["-l:" + core.name, "-l:" + TRANSPORT, "-lfmq", "-lhidlbase", "-lutils", "-lcutils", "-lbase",
              "-l:libc++.so", "-llog", "-ldl", "-lm"]
     library = core.with_name("libvrx_controller.so")
@@ -813,7 +843,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
             "imu": {"records": len(fixtures), "wire_bytes": 96, "full_retries": len(fixtures) - 2,
                     "interrupted_wakes": 2, "wake_calls": guest.imu_wakes, "synthetic_timing": True,
                     "calibrated": False, "physical_device": False},
-            "session": {"factory_client_loaded": True, "client_functions_resolved": ["get_memory", "start", "close"],
+            "session": {"factory_client_loaded": True,
+                        "client_functions_resolved": ["get_memory", "start", "close", "set_vibration"],
                         "receiver_order": guest.ring_updates, "history_skipped_after_resume": True,
                         "full_rediscovery_after_pause": True,
                         "bound_masks": [17, 1, 16, 0], "single_hand_retirement": True,
@@ -858,6 +889,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                               "timestamp_source": "converted_s1154_receiver_timestamp",
                               "imu_published": False, "imu_calibration_required": True,
                               "physical_timing_verified": False},
+            "haptics": haptic_evidence(sources),
             "receiver_wiring": {"required": board, "rejected_before_command": len(guest.wiring_cases) - 1,
                                 "live_device_verified": False},
             "identity_port": {"guest_requests": guest.requests, "stock_path": guest.port,

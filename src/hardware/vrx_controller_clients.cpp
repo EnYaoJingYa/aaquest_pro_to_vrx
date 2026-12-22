@@ -106,6 +106,14 @@ bool ControllerClients::disable(uint64_t cookie, uint64_t address) {
     return true;
 }
 
+bool ControllerClients::enabled(uint64_t cookie, const ControllerBinding& binding) {
+    std::lock_guard hold(registry->lock);
+    auto* c = callerLocked(cookie);
+    if (!c || binding.channel > 1 || !binding.address || !binding.epoch) return false;
+    const auto& hand = c->hands[binding.channel];
+    return hand.address == binding.address && hand.epoch == binding.epoch;
+}
+
 bool ControllerClients::dispose(uint64_t cookie) {
     std::list<Subscriber> retired;
     {

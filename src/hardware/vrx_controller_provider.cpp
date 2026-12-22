@@ -1,5 +1,7 @@
 #include "vrx_controller_provider.h"
+#include "vrx_haptics.h"
 #include <android/log.h>
+#include <cmath>
 
 namespace {
 using namespace vendor::oculus::hardware::sensors::V1_0;
@@ -27,6 +29,12 @@ class ControllerStreamingClient final : public IControllerStreamingClient {
         // reply. Reject stale requests without reporting an IPC failure.
         __android_log_write(ANDROID_LOG_WARN, "VrxController", "Ignored inactive stream request");
         return {};
+    }
+
+    Return<bool> haptic(const ControllerAddr& addr, uint32_t duration_ms, uint8_t intensity) {
+        auto session = owner.lock();
+        if (!session || !session->haptic(cookie, addr.value, duration_ms, intensity)) return false;
+        return true;
     }
 
 public:
@@ -84,10 +92,25 @@ public:
         return {};
     }
     Return<bool> setTransmitPowerBoost(int8_t) override { return false; }
-    Return<bool> setSimpleHaptics(const ControllerAddr&, uint8_t) override { return false; }
+    Return<bool> setSimpleHaptics(const ControllerAddr& addr, uint8_t intensity) override {
+        return haptic(addr, intensity ? vrx::ControllerHaptics::kSimplePulseMs : 0u, intensity);
+    }
     Return<bool> setMultiSimpleHaptics(const ControllerAddr&, const Intensities&) override { return false; }
-    Return<bool> setBufferedHaptics(const ControllerAddr&, double, uint8_t, bool,
-                                    const hidl_vec<uint8_t>&) override { return false; }
+    Return<bool> setBufferedHaptics(const ControllerAddr& addr, double duration_seconds,
+                                    uint8_t amplitude, bool,
+                                    const hidl_vec<uint8_t>&) override {
+        if (!std::isfinite(duration_seconds) || duration_seconds < 0.0 ||
+            duration_seconds > 3.1) return false;
+        uint32_t duration_ms = 0;
+        if (amplitude && duration_seconds > 0.0) {
+            // The S1154 command takes 100 ms quanta. Round up so a positive
+            // buffered request is not silently shortened below one quantum.
+            const int quanta = int(std::ceil(duration_seconds * 10.0 - 1e-9));
+            if (quanta < 1 || quanta > 31) return false;
+            duration_ms = uint32_t(quanta) * vrx::ControllerHaptics::kQuantumMs;
+        }
+        return haptic(addr, duration_ms, amplitude);
+    }
     Return<bool> appendBufferedHaptics(const ControllerAddr&, uint8_t,
                                        const hidl_vec<uint8_t>&) override { return false; }
     Return<bool> appendPCMHaptics(const ControllerAddr&, const hidl_vec<int8_t>&) override { return false; }

@@ -4,6 +4,7 @@
 #include "vrx_controller_provider.h"
 #include "vrx_pair_service.h"
 #include "vrx_input_encoder.h"
+#include "vrx_haptics.h"
 #include "vrx_pair_hash.h"
 #include <android/hidl/base/1.0/BpHwBase.h>
 #include <android/hidl/manager/1.0/IServiceManager.h>
@@ -56,6 +57,26 @@ struct Sample {
     VrxButtonData expected;
 };
 static_assert(sizeof(VrxReceiver) == 112 && sizeof(Sample) == 440);
+
+struct HapticProbe {
+    unsigned calls = 0;
+    uint32_t last = 0;
+    int result = 0;
+};
+static HapticProbe haptic_probe;
+
+int haptics_contract() {
+    using H = ControllerHaptics;
+    uint32_t word = 0;
+    if (!H::encode(0, 100, 255, word) || word != 0x8200ff0du) return 249;
+    if (!H::encode(1, 100, 255, word) || word != 0x8200ff0eu) return 249;
+    if (!H::encode(0, 0, 255, word) || word != 0x82000005u) return 249;
+    if (!H::encode(1, 250, 0, word) || word != 0x82000006u) return 249;
+    if (!H::encode(0, 200, 255, word) || word != 0x8200ff15u) return 249;
+    if (!H::encode(1, 3100, 255, word) || word != 0x8200fffeu) return 249;
+    return H::encode(2, 100, 255, word) || H::encode(0, 3101, 255, word) ||
+           H::encode(0, UINT32_MAX, 255, word) ? 249 : 0;
+}
 
 int input_encoder_contract() {
     ControllerInputEncoder encoder;
@@ -1084,6 +1105,11 @@ int receiver_lifecycle() {
         [](int* fd, int* size) { *fd = dup(90); *size = kVrxNordicBytes; },
         []() { ++starts; return hint; },
         []() { ++stops; return 0; },
+        [](int command) {
+            ++haptic_probe.calls;
+            haptic_probe.last = static_cast<uint32_t>(command);
+            return haptic_probe.result;
+        },
     };
     for (int fd : {65, 66, 67}) {
         std::shared_ptr<NordicSession> first = NordicSession::create(api);
@@ -1126,6 +1152,43 @@ int receiver_lifecycle() {
     if (!unsupported_host(server)) return 240;
     Subscriptions subscriptions;
     if (int failure = subscriptions.open(*provider)) return failure;
+    {
+        auto accepted = [](const sensors::Return<bool>& result) {
+            return result.isOk() && bool(result);
+        };
+        const sensors::hidl_vec<uint8_t> no_samples;
+        haptic_probe = {};
+        if (accepted(subscriptions.one->setSimpleHaptics(subscriptions.left, 255)) ||
+            haptic_probe.calls) return 255;
+        if (!accepted(subscriptions.one->setSimpleHaptics(subscriptions.right, 255)) ||
+            haptic_probe.calls != 1 || haptic_probe.last != 0x8200ff0e) return 255;
+        if (!accepted(subscriptions.two->setSimpleHaptics(subscriptions.left, 255)) ||
+            haptic_probe.calls != 2 || haptic_probe.last != 0x8200ff0d) return 255;
+        if (!accepted(subscriptions.two->setBufferedHaptics(
+                subscriptions.right, 0.25, 255, true, no_samples)) ||
+            haptic_probe.calls != 3 || haptic_probe.last != 0x8200ff1e) return 255;
+        if (!accepted(subscriptions.two->setBufferedHaptics(
+                subscriptions.left, 0.16, 128, false, no_samples)) ||
+            haptic_probe.calls != 4 || haptic_probe.last != 0x82008815) return 255;
+        if (!accepted(subscriptions.two->setBufferedHaptics(
+                subscriptions.left, 0.0, 255, false, no_samples)) ||
+            haptic_probe.calls != 5 || haptic_probe.last != 0x82000005) return 255;
+        if (!accepted(subscriptions.two->setSimpleHaptics(subscriptions.right, 0)) ||
+            haptic_probe.calls != 6 || haptic_probe.last != 0x82000006) return 255;
+        for (double duration : {-0.1, 3.2, __builtin_nan(""), __builtin_inf()}) {
+            if (accepted(subscriptions.two->setBufferedHaptics(
+                    subscriptions.left, duration, 255, false, no_samples)) ||
+                haptic_probe.calls != 6) return 255;
+        }
+        haptic_probe.result = -1;
+        if (accepted(subscriptions.two->setSimpleHaptics(subscriptions.right, 255)) ||
+            haptic_probe.calls != 7 || haptic_probe.last != 0x8200ff0e) return 255;
+        haptic_probe.result = 0;
+        if (!subscriptions.command(subscriptions.one, 4, subscriptions.right) ||
+            accepted(subscriptions.one->setSimpleHaptics(subscriptions.right, 255)) ||
+            haptic_probe.calls != 7 ||
+            !subscriptions.one->enable(subscriptions.right).isOk()) return 255;
+    }
     unsigned bound = 3;
     auto connected = [&] {
         unsigned bits = 0, seen = 0, calls = 0;
@@ -1498,10 +1561,11 @@ int backpressure(Sample left, Sample right) {
 }
 
 int main() {
+    if (const int status = haptics_contract()) return status;
     if (const int status = input_encoder_contract()) return status;
     // Resolve the actual S1154 client symbols. No kernel Binder or device IO.
     const auto factory = NordicApi::load();
-    if (!factory.memory || !factory.start || !factory.stop) return 95;
+    if (!factory.memory || !factory.start || !factory.stop || !factory.vibrate) return 95;
     for (unsigned side : {0u, 1u}) {
         struct { uint32_t length, channel; uint64_t address; } header;
         if (read(95, &header, sizeof(header)) != sizeof(header) ||

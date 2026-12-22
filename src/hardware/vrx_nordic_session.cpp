@@ -1,4 +1,5 @@
 #include "vrx_nordic_session.h"
+#include "vrx_haptics.h"
 #include <dlfcn.h>
 #include <linux/ashmem.h>
 #include <sys/ioctl.h>
@@ -13,7 +14,8 @@ NordicApi NordicApi::load() {
     if (!handle) return {};
     return {reinterpret_cast<decltype(memory)>(dlsym(handle, "hal_nordic_client_get_memory")),
             reinterpret_cast<decltype(start)>(dlsym(handle, "hal_nordic_client_start")),
-            reinterpret_cast<decltype(stop)>(dlsym(handle, "hal_nordic_client_close"))};
+            reinterpret_cast<decltype(stop)>(dlsym(handle, "hal_nordic_client_close")),
+            reinterpret_cast<decltype(vibrate)>(dlsym(handle, "hal_nordic_client_set_vibration"))};
 }
 
 std::unique_ptr<NordicSession> NordicSession::create(NordicApi api, IdentityPort::Open* port_status) {
@@ -187,10 +189,25 @@ int NordicSession::publish(unsigned channel, const VrxHandFrame& frame, const St
     return kOk;
 }
 
+bool NordicSession::haptic(uint64_t cookie, uint64_t address, uint32_t duration_ms, uint8_t intensity) {
+    if (!api.vibrate || !ready.load(std::memory_order_acquire) || !catalog()) return false;
+    ControllerBinding binding;
+    if (!catalog()->resolve(address, binding) || !clients.enabled(cookie, binding)) return false;
+    uint32_t command = 0;
+    if (!ControllerHaptics::encode(binding.channel, duration_ms, intensity, command)) return false;
+    ControllerBinding after;
+    if (!ready.load(std::memory_order_acquire) || !catalog()->resolve(address, after) ||
+        after.channel != binding.channel || after.epoch != binding.epoch ||
+        !clients.enabled(cookie, after)) return false;
+    // No registry or catalog lock crosses the HIDL call. A suspend can still
+    // race one already-admitted, bounded hardware command.
+    return api.vibrate(static_cast<int>(command)) >= 0;
+}
+
 NordicSession::Result NordicSession::pause(VrxEdges (&cancel)[2]) {
     if (pairing()) return Result::busy;
     management.clear();
-    ready = false;
+    ready.store(false, std::memory_order_release);
     verified = false;
     if (catalog()) catalog()->hold(3);
     for (unsigned c = 0; c < 2; ++c) {

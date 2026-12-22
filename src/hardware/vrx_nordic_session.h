@@ -3,6 +3,7 @@
 #include "vrx_identity_port.h"
 #include "vrx_management.h"
 #include "vrx_pair_client.h"
+#include <atomic>
 
 namespace vrx {
 namespace pairing {
@@ -21,6 +22,7 @@ struct NordicApi {
     void (*memory)(int*, int*);
     int (*start)();
     int (*stop)();
+    int (*vibrate)(int);
     static NordicApi load();
 };
 
@@ -76,6 +78,9 @@ public:
     const VrxHandStream* stream(unsigned channel) const;
     int publish(unsigned channel, const VrxHandFrame& frame, const StreamSample& sample,
                 Dispatch& report);
+    // Only a streaming client that enabled this exact binding may drive the
+    // target hand's motor. No Binder or catalog locks are held during I/O.
+    bool haptic(uint64_t cookie, uint64_t address, uint32_t duration_ms, uint8_t intensity);
 
 private:
     friend class pairing::Channel;
@@ -106,6 +111,6 @@ private:
     uint64_t generation = 0;
     bool verified = false;
     bool started = false;
-    bool ready = false;
+    std::atomic<bool> ready{false};
 };
 }  // namespace vrx
