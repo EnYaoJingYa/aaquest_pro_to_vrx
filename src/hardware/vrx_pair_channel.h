@@ -32,7 +32,7 @@ Startup initialInventory(NordicSession& owner, int stop_fd, uint64_t interval_ns
 struct Action;
 struct Doorbell;
 struct ControlReport {
-    enum class End { invalid, stopped, wait_error, drain_pending };
+    enum class End { invalid, stopped, wait_error, drain_pending, completed, stream_error, inventory_error };
     End end = End::invalid;
     Result last = Result::stale;
     uint64_t completed = 0;
@@ -46,8 +46,12 @@ public:
     explicit Channel(std::shared_ptr<NordicSession> receiver);
     // A stop closes admission. If an untagged reply is still outstanding,
     // retain this owner and call runIdle again to finish draining it.
-    ControlReport runIdle(int stop_fd, uint64_t interval_ns, uint64_t command_timeout_ns);
-    ReceiverReport runReceiver(int stop_fd, uint64_t interval_ns, ReceiverEncoder& encoder);
+    ControlReport runIdle(int stop_fd, uint64_t interval_ns, uint64_t command_timeout_ns,
+                          bool return_after_action = false);
+    ReceiverReport runReceiver(int stop_fd, uint64_t interval_ns, ReceiverEncoder* encoder);
+    // Only the receiver thread may enter this control/observation loop.
+    ControlReport run(int stop_fd, uint64_t command_poll_ns, uint64_t command_timeout_ns,
+                      uint64_t observation_poll_ns, ReceiverEncoder* encoder);
 private:
     Result advance(uint64_t command_timeout_ns);
     int wait(int stop_fd, const timespec* delay, bool consume_notice = true);

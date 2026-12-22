@@ -66,6 +66,15 @@ flowchart TD
     publish -->|否| stopRadio
     publish -->|是| lookup
     publish -->|是| trackingClient["追踪服务查询同一份手柄清单"]
+    publish -->|是| bound{"至少绑定一手？"}
+    bound -->|否| awaitPair["等待前台配对请求"]
+    bound -->|是| watch["启动接收，核对最新绑定掩码"]
+    watch -->|不符或查询失败| stopRadio
+    watch -->|相符| observe["逐手读新包，更新连接和电量"]
+    observe -->|检测到休眠时间差前移| refresh["停止旧会话，复读双手清单"]
+    refresh -->|成功| bound
+    refresh -->|失败| stopRadio
+    observe -->|时钟倒退或读取失败| stopRadio
     ui["Quest 首次设置或系统设置"] --> cms["Quest 控制器管理服务"]
     cms --> lookup{"VRX 配对服务可用且调用方身份通过？"}
     lookup -->|否| unavailable["显示服务不可用，保留绑定，不发无线命令"]
@@ -85,7 +94,9 @@ flowchart TD
     slot -->|超时未清| late["隔离并丢弃匹配的迟到应答，不更新身份"]
     late -->|核实已清空| slot
     result -->|确认未绑定| pair["Quest 首配或设置展示 VRX 组合键"]
-    pair -->|接收器确认绑定后复读| query
+    pair -->|提交前台请求| awaitPair
+    awaitPair -->|独占命令端口并确认绑定| query
+    awaitPair -->|成功后按新清单开流| bound
     ready -->|休眠| wake["提示按一下任意键激活"]
     wake -->|该手首个新输入| serial
     ready -->|在线| serial{"本侧序列号读回有效？"}

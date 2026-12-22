@@ -13,6 +13,8 @@ constexpr char tag[] = "VrxController";
 // Bounds for reading individual command replies, independent of the stock
 // 500 ms bind-state cadence and the foreground user's pairing window.
 constexpr uint64_t poll_ns = 10'000'000;
+// Match the receiver worker's 5 ms empty-ring wait (S1154 0x7c4c).
+constexpr uint64_t observation_ns = 5'000'000;
 constexpr uint64_t command_ns = 1'000'000'000;
 
 int fail(int stage, const char* operation, int status) {
@@ -51,14 +53,14 @@ int serve(int stop_fd) {
     __android_log_print(ANDROID_LOG_INFO, tag, "IControllerProvider and IPairing registered, inventory confirmed");
 
     using End = ControlReport::End;
-    auto report = channel->runIdle(stop_fd, poll_ns, command_ns);
+    auto report = channel->run(stop_fd, poll_ns, command_ns, observation_ns, nullptr);
     if (report.end == End::drain_pending) {
         __android_log_print(ANDROID_LOG_WARN, tag, "stopping with pending receiver reply");
         // Retain the same command owner. Never start a new transaction or
         // reopen the radio to clear an untagged acknowledgment.
         report = channel->runIdle(stop_fd, poll_ns, command_ns);
     }
-    return report.end == End::stopped ? 0 : fail(7, "receiver shutdown", int(report.end));
+    return report.end == End::stopped ? 0 : fail(7, "receiver loop", int(report.end));
 }
 }  // namespace
 

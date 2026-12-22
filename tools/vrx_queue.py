@@ -205,7 +205,7 @@ class QueueGuest(Guest):
                                       address, words[8 << side], serials[side]])
         self.transactions.extend([empty, words[1], states[0]])
         self.transactions.extend(both * 2)
-        self.transactions.extend([empty, words[1], states[2], words[4], right, words[16], serials[1]])
+        self.transactions.extend([empty, words[1], states[2], words[4], right, words[16], serials[1]] * 4)
         # No hardware commands. Request and ACK bytes come from replaying
         # the pinned S1154 library and kernel with synthetic radio replies.
         def query(mask, channel):
@@ -243,6 +243,7 @@ class QueueGuest(Guest):
         self.inventory_waits = []
         self.empty_scans = 0
         self.startup_ns = 1_000_000_000
+        self.resume_queries = 0
         self.loop_posts = []
         self.loop_mode = None
         self.fd[90] = File("/dev/nordic-ring", struct.pack("<ii", -1, -1) + bytes(512000))
@@ -288,8 +289,9 @@ class QueueGuest(Guest):
         sec, ns = struct.unpack("<qq", self.u.mem_read(timeout, 16))
         step = self.loop_step
         mode = self.loop_mode
-        immediate = step == 0 or (mode == 1 and step == 4)
-        if fd != 89 or events != 1 or sec or ns != (0 if immediate else 1000000):
+        immediate = step == 0 or (mode == 1 and step == 4) or (mode == 5 and step == 2)
+        interval = 5_000_000 if mode == 5 else 1_000_000
+        if fd != 89 or events != 1 or sec or ns != (0 if immediate else interval):
             raise ValueError(f"Unexpected receiver wait {mode}/{step}: {fd}, {events}, {sec}, {ns}")
         self.loop_step += 1
 
@@ -338,7 +340,15 @@ class QueueGuest(Guest):
                 self.suspend_ns = 90000000000
                 return 0
             raise ValueError("Receiver consumed a batch across a suspend")
-        elif mode == 3 and step == 1:
+        elif mode == 5 and step == 1:
+            self.suspend_ns += 30_000_000_000
+            return 0
+        elif mode == 5 and step == 2:
+            if self.resume_queries != 3:
+                raise ValueError("Receiver resumed without reading both bonds and the right identity")
+            self.loop_epoch = self.loop_now + self.suspend_ns
+            return 0
+        elif (mode == 3 and step == 1) or (mode == 5 and step == 3):
             post(1, 1)
             self.loop_now += 2000000
             return 0
@@ -474,15 +484,24 @@ class QueueGuest(Guest):
                 return c
         if number == 64 and a == 89 and c == 4:
             mode, = struct.unpack("<I", self.u.mem_read(b, 4))
-            if mode != len(self.loop_posts) or mode > 3:
+            if mode != len(self.loop_posts) or mode > 5:
                 raise ValueError("Unexpected receiver scenario")
             self.loop_posts.append([0, 0])
             self.loop_step, self.loop_mode = 0, mode
-            self.loop_now = (10 + mode) * 1000000000
-            if mode != 3:
+            self.loop_now = (10 + min(mode, 3)) * 1_000_000_000 + max(0, mode - 3) * 100_000_000
+            if mode < 3:
                 self.suspend_ns = 0
             self.loop_epoch = self.loop_now + self.suspend_ns
             return c
+        if self.loop_mode == 5 and number == 73 and b == 1:
+            stop, events, _ = struct.unpack("<iHH", self.u.mem_read(a, 8))
+            delay = struct.unpack("<qq", self.u.mem_read(c, 16))
+            if stop != 89 or events != 1 or delay not in ((0, 0), (0, 10_000_000)):
+                raise ValueError("Unexpected resume inventory wait")
+            if delay[1]:
+                self.loop_now += delay[1]
+                self.resume_queries += 1
+            return 0
         if self.loop_mode is not None and number == 73 and b == 2:
             return self.poll_owner(a, c)
         if self.loop_mode is not None and number == 113 and a in (1, 7):
@@ -756,8 +775,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                 raise ValueError(f"Missing v74 controller transport, status {status}")
             if any("/system" + path not in guest.opened for path in nordic_libs):
                 raise ValueError(f"Factory Nordic dependencies not loaded, status {status}")
-            if (guest.locked is not None or guest.transactions or guest.requests != 125 or
-                    guest.loop_posts != [[0, 0], [3, 37], [0, 1], [0, 1]] or
+            if (guest.locked is not None or guest.transactions or guest.requests != 134 or
+                    guest.loop_posts != [[0, 0], [3, 37], [0, 1], [0, 1], [0, 0], [0, 1]] or
                     guest.ring_updates != [1, 1, 0, 0, 1]):
                 raise ValueError(f"Receiver discovery failed at step {status}, requests {guest.requests}, loop {guest.loop_posts}")
             if (guest.doorbells or not guest.interrupted or not guest.removing_at_stop or
@@ -786,7 +805,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
         raise ValueError("Incomplete hand IMU readback")
     return {"records": len(fixtures), "interleaved_hands": True, "queue_depth": 2,
             "interrupted_wakes": 2, "wake_calls": guest.wakes,
-            "receiver_loop": {"posts": guest.loop_posts, "accepted": [[2, 37], [0, 1], [0, 1]],
+            "receiver_loop": {"posts": guest.loop_posts, "accepted": [[2, 37], [0, 1], [0, 1], [0, 0], [0, 1]],
+                              "unbound_yields_ticket": True, "state_only_right": True, "resume_queries": guest.resume_queries,
                               "stop_before_resume": True, "disconnect_left_only": True,
                               "pre_wake_skipped": 1, "future_deferred": 1, "bounded_drain": True,
                               "suspend_ends_session": True, "hardware_clock": False, "calibrated": False},

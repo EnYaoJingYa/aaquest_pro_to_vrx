@@ -18,9 +18,9 @@ uint64_t monotonic() {
 }
 }  // namespace
 
-Startup initialInventory(NordicSession& owner, int stop_fd, uint64_t interval_ns, uint64_t timeout_ns) {
+static Startup inventory(NordicSession& owner, int stop_fd, uint64_t interval_ns, uint64_t timeout_ns) {
     using IO = IdentityPort::Result;
-    if (stop_fd < 0 || owner.catalog() || !interval_ns || interval_ns >= timeout_ns ||
+    if (stop_fd < 0 || !interval_ns || interval_ns >= timeout_ns ||
         timeout_ns > kPairWindowNs) return {};
     const timespec interval{time_t(interval_ns / 1000000000), long(interval_ns % 1000000000)};
     const timespec immediate{};
@@ -58,6 +58,11 @@ Startup initialInventory(NordicSession& owner, int stop_fd, uint64_t interval_ns
         scan.stopped = event != 0;
     }
     return scan;
+}
+
+Startup initialInventory(NordicSession& owner, int stop_fd, uint64_t interval_ns, uint64_t timeout_ns) {
+    if (owner.catalog()) return {};
+    return inventory(owner, stop_fd, interval_ns, timeout_ns);
 }
 
 Endpoint::Endpoint() { setRequestingSid(true); }
@@ -233,7 +238,46 @@ void Channel::shutdown() {
     if (!pending->token) pending.reset();
 }
 
-ControlReport Channel::runIdle(int stop_fd, uint64_t interval_ns, uint64_t command_timeout_ns) {
+ControlReport Channel::run(int stop_fd, uint64_t command_poll_ns, uint64_t command_timeout_ns,
+                           uint64_t observation_poll_ns, ReceiverEncoder* encoder) {
+    using End = ControlReport::End;
+    using StreamEnd = ReceiverReport::End;
+    if (!initialized() || stop_fd < 0 || !command_poll_ns || !observation_poll_ns ||
+        command_poll_ns >= command_timeout_ns || command_timeout_ns > kPairWindowNs) return {};
+    for (;;) {
+        if (!session->verified) {
+            // The control thread owns both the query and the command slot.
+            // Never reissue a failed write or acquire a second radio client.
+            const auto scan = inventory(*session, stop_fd, command_poll_ns, command_timeout_ns);
+            if (scan.stopped) { shutdown(); return {End::stopped}; }
+            if (!scan.ready()) { shutdown(); return {End::inventory_error}; }
+        }
+        const auto& hands = session->receiver().hands;
+        bool command;
+        {
+            std::lock_guard guard(lock);
+            command = pending != nullptr;
+        }
+        if (command || (hands[0].last_confirmed != kBound && hands[1].last_confirmed != kBound)) {
+            const auto result = runIdle(stop_fd, command_poll_ns, command_timeout_ns, true);
+            if (result.end != End::completed) return result;
+            continue;
+        }
+        const auto stream = runReceiver(stop_fd, observation_poll_ns, encoder);
+        if (stream.stop != NordicSession::Result::ok) { shutdown(); return {End::stream_error}; }
+        if (stream.end == StreamEnd::cancelled) return {End::stopped};
+        // A new BOOTTIME offset invalidates both cursors. Re-query the
+        // identities in this process before opening either hand again.
+        if (stream.end == StreamEnd::suspended) continue;
+        if (stream.end != StreamEnd::control) { shutdown(); return {End::stream_error}; }
+        // A wakeup may have been consumed in runReceiver. Re-signal this
+        // same ticket before handing the slot to the command loop.
+        if (!bell->notify()) { shutdown(); return {End::wait_error}; }
+    }
+}
+
+ControlReport Channel::runIdle(int stop_fd, uint64_t interval_ns, uint64_t command_timeout_ns,
+                               bool return_after_action) {
     using End = ControlReport::End;
     ControlReport report;
     if (!session) return report;
@@ -271,6 +315,10 @@ ControlReport Channel::runIdle(int stop_fd, uint64_t interval_ns, uint64_t comma
             report.last = state;
             ++report.completed;
         }
+        if (return_after_action && !closed && !session->pairing()) {
+            report.end = End::completed;
+            return report;
+        }
         if (closed && session->pairing()) {
             const uint64_t now = monotonic();
             if (!drain_start || now < drain_start || now - drain_start >= command_timeout_ns) {
@@ -307,8 +355,13 @@ Result Channel::advance(uint64_t command_timeout_ns) {
         else if (session->started) {
             const unsigned c = op->request.slot == Slot::right ? 1 : 0;
             const auto& hand = session->receiver().hands[c];
-            result = !op->removal && session->ready && session->verified &&
-                     vrx_controller_id(c, &hand) ? Result::wake : Result::busy;
+            const uint64_t id = vrx_controller_id(c, &hand);
+            result = Result::busy;
+            if (session->ready && session->verified) {
+                if (!op->removal && id) result = Result::wake;
+                else if (op->removal == id && !session->management.reserved())
+                    return Result::waiting;
+            }
         } else {
             const uint64_t token = session->pair.token + 1;
             result = session->prepareForeground(op->request, op->removal, token, now,

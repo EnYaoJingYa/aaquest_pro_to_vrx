@@ -143,12 +143,71 @@ def stock_imu_reference(implementation: bytes):
     return decode, write_observation, channel_evidence, link_evidence
 
 
+COMMAND = "/lib64/libnordic_command.so"
+COMMAND_SHA = "e1173f69aeb59281ef574b109ac462ec07652739dd430cc1c52b3671a90ad6c9"
+
+
+def fresh_bond_reader(command: bytes) -> bytes:
+    """On S1154, direct foreground binds do not update the HAL's private cache."""
+    if hashlib.sha256(command).hexdigest() != COMMAND_SHA:
+        raise ValueError("Unrecognized Nordic command library")
+    data = bytearray(command)
+    # Always call the original read-only type 5 query. Return its signed
+    # result even on failure so Nordic_Get_Bind_State does not wake a stale bond.
+    for pc, before, after in (
+        (0x2f08, 0x340001c8, 0xd503201f),  # cbz w8, cached -> nop
+        (0x2f30, 0x1a89a009, 0x2a0003e9),  # csel w9,w0,w9,ge -> mov w9,w0
+    ):
+        if struct.unpack_from("<I", command, pc) != (before,):
+            raise ValueError("Unexpected S1154 get_bind_state branch")
+        struct.pack_into("<I", data, pc, after)
+    return bytes(data)
+
+
+def check_bond_reader(installed: bytes) -> dict:
+    """Run the exported board function. Stop at the I/O boundary, never contact a receiver."""
+    from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
+    from unicorn.arm64_const import (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2,
+                                     UC_ARM64_REG_LR, UC_ARM64_REG_PC, UC_ARM64_REG_SP)
+
+    cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    cpu.mem_map(0x2000, 0x6000)
+    cpu.mem_write(0x2000, installed[0x2000:0x3000])
+    cpu.mem_write(0x4270, installed[0x4270:0x4274])
+    cpu.mem_write(0x5248, struct.pack("<Q", 0x6398))
+    cpu.mem_write(0x5260, struct.pack("<Q", 0x63a0))
+    cpu.mem_write(0x7000, struct.pack("<I", 0x14000000))  # trap an early cached return
+    checks = 0
+    for refresh in (-1, 0, 1):
+        for cached in (-1, 0, 1, 16, 17):
+            for observed in (-1, 0, 1, 16, 17):
+                cpu.mem_write(0x6398, struct.pack("<i4xi", cached, refresh))
+                cpu.mem_write(0x6400, b"FAIL")
+                cpu.reg_write(UC_ARM64_REG_X0, 0x6400)
+                cpu.reg_write(UC_ARM64_REG_SP, 0x7ff0)
+                cpu.reg_write(UC_ARM64_REG_LR, 0x7000)
+                cpu.emu_start(0x4270, 0x2980, count=24)
+                args = tuple(cpu.reg_read(reg) for reg in (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2))
+                if (cpu.reg_read(UC_ARM64_REG_PC) != 0x2980 or args != (5, 1, 0)
+                        or cpu.reg_read(UC_ARM64_REG_LR) != 0x2f1c):
+                    raise ValueError("Missing or incorrect Nordic bond query")
+                cpu.reg_write(UC_ARM64_REG_X0, observed & 0xffffffff)
+                cpu.emu_start(0x2f1c, 0x7000, count=20)
+                if (cpu.reg_read(UC_ARM64_REG_PC) != 0x7000 or cpu.reg_read(UC_ARM64_REG_X0)
+                        or cpu.reg_read(UC_ARM64_REG_SP) != 0x7ff0
+                        or cpu.mem_read(0x6400, 4) != struct.pack("<i", observed)):
+                    raise ValueError("Nordic read result hidden by stale bond")
+                checks += 1
+    return {"query_opcode": 5, "replayed": checks, "hardware_io": False,
+            "installed_sha256": hashlib.sha256(installed).hexdigest()}
+
+
 def cached_bond_evidence(command: bytes) -> list[dict]:
     """Replay the S1154 result selection after the I/O call. No request is issued."""
     from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
     from unicorn.arm64_const import UC_ARM64_REG_X0, UC_ARM64_REG_X19, UC_ARM64_REG_PC
 
-    if hashlib.sha256(command).hexdigest() != "e1173f69aeb59281ef574b109ac462ec07652739dd430cc1c52b3671a90ad6c9":
+    if hashlib.sha256(command).hexdigest() != COMMAND_SHA:
         raise ValueError("Unrecognized Nordic command library")
     if 0x2b50 + command[0x1328+5]*4 != 0x2d10 or command[0x1607:0x1609] != b":\0":
         raise ValueError("Unexpected binding reply parser")
@@ -1138,7 +1197,7 @@ def compile_observation(work: Path, sources: Sources, config: dict) -> str:
     exports = subprocess.check_output([tools / "llvm-nm.exe", "-D", "--defined-only", binary], text=True)
     implementation = sources.read(BOARD, "vendor", PRODUCER)
     ranges = stock_input_ranges(sources)
-    command = sources.read(BOARD, "vendor", "/lib64/libnordic_command.so")
+    command = sources.read(BOARD, "vendor", COMMAND)
     replies, receiver_clock, spi = receiver_replies(sources, command)
     report, packet = smoke(binary, exports, geometry, implementation, rig,
                            sources.read(BOARD, "system_ext", EVENT_READER), ranges, replies, command)
@@ -1166,6 +1225,7 @@ def compile_observation(work: Path, sources: Sources, config: dict) -> str:
         work, sources, geometry, cases, optics, rates["empty"], responses)
 
     report["stock_binding_cache"] = cached_bond_evidence(command)
+    report["bond_reader"] = check_bond_reader(fresh_bond_reader(command))
     report.update(sources.report(), sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
                   compiler=ndk.NDK, controller_firmware=config["controller"]["firmware"])
     (dest / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

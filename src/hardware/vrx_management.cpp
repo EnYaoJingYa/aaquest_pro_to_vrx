@@ -57,6 +57,11 @@ bool ManagementWindow::expired() const {
     return now < started || now < completed || now - started >= window;
 }
 
+bool ManagementWindow::reserved() {
+    std::lock_guard guard(lock);
+    return operation && !disposed && !consumed && !expired();
+}
+
 bool ManagementWindow::claim(uint64_t token) {
     std::lock_guard guard(lock);
     if (!token || operation != token || claimed || expired()) return false;

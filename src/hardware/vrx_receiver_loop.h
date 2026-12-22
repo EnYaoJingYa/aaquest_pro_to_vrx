@@ -25,7 +25,7 @@ struct HandReport {
 };
 
 struct ReceiverReport {
-    enum class End { cancelled, invalid, start_failed, clock_error, channels_failed, wait_error };
+    enum class End { cancelled, invalid, start_failed, clock_error, channels_failed, wait_error, control, suspended };
     End end = End::invalid;
     NordicSession::Result start = NordicSession::Result::no_inventory;
     NordicSession::Result stop = NordicSession::Result::ok;

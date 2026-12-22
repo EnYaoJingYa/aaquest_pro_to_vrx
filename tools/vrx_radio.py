@@ -10,7 +10,8 @@ import zipfile
 
 from ext4 import Volume
 from vrx_abi import needed
-from vrx_native import CLIENT, NORDIC_ABI, OBSERVER
+from vrx_sources import BOARD
+from vrx_native import CLIENT, COMMAND, NORDIC_ABI, OBSERVER, check_bond_reader, fresh_bond_reader
 
 LEGACY_APPS = {
     "ScHandShankService": "com.shadowcreator.service.handshank",
@@ -32,6 +33,7 @@ OLD_FILES = (
 
 def select_receiver(fs) -> None:
     """Keep the S1154 Shadowcreator receiver and remove the unused Android and KX stack."""
+    fs.write(COMMAND, fresh_bond_reader(fs.original(COMMAND)))
     labels = fs.original(SEAPP).splitlines(keepends=True)
     for name, package in LEGACY_APPS.items():
         root = "/app/" + name
@@ -68,7 +70,7 @@ def receiver_labels(data: bytes) -> bytes:
     return b"".join(labels)
 
 
-def radio_inventory(fs, entries: set[str]) -> dict:
+def radio_inventory(fs, entries: set[str], sources) -> dict:
     """Separate static declaration, inode label, possible library providers and actual access."""
     vendor = fs.volume("", "vendor")
     labels = fs.read("", "vendor", SEAPP)
@@ -94,7 +96,10 @@ def radio_inventory(fs, entries: set[str]) -> dict:
     from vrx_controller import PROGRAM
     if not clients or clients[1].split() != ["vrx_controller"]:
         raise ValueError("Unexpected Nordic client attribute")
-    roots = [PROGRAM, observer, CLIENT, "/lib64/libnordic_command.so"]
+    command = fs.read("", "vendor", COMMAND)
+    if command != fresh_bond_reader(sources.read(BOARD, "vendor", COMMAND)):
+        raise ValueError("Unexpected Nordic bond reader in vendor")
+    roots = [PROGRAM, observer, CLIENT, COMMAND]
     for path, digest in NORDIC_ABI.items():
         if hashlib.sha256(fs.read("", "vendor", path)).hexdigest() != digest:
             raise ValueError("Installed Nordic ABI differs from the reader: " + path)
@@ -151,6 +156,7 @@ def radio_inventory(fs, entries: set[str]) -> dict:
         if b"hal_nordic_client_get_memory\0" not in fs.read("", "vendor", observer):
             raise ValueError("Nordic observer missing client entry")
         return {
+            "bond_reader": check_bond_reader(command),
             "services": services, "observer": observer, "excluded_vendor_apps": list(LEGACY_APPS),
             "explicit_client_members": clients[1].split() if clients else [],
             "vendor_needed": dependencies,

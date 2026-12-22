@@ -620,14 +620,14 @@ struct LoopProbe final : ReceiverEncoder {
         sp<Channel> channel = new Channel(session);
         sp<LocalCaller> front = new LocalCaller(channel.get());
         sp<IBinder> ticket;
-        const Request request{mode == 3 ? Slot::left : Slot::right, -1, -1, 0, 60000};
-        if (mode == 2 ? forget(front, Slot::right, queues.right.value, ticket) :
+        const Request request{Slot::right, -1, -1, 0, 60000};
+        if (mode == 2 ? forget(front, Slot::right, queues.left.value, ticket) :
                         submit(front, request, ticket)) return 203;
-        const auto result = channel->runReceiver(89, 1000000, *this);
+        const auto result = channel->runReceiver(89, 1000000, this);
         sp<LocalCaller> action = new LocalCaller(static_cast<Endpoint*>(ticket->localBinder()));
         pairing::Result reply;
         Client client;
-        const auto wanted = !mode ? pairing::Result::cancelled : mode == 1 ? pairing::Result::wake :
+        const auto wanted = !mode ? pairing::Result::cancelled : mode != 2 ? pairing::Result::wake :
                             pairing::Result::busy;
         if (collect(action, reply, client) || client || reply != wanted) return 204;
         using End = ReceiverReport::End;
@@ -635,7 +635,7 @@ struct LoopProbe final : ReceiverEncoder {
         if (!queues.one->dispose().isOk() || !ok || !drain() || owner.stream(0) || owner.stream(1) ||
             result.start != NordicSession::Result::ok || !result.stopped || !result.notifications_drained)
             return 134;
-        if (result.end != (mode == 2 ? End::clock_error : End::cancelled)) return 135;
+        if (result.end != (mode == 2 ? End::suspended : End::cancelled)) return 135;
         const auto& left = result.hands[0];
         const auto& right = result.hands[1];
         if (mode == 1 && (changed != 1 || left.opened != 2 || left.detached != 1 || left.early != 1 ||
@@ -1173,9 +1173,47 @@ int receiver_lifecycle() {
         if (int failure = probe.run(mode, owner, *provider)) return failure;
         if (!mode && owner->pause(cancel) != S::ok) return 143;
     }
+    // A real change of binding hands off the same ticket, but issues no
+    // command on the streaming thread. No previous binding may be reused.
+    for (unsigned mode : {4u, 5u}) {
+        tick += 20;
+        if (owner->discover(3, 1, tick, 100) != R::waiting ||
+            owner->poll(tick + 1) != R::waiting || owner->poll(tick + 2) != R::waiting ||
+            owner->poll(tick + 3) != R::complete || write(89, &mode, sizeof(mode)) != sizeof(mode))
+            return 244;
+        using namespace pairing;
+        sp<Channel> channel = new Channel(owner);
+        if (mode == 4) {
+            sp<LocalCaller> front = new LocalCaller(channel.get());
+            sp<IBinder> ticket;
+            if (submit(front, {Slot::left, -1, -1, 0, 60000}, ticket)) return 245;
+            const auto yield = channel->runReceiver(89, 1'000'000, nullptr);
+            sp<LocalCaller> action = new LocalCaller(static_cast<Endpoint*>(ticket->localBinder()));
+            Client client;
+            pairing::Result state;
+            if (!yield.stopped || yield.end != ReceiverReport::End::control ||
+                collect(action, state, client) || state != pairing::Result::waiting || client ||
+                pairing::cancel(action)) return 246;
+            continue;
+        }
+        FmqConfig config{};
+        config.event_handle.setTo(page(94), true);
+        config.write_notification = state_mask;
+        auto setup = provider->prepareStateStream(subscriptions.state, subscriptions.first, config);
+        if (!setup.isOk() || sensors::Result(setup) != sensors::Result::success) return 247;
+        auto stream = Subscriptions::get(*provider, subscriptions.first);
+        auto result = channel->run(89, 10'000'000, 1'000'000'000, 5'000'000, nullptr);
+        VrxPairedControllerInfo first{}, last{};
+        if (!stream || result.end != ControlReport::End::stopped ||
+            !subscriptions.status.read(&first) || !subscriptions.status.read(&last) ||
+            !first.connected || last.connected || first.controller_id != subscriptions.right.value ||
+            first.controller_id != last.controller_id || subscriptions.status.availableToRead() ||
+            subscriptions.input.availableToRead() || subscriptions.imu.availableToRead() ||
+            !stream->dispose().isOk()) return 248;
+    }
     if (int failure = pairing_lifecycle(owner, *provider)) return failure;
     owner.reset();
-    return starts == 8 && stops == 8 ? 0 : 88;
+    return starts == 11 && stops == 11 ? 0 : 88;
 }
 
 int catalog_transitions(const Sample& left, const Sample& right) {

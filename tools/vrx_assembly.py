@@ -146,7 +146,7 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
         tracking = tracking_comparison(fs, sources, imports)
         tracker = vrx_tracking.inspect(fs, sources, config, imports)
         camera_requests = vrx_camera_modes.inspect(fs, sources, config)
-        receiver = radio_inventory(fs, entries)
+        receiver = radio_inventory(fs, entries, sources)
         receiver["pairing"] = vrx_controller.inspect(fs, sensors["stanzas"], entries)
         policy = inspect_mappings(fs, sources)
         schedule = inspect_schedule(fs)

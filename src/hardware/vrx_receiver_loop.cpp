@@ -22,7 +22,7 @@ void retire(NordicSession& owner, unsigned c, HandReport& stats, int error) {
 
 // Returns true only if another record can be checked with this anchor.
 bool consume(NordicSession& owner, unsigned c, const VrxReceiverClock& clock,
-             ReceiverEncoder& encoder, HandReport& stats) {
+             ReceiverEncoder* encoder, HandReport& stats) {
     if (!owner.stream(c)) {
         const int result = owner.startHand(c, clock);
         if (result == kBusy) ++stats.deferred;
@@ -55,7 +55,9 @@ bool consume(NordicSession& owner, unsigned c, const VrxReceiverClock& clock,
     ++stats.samples;
     if (state != Delivery::delivered && state != Delivery::unchanged) ++stats.invalid_state;
     ReceiverPayload payload{};
-    encoder.encode(c, frame, payload);
+    // Link and battery already went to the catalog and state queues.
+    // Missing calibration/timing must never be replaced by sample markers.
+    if (encoder) encoder->encode(c, frame, payload);
     if (!payload.have_buttons) ++stats.missing_buttons;
     if (!payload.have_imu) ++stats.missing_imu;
     if (!payload.have_buttons && !payload.have_imu) return true;
@@ -78,7 +80,7 @@ bool consume(NordicSession& owner, unsigned c, const VrxReceiverClock& clock,
 }
 }  // namespace
 
-ReceiverReport pairing::Channel::runReceiver(int stop_fd, uint64_t interval_ns, ReceiverEncoder& encoder) {
+ReceiverReport pairing::Channel::runReceiver(int stop_fd, uint64_t interval_ns, ReceiverEncoder* encoder) {
     ReceiverReport report;
     if (!session) return report;
     std::unique_lock running(session->runner, std::try_to_lock);
@@ -107,9 +109,12 @@ ReceiverReport pairing::Channel::runReceiver(int stop_fd, uint64_t interval_ns, 
             if (owner.receiver().hands[c].last_confirmed == kBound) active |= 1u << c;
         unsigned first = 0;
         while (active) {
-            // No radio command may preempt a live stream. Wake a known
-            // hand or report busy while continuing to serve both rings.
-            advance(0);
+            // Only a confirmed foreground change can request the SPI slot.
+            // No command is sent until pause and a new inventory have completed.
+            if (advance(0) == Result::waiting) {
+                report.end = End::control;
+                break;
+            }
             VrxReceiverClock clock{};
             if (!vrx_sample_receiver_clock(clock)) { report.end = End::clock_error; break; }
             ++report.batches;
@@ -119,9 +124,17 @@ ReceiverReport pairing::Channel::runReceiver(int stop_fd, uint64_t interval_ns, 
                     const auto c = first ^ order;
                     if (!(pending & (1u << c))) continue;
                     auto& hand = report.hands[c];
+                    // vrx_read_hand retires the cursor on a clock error.
+                    // Save its bounds first to distinguish a forward suspend
+                    // offset from invalid sampling or a backward jump.
+                    const auto* previous = owner.stream(c);
+                    const bool suspended = previous && clock.before_ns &&
+                        clock.after_ns >= clock.before_ns && clock.boot_ns >= previous->cursor.last_boot_ns &&
+                        clock.boot_ns > clock.after_ns &&
+                        clock.boot_ns - clock.after_ns > previous->cursor.upper_ns;
                     if (!consume(owner, c, clock, encoder, hand)) pending &= ~(1u << c);
                     if (hand.error == kClockRange) {
-                        report.end = End::clock_error;
+                        report.end = suspended ? End::suspended : End::clock_error;
                         active = pending = 0;
                         break;
                     }
@@ -131,7 +144,7 @@ ReceiverReport pairing::Channel::runReceiver(int stop_fd, uint64_t interval_ns, 
             first ^= 1;
             if (!owner.clients.flush()) ++report.pending_flushes;
             if (!active) {
-                if (report.end != End::clock_error) report.end = End::channels_failed;
+                if (report.end == End::invalid) report.end = End::channels_failed;
                 break;
             }
             if (pending) ++report.backlog_batches;
