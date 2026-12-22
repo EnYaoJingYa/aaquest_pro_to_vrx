@@ -248,13 +248,15 @@ Quest 2 的 FirstTimeNuxHollywood 和 Pro 的 FirstTimeNuxSeacliff 都由 `Contr
 
 **原厂客户端联调。** [同一套接收会话](../../tools/vrx_button_probe.cpp)在两个隔离的 Android ARM64 环境中各执行一次。设备侧使用 VNDK 30，通过本地 HIDL 事务确认配对和解绑。系统侧另加载 Pro 原厂 `libvrsensors-hidlwrapper.so`，直接执行其构造、读取候选、配对确认、解绑确认和析构。两边的管理客户端均来自项目源码。两轮分别核对 111 次模拟写入，比较双手候选记录。系统侧还检查原厂封装返回的地址、序列号、类型和左右手标志，确认错误地址不能消费结果，放弃请求时原厂析构会取消预检。
 
-系统侧取 Pro 的 `libfmq`、`libutils`、`libbase` 和 `libhidlbase`。`libfmq` 提供原厂封装需要的 `android::hardware::details::check` 和 `errorWriteLog`，VNDK 30 中的同名库缺少这两个导出。原厂客户端仅链接到系统侧验证程序，不能作为接收器库的设备侧依赖。设备侧与系统侧分别使用 Pro ODM 和 system_ext 的通信接口库，输入相同的模拟应答，未验证系统实际链接命名空间或跨进程权限。
+系统侧取 Pro 的 `libfmq`、`libutils`、`libbase`、`libc++` 和 `libhidlbase`。`libfmq` 提供原厂封装需要的 `android::hardware::details::check` 和 `errorWriteLog`，VNDK 30 中的同名库缺少这两个导出。原厂客户端仅链接到系统侧验证程序，不能作为接收器库的设备侧依赖。设备侧与系统侧分别使用 Pro ODM 和 system_ext 的通信接口库，输入相同的模拟应答，未验证系统实际链接命名空间或跨进程权限。
 
 **前台操作归属。** 控制线程必须在 `beginPair` 或 `forget` 返回等待后、首次轮询前调用一次 [takeManagementClient](../../src/hardware/vrx_controller_provider.cpp)，保留该次请求专属的客户端。普通 `getManagementClient` 不包含请求标识，它返回的客户端只能看到空候选，无法确认或取消前台操作。请求编号只在接收服务内部使用。没有专属客户端或在预检期间释放客户端时，完成已提交的读取后取消，不发配对或解绑命令。
 
 **两侧确认顺序。** 前台先指定手别，接收器线程按该侧开启并轮询配对。Quest 扫描时，只有接收器完成绑定、关闭窗口并再次读回同一身份，才会得到这次操作的一个候选。客户端先读取候选，再以完全相符的地址调用 `pairController`。确认只消费一次，不重发无线命令。取消后不再返回候选。解除绑定必须由设置页发起，接收器先确认该手已解绑，`unpairController` 再以原地址领取一次结果。管理调用本身不能发起解绑。
 
 **结果与维护状态。** Quest 2 原厂传感器服务在 `0x9ee44` 调用配对接口，成功、超时、其他错误分别为 0、1、2。原厂解绑把设备不存在也视为成功，VRX 必须再取得该侧已经解绑的证据。管理客户端拒绝 DM 和固件更新请求。Quest 2 的 `libsyncboss.so` 在 `0x53db4` 起处理无线记录，版本 1 没有 DM 状态位，版本 2 把偏移 31 的低四位解成四个标志。传感器服务在 `0x9eb74` 起把它们写入候选偏移 32–35。CMS 依次将它们解释为应用损坏、断言、用户请求 DM 和应用请求 DM。联想手柄没有提供这些 Meta 维护信号，这四项保持未置位。候选偏移 36 来自原厂无线记录偏移 40，具体含义未核实。当前离线实现将其清零，不作信号实测值。
+
+**进程分工。** [前台客户端](../../src/hardware/vrx_pair_client.cpp)单独编译为 `libvrx_pair_client.so`，使用 Pro 的 system_ext 传感器通信接口和 system 运行库。客户端依赖清单由编译后的 ELF 动态段读取，不允许引入接收器、光学观测库或联想 Nordic 库。设备侧 `libvrx_controller.so` 保留唯一的接收器实例。原厂引导和设置通过控制器管理服务提交操作，不直接持有驱动。
 
 **请求与结果交接。** [配对通道](../../src/hardware/vrx_pair_channel.cpp)每个接收会话只保留一个在途操作。Pro 的 `CMSHeadset.apk` 声明包名 `com.oculus.os.cm` 和共享用户 `android.uid.system`，原厂 `system_ext_seapp_contexts` 为它指定 `cms_app`。服务端要求 hwbinder 提供系统 UID、正进程号及完整的 `u:r:cms_app:s0` 标签。任何一项缺失或不符均拒绝，不能从请求正文指定身份。每次操作返回独立的 Binder 对象，只允许发起进程领取或取消一次。
 

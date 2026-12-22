@@ -2,6 +2,7 @@
 #include "vrx_controller_clients.h"
 #include "vrx_identity_port.h"
 #include "vrx_management.h"
+#include "vrx_pair_client.h"
 
 namespace vrx {
 namespace pairing { class Channel; }
@@ -46,22 +47,9 @@ public:
 
     // Sole receiver owner, monotonic nanoseconds. Only the explicit Settings
     // action may supply a nonzero identity to forget. A wake never calls it.
-    enum class PairResult {
-        waiting, paired, wake, forgotten, cancelled, timed_out, changed,
-        invalid, busy, stale, no_inventory, io_error, bad_reply
-    };
-    // CMS slots are the opposite of S1154 channels. An unspecified slot
-    // cannot open a receiver window. Never use an address as a side index.
-    enum class QuestSlot : int32_t { right = 0, left = 1 };
-    // Snapshot after Quest validates the request. No pointers or ABI-dependent
-    // std::string objects cross the boundary to the receiver owner.
-    struct PairRequest {
-        QuestSlot slot = QuestSlot(-1);
-        int32_t model = -1;
-        int64_t address = -1;
-        uint64_t serial_bytes = 0;
-        int64_t timeout_ms = 0;
-    };
+    using PairResult = pairing::Result;
+    using QuestSlot = pairing::Slot;
+    using PairRequest = pairing::Request;
     static bool accepts(const PairRequest& request);
     PairResult beginPair(const PairRequest& request, uint64_t token, uint64_t now, uint64_t query_ns);
     PairResult forget(QuestSlot slot, uint64_t controller_id, uint64_t token,
@@ -97,8 +85,6 @@ private:
         char serial[14]{};
         PairResult outcome = PairResult::waiting;
     } pair;
-    PairResult prepare(unsigned, uint64_t expected, uint64_t token, uint64_t now,
-                       uint64_t query_ns, uint64_t window_ns);
     PairResult sendPair(PairStep step);
     PairResult scanPair(PairStep step);
     PairResult finishPair(PairResult result);

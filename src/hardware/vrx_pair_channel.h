@@ -4,13 +4,7 @@
 #include <hwbinder/Parcel.h>
 
 namespace vrx::pairing {
-using android::sp;
-using android::status_t;
-using android::hardware::IBinder;
 using android::hardware::Parcel;
-using Result = NordicSession::PairResult;
-using Request = NordicSession::PairRequest;
-using Client = sp<sensors::IControllerManagementClient>;
 
 // Peer credentials come from the current hwbinder transaction, never the Parcel.
 struct Peer { uid_t uid; pid_t pid; const char* sid; };
@@ -39,12 +33,4 @@ private:
     std::shared_ptr<Action> pending;
 };
 
-// Client side. Retain the returned ticket while polling. Dropping it before
-// collection abandons the action. A successful collection transfers one
-// v74 management client to the stock wrapper.
-status_t submit(const sp<IBinder>& channel, const Request& request, sp<IBinder>& ticket);
-status_t forget(const sp<IBinder>& channel, NordicSession::QuestSlot slot,
-                uint64_t expected, sp<IBinder>& ticket);
-status_t collect(const sp<IBinder>& ticket, Result& result, Client& client);
-status_t cancel(const sp<IBinder>& ticket);
 }  // namespace vrx::pairing

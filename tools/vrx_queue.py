@@ -525,11 +525,35 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
     links = ["-l:" + core.name, "-l:" + TRANSPORT, "-lfmq", "-lhidlbase", "-lutils", "-lcutils", "-lbase",
              "-l:libc++.so", "-llog", "-ldl", "-lm"]
     library = core.with_name("libvrx_controller.so")
+    # Link the CMS caller against only the platform libraries it consumes.
+    # It must never load the hardware owner or S1154 vendor libraries.
+    client = core.with_name("libvrx_pair_client.so")
+    client_libs = work / "cms"
+    client_libs.mkdir()
+    client_links = []
+    for soname in (TRANSPORT, "libhidlbase.so", "libutils.so", "libc++.so"):
+        path = "/system/lib64/" + soname
+        data = sources.read(PRO, "system", path) if soname == "libc++.so" else platform[path]
+        (client_libs / soname).write_bytes(data)
+        client_links.append(client_libs / soname)
+    subprocess.run([*args, "-fPIC", "-shared", "-Wl,-soname," + client.name,
+                    SOURCE / "vrx_pair_client.cpp", *client_links, "-o", client],
+                   cwd=work, check=True, timeout=300, env=dict(os.environ, TMP=str(work), TEMP=str(work)))
+    from vrx_abi import needed
+
+    client_data = client.read_bytes()
+    dependencies = needed(client_data)
+    allowed = {p.name for p in client_links} | {"libc.so", "libdl.so", "libm.so"}
+    if set(dependencies) - allowed or TRANSPORT not in dependencies:
+        raise ValueError(f"Unexpected pairing client libraries: {dependencies}")
+    files["/system/lib64/" + client.name] = client_data
+    platform["/system/lib64/" + client.name] = client_data
+    platform["/system/lib64/libc++.so"] = (client_libs / "libc++.so").read_bytes()
     for output, inputs in (
         (library, ["-fPIC", "-shared", "-Wl,-soname," + library.name, *objects]),
-        (binary, ["-fPIE", "-pie", Path(__file__).with_name("vrx_button_probe.cpp"), library]),
+        (binary, ["-fPIE", "-pie", Path(__file__).with_name("vrx_button_probe.cpp"), library, client]),
         (cms_binary, ["-fPIE", "-pie", "-DQUEST_CMS_CLIENT", Path(__file__).with_name("vrx_button_probe.cpp"),
-                      library, "-l:" + wrapper]),
+                      library, client, "-l:" + wrapper]),
     ):
         subprocess.run([*args, *inputs, *links, "-o", output], cwd=work, check=True, timeout=300,
                        env=dict(os.environ, TMP=str(work), TEMP=str(work)))
@@ -556,6 +580,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                 raise ValueError(f"Android could not link {program.name}: {guest.stderr[-360:]!r}")
             if ("/system/lib64/" + wrapper in guest.opened) != (program == cms_binary):
                 raise ValueError("Unexpected stock management wrapper selection")
+            if "/system/lib64/" + client.name not in guest.opened:
+                raise ValueError(f"Missing standalone CMS client in {program.name}")
             if guest.fd[85].pos != len(requests):
                 raise ValueError(f"Missing foreground pairing requests, status {status}")
             if guest.fd[95].pos != len(calibration_inputs) or len(guest.calibrations) != 2:
@@ -626,7 +652,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                            "unscoped_claim_rejected": True, "absent_owner_cancels_before_write": True,
                            "timeout_status": 1, "maintenance_rejected": True,
                            "remote_binder": False, "firmware_transfer": False},
-            "pair_channel": {"caller_domain": "cms_app", "caller_uid": 1000, "request_pid_bound": True,
+            "pair_channel": {"client_sha256": hashlib.sha256(client_data).hexdigest(),
+                             "client_dependencies": dependencies, "caller_domain": "cms_app", "caller_uid": 1000, "request_pid_bound": True,
                              "single_collection": True, "drop_before_io": True, "queue_time_counted": True,
                              "binder_handle_roundtrip": True, "peer_metadata_simulated": True,
                              "registered": False, "kernel_ipc": False},

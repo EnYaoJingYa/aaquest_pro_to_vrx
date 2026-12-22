@@ -45,13 +45,6 @@ bool NordicSession::accepts(const PairRequest& request) {
            request.address == -1 && !request.serial_bytes && (request.model == -1 || request.model == 1);
 }
 
-NordicSession::PairResult NordicSession::prepareForeground(const PairRequest& request, uint64_t removal,
-                                                            uint64_t token, uint64_t now,
-                                                            uint64_t query_ns, uint64_t window_ns) {
-    if (!window_ns || window_ns > kPairWindowNs || (!removal && !accepts(request))) return PairResult::invalid;
-    return prepare(channel(request.slot), removal, token, now, query_ns, window_ns);
-}
-
 NordicSession::PairResult NordicSession::beginPair(const PairRequest& request, uint64_t token,
                                                    uint64_t now, uint64_t query_ns) {
     const uint64_t requested = uint64_t(request.timeout_ms) * 1'000'000;
@@ -65,9 +58,11 @@ NordicSession::PairResult NordicSession::forget(QuestSlot slot, uint64_t id, uin
     return prepareForeground({slot}, id, token, now, query_ns, kPairWindowNs);
 }
 
-NordicSession::PairResult NordicSession::prepare(unsigned c, uint64_t expected, uint64_t token,
-                                                  uint64_t now, uint64_t query_ns,
-                                                  uint64_t window_ns) {
+NordicSession::PairResult NordicSession::prepareForeground(const PairRequest& request, uint64_t expected,
+                                                            uint64_t token, uint64_t now,
+                                                            uint64_t query_ns, uint64_t window_ns) {
+    if (!window_ns || window_ns > kPairWindowNs || (!expected && !accepts(request))) return PairResult::invalid;
+    const unsigned c = channel(request.slot);
     if (c > 1 || !token || !query_ns || query_ns > kPairWindowNs) return PairResult::invalid;
     if (started || pairing() || port->occupied()) return PairResult::busy;
     if (token <= pair.token) return PairResult::stale;

@@ -5,24 +5,8 @@
 #include <algorithm>
 #include <time.h>
 
-// Use the v74 generated proxy factory on both sides of the process boundary.
-namespace vendor::oculus::hardware::sensors::V1_0 {
-struct BpHwControllerManagementClient;
-struct BnHwControllerManagementClient;
-}
-namespace android::hardware {
-using namespace ::vendor::oculus::hardware::sensors::V1_0;
-extern template sp<IControllerManagementClient> fromBinder<
-    IControllerManagementClient, BpHwControllerManagementClient, BnHwControllerManagementClient>(
-        const sp<IBinder>&);
-}
-
 namespace vrx::pairing {
 namespace {
-constexpr char kService[] = "vrx.controller.pairing.v1";
-constexpr char kTicket[] = "vrx.controller.pairing.action.v1";
-enum Code : uint32_t { kPair = 1, kForget, kCollect, kCancel };
-
 uint64_t monotonic() {
     timespec t{};
     if (clock_gettime(CLOCK_MONOTONIC, &t) || t.tv_sec < 0) return 0;
@@ -200,68 +184,4 @@ Result Channel::advance(uint64_t command_timeout_ns) {
     return result;
 }
 
-namespace {
-status_t transaction(const sp<IBinder>& endpoint, uint32_t code, Parcel& in, Parcel& out) {
-    if (!endpoint) return android::BAD_VALUE;
-    auto rc = endpoint->transact(code, in, &out);
-    if (!rc) out.setDataPosition(0);
-    return rc;
-}
-
-status_t start(const sp<IBinder>& channel, uint32_t code, Parcel& in, sp<IBinder>& ticket) {
-    if (ticket) return android::INVALID_OPERATION;
-    Parcel out;
-    auto rc = transaction(channel, code, in, out);
-    if (rc) return rc;
-    sp<IBinder> handle;
-    if (out.readStrongBinder(&handle) || !handle || out.dataAvail()) return android::BAD_VALUE;
-    ticket = handle;
-    return android::OK;
-}
-}  // namespace
-
-status_t submit(const sp<IBinder>& channel, const Request& r, sp<IBinder>& ticket) {
-    Parcel in;
-    if (in.writeInterfaceToken(kService) || in.writeInt32(int32_t(r.slot)) ||
-        in.writeInt32(r.model) || in.writeInt64(r.address) || in.writeUint64(r.serial_bytes) ||
-        in.writeInt64(r.timeout_ms)) return android::BAD_VALUE;
-    return start(channel, kPair, in, ticket);
-}
-
-status_t forget(const sp<IBinder>& channel, NordicSession::QuestSlot slot,
-                uint64_t expected, sp<IBinder>& ticket) {
-    Parcel in;
-    if (in.writeInterfaceToken(kService) || in.writeInt32(int32_t(slot)) ||
-        in.writeUint64(expected)) return android::BAD_VALUE;
-    return start(channel, kForget, in, ticket);
-}
-
-status_t collect(const sp<IBinder>& ticket, Result& result, Client& client) {
-    Parcel in, out;
-    result = Result::invalid;
-    if (client || in.writeInterfaceToken(kTicket)) return android::BAD_VALUE;
-    auto rc = transaction(ticket, kCollect, in, out);
-    if (rc) return rc;
-    int32_t raw;
-    if (out.readInt32(&raw) || raw < 0 || raw > int32_t(Result::bad_reply)) return android::BAD_VALUE;
-    if (Result(raw) == Result::paired || Result(raw) == Result::forgotten) {
-        sp<IBinder> handle;
-        if (out.readStrongBinder(&handle) || !handle || out.dataAvail()) return android::BAD_VALUE;
-        client = android::hardware::fromBinder<sensors::IControllerManagementClient,
-            sensors::BpHwControllerManagementClient, sensors::BnHwControllerManagementClient>(handle);
-        if (!client) return android::NO_INIT;
-    } else if (out.dataAvail()) return android::BAD_VALUE;
-    result = Result(raw);
-    return android::OK;
-}
-
-status_t cancel(const sp<IBinder>& ticket) {
-    Parcel in, out;
-    if (in.writeInterfaceToken(kTicket)) return android::BAD_VALUE;
-    auto rc = transaction(ticket, kCancel, in, out);
-    if (rc) return rc;
-    int32_t ack;
-    if (out.readInt32(&ack) || ack || out.dataAvail()) return android::BAD_VALUE;
-    return android::OK;
-}
 }  // namespace vrx::pairing
