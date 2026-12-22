@@ -80,10 +80,14 @@ NordicSession::PairResult NordicSession::prepareForeground(const PairRequest& re
     pair.forgetting = expected != 0;
     if (expected) __builtin_memcpy(pair.serial, r.serial[c], sizeof(pair.serial));
     verified = false;
+    catalog()->hold(1u << c);
     return scanPair(PairStep::preflight);
 }
 
 NordicSession::PairResult NordicSession::finishPair(PairResult result) {
+    if ((result == PairResult::paired || result == PairResult::wake ||
+         result == PairResult::forgotten || result == PairResult::cancelled) &&
+        port->reconcile(1u << pair.channel) != IO::complete) result = PairResult::bad_reply;
     if (result == PairResult::paired) {
         const auto& r = receiver();
         const auto c = pair.channel;

@@ -419,6 +419,33 @@ struct LocalCaller final : android::hardware::BHwBinder {
     }
 };
 
+struct RadioProbe {
+    using Link = pairing::Link;
+    android::sp<pairing::Channel> service;
+    android::sp<LocalCaller> front;
+    explicit RadioProbe(const std::shared_ptr<NordicSession>& owner)
+        : service(new pairing::Channel(owner)), front(new LocalCaller(service.get())) {}
+
+    bool check(unsigned c, Link wanted, int battery = -1) {
+        const auto address = c ? 0x020000000004ULL : 0x020000000002ULL;
+        const bool bound = wanted == Link::online || wanted == Link::offline;
+        pairing::RadioState sample{};
+        const auto slot = c ? pairing::Slot::right : pairing::Slot::left;
+        return !pairing::radioState(front, slot, sample) && sample.link == wanted &&
+               sample.address == (bound ? address : 0) && sample.battery_percent == battery;
+    }
+
+    bool rejects() {
+        pairing::RadioState sample{Link::online, 42, 90};
+        if (pairing::radioState(front, pairing::Slot(2), sample) != android::BAD_VALUE ||
+            sample.link != Link::unknown || sample.address || sample.battery_percent != -1) return false;
+        front->peer.uid = 10001;
+        const auto rc = pairing::radioState(front, pairing::Slot::left, sample);
+        front->peer.uid = 1000;
+        return rc == android::PERMISSION_DENIED && sample.link == Link::unknown;
+    }
+};
+
 struct LoopProbe final : ReceiverEncoder {
     Subscriptions& queues;
     uint64_t previous_id = 0, previous_time = 0;
@@ -690,6 +717,8 @@ int foreground_channel(const std::shared_ptr<NordicSession>& session, pairing::R
 
 int pairing_lifecycle(const std::shared_ptr<NordicSession>& session, sensors::IControllerProvider& provider) {
     NordicSession& owner = *session;
+    RadioProbe radio(session);
+    using Link = pairing::Link;
     using P = NordicSession::PairResult;
     using Slot = NordicSession::QuestSlot;
     using R = IdentityPort::Result;
@@ -732,6 +761,7 @@ int pairing_lifecycle(const std::shared_ptr<NordicSession>& session, sensors::IC
                         Request{Slot::left, 1, -1, 0, INT64_MAX}})
         if (owner.beginPair(bad, 1, now, budget) != P::invalid) return 170;
 
+    if (!radio.check(0, Link::unbound) || !radio.check(1, Link::unbound)) return 210;
     for (const auto& request : {right, left}) {
         const unsigned c = request.slot == Slot::right ? 1 : 0;
         const auto other = owner.receiver().hands[c ^ 1].request;
@@ -751,9 +781,18 @@ int pairing_lifecycle(const std::shared_ptr<NordicSession>& session, sensors::IC
         if (!steps(3, P::waiting) || id(c) || !scan() || tick() != P::waiting || id(c) ||
             !scan() || !steps(3, P::waiting) || !id(c)) return 152;
         const auto address = id(c);
+        ControllerBinding pending{};
+        bool visible = false;
+        auto listed = provider.getPairedControllers([&](const ControllerCatalog::List& list) {
+            for (const auto& entry : list) if (entry.controller_id == address) visible = true;
+        });
+        if (!listed.isOk() || visible || owner.catalog()->resolve(address, pending) ||
+            !radio.check(c, Link::unknown) || !radio.check(c ^ 1, c ? Link::unbound : Link::offline))
+            return 211;
         // Successful pairing closes the window and confirms the same identity again.
         if (!steps(4, P::paired) || owner.pairing() || id(c) != address ||
             tick() != P::stale || owner.beginPair(request, token, now, budget) != P::stale) return 153;
+        if (!radio.check(c, Link::offline) || !owner.catalog()->resolve(address, pending)) return 212;
         if (owner.beginPair(request, token + 1, now, budget) != P::busy ||
             !clock() || !advertising(previous) || !advertising(manager(provider)) ||
             !advertising(background) || !managementCommand(background, 5, address, Response::error) ||
@@ -830,6 +869,7 @@ int pairing_lifecycle(const std::shared_ptr<NordicSession>& session, sensors::IC
         owner.beginPair(left, ++token, now, budget) != P::waiting || !attach() || tick() != P::waiting ||
         tick() != P::bad_reply || !owner.pairing() || owner.resume() != S::busy ||
         !steps(3, P::bad_reply) || owner.pairing()) return 159;
+    if (!radio.check(0, Link::unknown) || !radio.check(1, Link::unbound)) return 213;
     return foreground_channel(session, right, now);
 }
 
@@ -854,6 +894,9 @@ int receiver_lifecycle() {
         owner->beginPair({NordicSession::QuestSlot::left, -1, -1, 0, 60000}, 1, 7, 100) != NordicSession::PairResult::busy ||
         owner->resume() != S::busy || owner->discover(3, 0, 7, 100) != R::busy || starts != 1)
         return 82;
+    RadioProbe radio(owner);
+    using Link = pairing::Link;
+    if (!radio.rejects() || !radio.check(0, Link::offline) || !radio.check(1, Link::offline)) return 214;
     auto provider = createControllerProvider(owner, endpoints);
     if (!provider || createControllerProvider(owner, nullptr) || !provider_contract(*provider)) return 97;
     auto binder = android::hardware::getOrCreateCachedBinder(provider.get());
@@ -890,6 +933,8 @@ int receiver_lifecycle() {
             owner->read(c, after, frame, state) || state != Delivery::delivered ||
             frame.controller_id != (c ? 0x020000000004ULL : 0x020000000002ULL) ||
             connected() != (c ? 2u : 3u)) return 84;
+        if (!radio.check(c, Link::online, int(frame.observation.battery * 10)) ||
+            (c && !radio.check(0, Link::offline))) return 215;
         if (int failure = subscriptions.deliver(*owner, c, frame, true)) return failure;
         if (c) {
             if (write(98, &c, sizeof(c)) != sizeof(c) || owner->read(c, after, frame, state) ||
@@ -906,9 +951,12 @@ int receiver_lifecycle() {
         !owner->stream(1) || owner->startHand(0, after) ||
         owner->retireHand(0, prior, cancel[0]) != kOldSession || !owner->stream(0) ||
         owner->read(0, after, frame, state) != kNoSample || connected() != 2) return 89;
+    if (!radio.check(0, Link::offline) ||
+        !radio.check(1, Link::online, int(right_frame.observation.battery * 10))) return 216;
     if (int failure = subscriptions.pendingInput(*provider, *owner, right_frame)) return failure;
     if (owner->pause(cancel) != S::ok || subscriptions.input.availableToRead() || stops != 1 || connected() || owner->stream(0) ||
         owner->read(1, after, frame, state) != kOldSession) return 85;
+    if (!radio.check(0, Link::unknown) || !radio.check(1, Link::unknown)) return 217;
     auto rediscover = [&](uint64_t now) {
         if (owner->resume() != S::no_inventory || owner->discover(1, 0, now, 100) != R::invalid ||
             owner->discover(3, 0, now, 100) != R::waiting) return false;

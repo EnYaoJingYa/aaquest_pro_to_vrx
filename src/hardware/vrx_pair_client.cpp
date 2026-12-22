@@ -38,6 +38,24 @@ status_t start(const sp<IBinder>& channel, uint32_t code, Parcel& in, sp<IBinder
 }
 }  // namespace
 
+status_t radioState(const sp<IBinder>& channel, Slot slot, RadioState& state) {
+    state = {};
+    Parcel in, out;
+    if (in.writeInterfaceToken(kService) || in.writeInt32(int32_t(slot))) return android::BAD_VALUE;
+    const auto rc = transaction(channel, kRadioState, in, out);
+    if (rc) return rc;
+    int32_t raw, battery;
+    uint64_t address;
+    if (out.readInt32(&raw) || out.readUint64(&address) || out.readInt32(&battery) ||
+        out.dataAvail() || raw < 0 || raw > int32_t(Link::online)) return android::BAD_VALUE;
+    const auto link = Link(raw);
+    if ((link == Link::online || link == Link::offline) != bool(address) ||
+        address >= 0xffffffffffffULL ||
+        (link == Link::online ? battery < 0 || battery > 100 : battery != -1)) return android::BAD_VALUE;
+    state = {link, address, battery};
+    return android::OK;
+}
+
 status_t submit(const sp<IBinder>& channel, const Request& r, sp<IBinder>& ticket) {
     Parcel in;
     if (in.writeInterfaceToken(kService) || in.writeInt32(int32_t(r.slot)) ||

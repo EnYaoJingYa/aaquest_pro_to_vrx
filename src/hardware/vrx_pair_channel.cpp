@@ -121,13 +121,24 @@ private:
 }  // namespace
 
 Channel::Channel(std::shared_ptr<NordicSession> receiver)
-    : bell(std::make_shared<Doorbell>()), session(std::move(receiver)) {}
+    : bell(std::make_shared<Doorbell>()), session(std::move(receiver)),
+      catalog(session ? session->catalog() : nullptr) {}
 
 status_t Channel::receive(pid_t caller, uint32_t code, const Parcel& in, Parcel& out) {
-    if (!session) return android::NO_INIT;
+    if (!catalog) return android::NO_INIT;
     int32_t slot;
     if (!in.enforceInterface(kService) || in.readInt32(&slot) || (slot != 0 && slot != 1))
         return android::BAD_VALUE;
+    if (code == kRadioState) {
+        if (in.dataAvail()) return android::BAD_VALUE;
+        std::lock_guard guard(lock);
+        if (closed) return android::NO_INIT;
+        const auto state = catalog->radioState(Slot(slot) == Slot::right ? 1 : 0);
+        auto rc = out.writeInt32(int32_t(state.link));
+        if (!rc) rc = out.writeUint64(state.address);
+        if (!rc) rc = out.writeInt32(state.battery_percent);
+        return rc;
+    }
     auto op = std::make_shared<Action>();
     op->session = session;
     auto& request = op->request;

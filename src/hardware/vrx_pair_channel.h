@@ -45,6 +45,7 @@ private:
     bool closed = false;
     status_t receive(pid_t, uint32_t, const Parcel&, Parcel&) override;
     std::shared_ptr<NordicSession> session;
+    ControllerCatalog* const catalog;
     std::mutex lock;
     std::shared_ptr<Action> pending;
 };

@@ -47,13 +47,17 @@ IdentityPort::Result NordicSession::discover(uint32_t mask, uint32_t first, uint
     if (!verified && mask != 3) return IdentityPort::Result::invalid;
     management.clear();
     verified = false;
+    if (catalog()) catalog()->hold(mask);
     return port->begin(mask, first, now, timeout);
 }
 
 IdentityPort::Result NordicSession::poll(uint64_t now) {
     if (started || pairing()) return IdentityPort::Result::busy;
-    const auto result = port->poll(now);
-    if (result == IdentityPort::Result::complete) verified = true;
+    auto result = port->poll(now);
+    if (result == IdentityPort::Result::complete) {
+        result = port->reconcile(3);
+        verified = result == IdentityPort::Result::complete;
+    }
     return result;
 }
 
@@ -67,7 +71,10 @@ NordicSession::Result NordicSession::resume() {
     // mask. Even a mismatch must be paired with Stop before any further IO.
     started = true;
     const int hint = api.start();
-    if (hint != bound) verified = false;
+    if (hint != bound) {
+        verified = false;
+        catalog()->hold(3);
+    }
     if (hint < 0) return Result::driver_error;
     if (hint != bound) return Result::binding_mismatch;
     ready = true;
@@ -185,6 +192,7 @@ NordicSession::Result NordicSession::pause(VrxEdges (&cancel)[2]) {
     management.clear();
     ready = false;
     verified = false;
+    if (catalog()) catalog()->hold(3);
     for (unsigned c = 0; c < 2; ++c) {
         cancel[c] = {};
         const auto session = hands[c].cursor.session;

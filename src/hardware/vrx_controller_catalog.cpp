@@ -41,7 +41,24 @@ std::unique_ptr<ControllerCatalog> ControllerCatalog::open(const VrxDiscovery& o
     return result;
 }
 
-int ControllerCatalog::reconcile(const VrxDiscovery& owner) {
+void ControllerCatalog::hold(unsigned mask) {
+    std::lock_guard guard(mutex);
+    held |= mask;
+    for (unsigned c = 0; c < 2; ++c)
+        if (held & (1u << c)) requests[c] = 0;
+}
+
+pairing::RadioState ControllerCatalog::radioState(unsigned c) {
+    using pairing::Link;
+    std::lock_guard guard(mutex);
+    if (c > 1 || !requests[c]) return {};
+    const auto& info = hands[c].info;
+    if (!info.controller_id) return {Link::unbound};
+    if (!info.connected) return {Link::offline, info.controller_id};
+    return {Link::online, info.controller_id, int32_t(info.battery_percent)};
+}
+
+int ControllerCatalog::reconcile(const VrxDiscovery& owner, unsigned confirmed) {
     VrxInventory list;
     const int status = vrx_inventory(&owner, &list);
     if (status != kOk && status != kUnconfirmedBinding) return status;
@@ -60,13 +77,16 @@ int ControllerCatalog::reconcile(const VrxDiscovery& owner) {
         // The old identity must receive its disconnect before replacement.
         if (hands[c].info.connected && !same(next[c], hands[c].info)) retiring |= 1u << c;
     }
+    // A provisional address must not appear in the paired list while the
+    // radio window is open, or become usable through a streaming client.
+    if (finished && status == kOk && !retiring && !owner.awaiting_late) held &= ~confirmed;
     snapshot = owner.receiver;
     latest_request = owner.receiver.request;
     completed = finished;
     for (unsigned c = 0; c < 2; ++c) {
         // Never infer an unbind from a timeout. Preserve the last confirmed
         // identity for queries while refusing new samples until reconfirmed.
-        const bool known = (list.resolved_mask & ~retiring) & (1u << c);
+        const bool known = (list.resolved_mask & ~retiring & ~held) & (1u << c);
         requests[c] = known ? owner.receiver.hands[c].request : 0;
         if (known && !same(hands[c].info, next[c])) {
             epochs[c] = requests[c];

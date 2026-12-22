@@ -99,13 +99,13 @@ IdentityPort::Result IdentityPort::poll(uint64_t now) {
     return reconcile();
 }
 
-IdentityPort::Result IdentityPort::reconcile() {
+IdentityPort::Result IdentityPort::reconcile(unsigned confirmed) {
     if (occupied()) return Result::busy;
     if (!records) {
         records = ControllerCatalog::open(owner);
         return records ? Result::complete : Result::incomplete;
     }
-    const int status = records->reconcile(owner);
+    const int status = records->reconcile(owner, confirmed);
     if (status == kBusy) return Result::retire_previous;
     return status == kOk ? Result::complete : Result::incomplete;
 }

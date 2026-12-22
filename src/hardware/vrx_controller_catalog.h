@@ -1,6 +1,7 @@
 #pragma once
 #include "vrx_controller_queue.h"
 #include "vrx_discovery.h"
+#include "vrx_pair_client.h"
 #include <functional>
 #include <hidl/HidlSupport.h>
 #include <mutex>
@@ -34,7 +35,9 @@ public:
     using List = android::hardware::hidl_vec<VrxPairedControllerInfo>;
     using Callback = std::function<void(const List&)>;
     static std::unique_ptr<ControllerCatalog> open(const VrxDiscovery& owner);
-    int reconcile(const VrxDiscovery& owner);
+    void hold(unsigned mask);
+    int reconcile(const VrxDiscovery& owner, unsigned confirmed = 0);
+    pairing::RadioState radioState(unsigned channel);
     Delivery sample(const VrxHandStream& stream, const VrxHandFrame& frame,
                     const VrxReceiver& receiver, uint32_t connected_mask);
     Delivery disconnect(uint32_t channel, uint64_t session);
@@ -50,5 +53,6 @@ private:
     VrxReceiver snapshot{};
     uint64_t latest_request = 0;
     bool completed = false;
+    unsigned held = 0;
 };
 }  // namespace vrx
