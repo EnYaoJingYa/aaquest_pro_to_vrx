@@ -42,7 +42,7 @@ struct Dispatch {
 class NordicSession final {
 public:
     enum class Result { ok, busy, no_inventory, unbound, driver_error, binding_mismatch };
-    static std::unique_ptr<NordicSession> create(NordicApi api);
+    static std::unique_ptr<NordicSession> create(NordicApi api, IdentityPort::Open* port_status = nullptr);
     ~NordicSession();
     NordicSession(const NordicSession&) = delete;
     NordicSession& operator=(const NordicSession&) = delete;

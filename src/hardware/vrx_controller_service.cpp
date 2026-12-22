@@ -1,0 +1,70 @@
+#include "vrx_pair_service.h"
+#include <android/log.h>
+#include <hidl/HidlTransportSupport.h>
+#include <hwbinder/ProcessState.h>
+#include <errno.h>
+#include <pthread.h>
+#include <signal.h>
+#include <sys/signalfd.h>
+#include <unistd.h>
+
+namespace {
+constexpr char tag[] = "VrxController";
+// Bounds for reading individual command replies, independent of the stock
+// 500 ms bind-state cadence and the foreground user's pairing window.
+constexpr uint64_t poll_ns = 10'000'000;
+constexpr uint64_t command_ns = 1'000'000'000;
+
+int fail(int stage, const char* operation, int status) {
+    __android_log_print(ANDROID_LOG_ERROR, tag, "%s failed (%d)", operation, status);
+    return stage;
+}
+
+int serve(int stop_fd) {
+    using namespace vrx;
+    using namespace vrx::pairing;
+    // The receiver thread must never enter the hwbinder pool. Configure it
+    // before loading the factory HAL client, which also uses hwbinder.
+    android::hardware::configureRpcThreadpool(4, false);
+    android::hardware::ProcessState::self()->startThreadPool();
+    auto api = NordicApi::load();
+    if (!api.memory || !api.start || !api.stop) return fail(2, "Nordic client", -1);
+    IdentityPort::Open port{};
+    std::shared_ptr<NordicSession> owner = NordicSession::create(api, &port);
+    if (!owner) return fail(3, port == IdentityPort::Open::ready ? "Nordic mapping" : "SPI", int(port));
+
+    const auto scan = initialInventory(*owner, stop_fd, poll_ns, command_ns);
+    if (scan.stopped && scan.inventory == IdentityPort::Result::invalid) return 0;
+    if (scan.inventory != IdentityPort::Result::complete) return fail(4, "inventory", int(scan.inventory));
+    if (scan.stopped) return 0;
+    android::sp<Channel> channel = new Channel(owner);
+    const auto status = registerService(channel);
+    if (status != android::OK) return fail(5, "IPairing", status);
+    __android_log_print(ANDROID_LOG_INFO, tag, "IPairing registered, inventory confirmed");
+
+    using End = ControlReport::End;
+    auto report = channel->runIdle(stop_fd, poll_ns, command_ns);
+    if (report.end == End::drain_pending) {
+        __android_log_print(ANDROID_LOG_WARN, tag, "stopping with pending receiver reply");
+        // Retain the same command owner. Never start a new transaction or
+        // reopen the radio to clear an untagged acknowledgment.
+        report = channel->runIdle(stop_fd, poll_ns, command_ns);
+    }
+    return report.end == End::stopped ? 0 : fail(6, "receiver shutdown", int(report.end));
+}
+}  // namespace
+
+int main() {
+    sigset_t mask;
+    sigemptyset(&mask);
+    sigaddset(&mask, SIGTERM);
+    sigaddset(&mask, SIGINT);
+    int rc = pthread_sigmask(SIG_BLOCK, &mask, nullptr);
+    if (rc) return fail(1, "signal mask", rc);
+    const int stop = signalfd(-1, &mask, SFD_CLOEXEC | SFD_NONBLOCK);
+    if (stop < 0) return fail(1, "stop descriptor", errno);
+    rc = serve(stop);
+    close(stop);
+    // No C++ static destruction while the hwbinder pool can still run.
+    _exit(rc);
+}

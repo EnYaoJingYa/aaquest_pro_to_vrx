@@ -985,15 +985,32 @@ int receiver_lifecycle() {
         []() { ++starts; return hint; },
         []() { ++stops; return 0; },
     };
+    for (int fd : {65, 66, 67}) {
+        std::shared_ptr<NordicSession> first = NordicSession::create(api);
+        if (!first) return 235;
+        const auto check = pairing::initialInventory(*first, fd, 10'000'000, 1'000'000'000);
+        if (starts || stops) return 236;
+        if (fd == 65) {
+            // Confirmed empty is a valid first-pair inventory.
+            if (!check.ready() || !first->catalog() ||
+                first->catalog()->radioState(0).link != pairing::Link::unbound ||
+                first->catalog()->radioState(1).link != pairing::Link::unbound ||
+                !pairing::createService(new pairing::Channel(first))) return 237;
+        } else if (fd == 66) {
+            if (!check.stopped || check.ready() || check.inventory != R::complete) return 238;
+        } else if (check.ready() || check.stopped || check.inventory != R::timed_out ||
+                   first->catalog() || pairing::createService(new pairing::Channel(first))) return 239;
+    }
     auto endpoints = std::make_shared<OfflineEndpoints>();
     std::shared_ptr<NordicSession> owner = NordicSession::create(api);
     if (createControllerProvider(owner, endpoints) ||
         pairing::createService(new pairing::Channel(owner))) return 96;
-    if (!owner || owner->resume() != S::no_inventory || starts ||
-        owner->discover(3, 0, 1, 100) != R::waiting || owner->resume() != S::busy) return 80;
-    for (unsigned i = 2; i <= 5; ++i)
-        if (owner->poll(i) != R::waiting) return 81;
-    if (owner->poll(6) != R::complete || owner->resume() != S::ok ||
+    if (!owner || owner->resume() != S::no_inventory || starts) return 80;
+    auto scan = [&](int fd) { return pairing::initialInventory(*owner, fd, 10'000'000, 1'000'000'000); };
+    if (!scan(86).stopped || owner->catalog() || scan(87).inventory != R::io_error ||
+        owner->catalog() || !scan(88).ready() || !owner->catalog() || starts ||
+        scan(88).inventory != R::invalid) return 81;
+    if (owner->resume() != S::ok ||
         owner->beginPair({NordicSession::QuestSlot::left, -1, -1, 0, 60000}, 1, 7, 100) != NordicSession::PairResult::busy ||
         owner->resume() != S::busy || owner->discover(3, 0, 7, 100) != R::busy || starts != 1)
         return 82;

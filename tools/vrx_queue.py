@@ -196,6 +196,9 @@ class QueueGuest(Guest):
         ]
         both = [empty, words[1], states[3], words[2], left, words[8],
                 serials[0], words[4], right, words[16], serials[1]]
+        # On cold start, exercise an empty radio, a stop in the middle of
+        # reading both identities and an expired query with no response.
+        self.transactions.extend([empty, words[1], states[0]] + both + [empty, words[1]])
         self.transactions.extend(both * 3)  # creation and two resumes
         for side, address in enumerate((left, right)):
             self.transactions.extend([empty, words[1], states[1 << side], words[2 << side],
@@ -237,6 +240,8 @@ class QueueGuest(Guest):
         self.doorbells = {}
         self.interrupted = self.removing_at_stop = False
         self.control_wakes = 0
+        self.inventory_waits = []
+        self.startup_ns = 1_000_000_000
         self.loop_posts = []
         self.loop_mode = None
         self.fd[90] = File("/dev/nordic-ring", struct.pack("<ii", -1, -1) + bytes(512000))
@@ -418,6 +423,24 @@ class QueueGuest(Guest):
         return fd
 
     def syscall(self, number, a, b, c, d, e, f):
+        if number == 215 and a == self.radio_base and b == 512008:
+            self.radio_base = None
+        if number == 113 and a == 1 and self.loop_mode is None and self.inventory_waits:
+            self.u.mem_write(b, struct.pack("<QQ", *divmod(self.startup_ns, 10**9)))
+            return 0
+        if number == 73 and b == 1 and self.loop_mode is None:
+            stop, events, _ = struct.unpack("<iHH", self.u.mem_read(a, 8))
+            delay = struct.unpack("<qq", self.u.mem_read(c, 16))
+            if events != 1 or stop not in (-1, 65, 66, 67, 86, 87, 88) or delay[0] or delay[1] not in (0, 10_000_000):
+                raise ValueError("Unexpected initial inventory wait")
+            self.inventory_waits.append((stop, delay[1]))
+            self.startup_ns += 1_000_000_000 if stop == 67 and delay[1] else delay[1]
+            if stop == 86 or (stop == 66 and delay[1]):
+                self.u.mem_write(a+6, struct.pack("<H", 1))
+                return 1
+            if stop == 87:
+                return -errno.EBADF
+            return 0
         if number == 64 and a == 69 and c == 4:
             case, = struct.unpack("<I", self.u.mem_read(b, c))
             if case != len(self.wiring_cases) or case > 7:
@@ -644,6 +667,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
     links = ["-l:" + core.name, "-l:" + TRANSPORT, "-lfmq", "-lhidlbase", "-lutils", "-lcutils", "-lbase",
              "-l:libc++.so", "-llog", "-ldl", "-lm"]
     library = core.with_name("libvrx_controller.so")
+    service = core.with_name("vrx-controller")
     # Link the CMS caller against only the platform libraries it consumes.
     # It must never load the hardware owner or S1154 vendor libraries.
     client = core.with_name("libvrx_pair_client.so")
@@ -670,12 +694,16 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
     platform["/system/lib64/libc++.so"] = (client_libs / "libc++.so").read_bytes()
     for output, inputs in (
         (library, ["-fPIC", "-shared", "-Wl,-soname," + library.name, *objects]),
+        (service, ["-fPIE", "-pie", SOURCE / "vrx_controller_service.cpp", library]),
         (binary, ["-fPIE", "-pie", Path(__file__).with_name("vrx_button_probe.cpp"), library, client]),
         (cms_binary, ["-fPIE", "-pie", "-DQUEST_CMS_CLIENT", Path(__file__).with_name("vrx_button_probe.cpp"),
                       library, client, "-l:" + wrapper]),
     ):
         subprocess.run([*args, *inputs, *links, "-o", output], cwd=work, check=True, timeout=300,
                        env=dict(os.environ, TMP=str(work), TEMP=str(work)))
+    service_deps = needed(service.read_bytes())
+    if library.name not in service_deps or client.name in service_deps or wrapper in service_deps:
+        raise ValueError(f"Unexpected controller service dependencies: {service_deps}")
     provider_slots = check_dispatch(tools, library, transport, "ControllerProvider", PROVIDER_METHODS)
     management_slots = check_dispatch(tools, library, transport, "ControllerManagementClient", MANAGEMENT_METHODS)
     streaming_slots = check_dispatch(tools, library, transport, "ControllerStreamingClient", STREAMING_METHODS)
@@ -703,7 +731,12 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                 raise ValueError(f"Missing standalone CMS client in {program.name}")
             if 218 <= status <= 233:
                 raise ValueError(f"Pair service transport failed at step {status} in {program.name}")
-            if guest.wiring_cases != list(range(8)) or guest.port_opens != 3:
+            expected = [(65, 0), (65, 10_000_000), (65, 0), (66, 0), (66, 10_000_000)]
+            expected += [(-1, 10_000_000)] * 4 + [(67, 0), (67, 10_000_000)]
+            expected += [(86, 0), (87, 0), (88, 0)] + [(88, 10_000_000)] * 5 + [(88, 0)]
+            if guest.inventory_waits != expected:
+                raise ValueError(f"Startup inventory failed at {status}: {guest.inventory_waits}")
+            if guest.wiring_cases != list(range(8)) or guest.port_opens != 6:
                 raise ValueError(f"SPI selection failed at {status}: {guest.wiring_cases}, {guest.port_opens}")
             if guest.fd[85].pos != len(requests):
                 raise ValueError(f"Missing foreground pairing requests, status {status}")
@@ -715,7 +748,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                 raise ValueError(f"Missing v74 controller transport, status {status}")
             if any("/system" + path not in guest.opened for path in nordic_libs):
                 raise ValueError(f"Factory Nordic dependencies not loaded, status {status}")
-            if (guest.locked is not None or guest.transactions or guest.requests != 118 or
+            if (guest.locked is not None or guest.transactions or guest.requests != 125 or
                     guest.loop_posts != [[0, 0], [3, 37], [0, 1], [0, 1]] or
                     guest.ring_updates != [1, 1, 0, 0, 1]):
                 raise ValueError(f"Receiver discovery failed at step {status}, requests {guest.requests}, loop {guest.loop_posts}")
@@ -799,6 +832,12 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                         "wake_without_binding": True, "cancel_before_and_after_write": True,
                         "wrong_ack_blocked": True, "max_window_ns": 120_000_000_000,
                         "controller_firmware_changed": False, "hardware_io": False},
+            "controller_service": {"binary": service.name, "dependencies": service_deps,
+                                   "sha256": hashlib.sha256(service.read_bytes()).hexdigest(),
+                                   "startup_inventory_reads": 5, "stop_before_discovery": True,
+                                   "invalid_stop_rejected": True, "empty_inventory_accepted": True,
+                                   "stop_during_scan_drained": True, "expired_query_rejected": True,
+                                   "launched_on_device": False},
             "receiver_wiring": {"required": board, "rejected_before_command": len(guest.wiring_cases) - 1,
                                 "live_device_verified": False},
             "identity_port": {"guest_requests": guest.requests, "stock_path": guest.port,

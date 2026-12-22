@@ -18,6 +18,48 @@ uint64_t monotonic() {
 }
 }  // namespace
 
+Startup initialInventory(NordicSession& owner, int stop_fd, uint64_t interval_ns, uint64_t timeout_ns) {
+    using IO = IdentityPort::Result;
+    if (stop_fd < 0 || owner.catalog() || !interval_ns || interval_ns >= timeout_ns ||
+        timeout_ns > kPairWindowNs) return {};
+    const timespec interval{time_t(interval_ns / 1000000000), long(interval_ns % 1000000000)};
+    const timespec immediate{};
+    pollfd stop{stop_fd, POLLIN, 0};
+    auto waitForStop = [&](const timespec& delay) {
+        int status;
+        do {
+            status = ppoll(&stop, 1, &delay, nullptr);
+        } while (status < 0 && errno == EINTR && !delay.tv_sec && !delay.tv_nsec);
+        if (status < 0 && errno == EINTR) return 0;
+        if (status == 0) return 0;
+        return status == 1 && stop.revents == POLLIN ? 1 : -1;
+    };
+    const int pending = waitForStop(immediate);
+    if (pending < 0) return {IO::io_error, false};
+    if (pending) return {IO::invalid, true};
+    auto last = monotonic();
+    if (!last) return {IO::io_error, false};
+    Startup scan{owner.discover(3, 0, last, timeout_ns), false};
+    while (scan.inventory == IO::waiting) {
+        const int event = waitForStop(interval);
+        if (event < 0) return {IO::io_error, scan.stopped};
+        if (event) {
+            scan.stopped = true;
+            stop.fd = -1;
+        }
+        const auto now = monotonic();
+        if (!now || now < last) return {IO::io_error, scan.stopped};
+        last = now;
+        scan.inventory = owner.poll(now);
+    }
+    if (scan.ready()) {
+        const int event = waitForStop(immediate);
+        if (event < 0) return {IO::io_error, false};
+        scan.stopped = event != 0;
+    }
+    return scan;
+}
+
 Endpoint::Endpoint() { setRequestingSid(true); }
 
 status_t Endpoint::onTransact(uint32_t code, const Parcel& data, Parcel* reply, uint32_t flags,

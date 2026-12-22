@@ -243,7 +243,7 @@ def publish(work: Path, folder: Path, filename: str) -> None:
         factory.folder_chain(folder)
         managed = {"report.json", filename}
         if folder.name == "native" and filename == "libvrx_observation.so":
-            managed.update(("libvrx_controller.so", "libvrx_pair_client.so"))
+            managed.update(("libvrx_controller.so", "libvrx_pair_client.so", "vrx-controller"))
         if any(not p.is_file() or p.is_symlink() or p.name not in managed
                for p in folder.iterdir()):
             raise ValueError("Unmanaged files in " + str(folder))
@@ -303,7 +303,7 @@ def main() -> None:
             name = compile_observation(Path(temp), sources, config)
             publish(Path(temp) / "publish", base / "native", name)
         print("ARM64 hardware components:", base / "native" / name, base / "native" / "libvrx_controller.so",
-              base / "native" / "libvrx_pair_client.so")
+              base / "native" / "libvrx_pair_client.so", base / "native" / "vrx-controller")
         return
     if args.action in ("inspect", "assembly", "policy"):
         if args.action == "inspect":

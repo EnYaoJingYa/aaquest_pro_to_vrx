@@ -16,9 +16,9 @@ NordicApi NordicApi::load() {
             reinterpret_cast<decltype(stop)>(dlsym(handle, "hal_nordic_client_close"))};
 }
 
-std::unique_ptr<NordicSession> NordicSession::create(NordicApi api) {
+std::unique_ptr<NordicSession> NordicSession::create(NordicApi api, IdentityPort::Open* port_status) {
     if (!api.memory || !api.start || !api.stop) return nullptr;
-    auto port = IdentityPort::openS1154();
+    auto port = IdentityPort::openS1154(port_status);
     if (!port) return nullptr;
     int fd = -1, bytes = 0;
     api.memory(&fd, &bytes);

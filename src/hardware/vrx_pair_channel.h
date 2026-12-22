@@ -20,6 +20,15 @@ private:
     virtual status_t receive(pid_t, uint32_t, const Parcel&, Parcel&) = 0;
 };
 
+// Startup has only read-only identity queries. Finish the scan if a stop
+// arrives mid-command, but never publish a service after a stopped scan.
+struct Startup {
+    IdentityPort::Result inventory = IdentityPort::Result::invalid;
+    bool stopped = false;
+    bool ready() const { return !stopped && inventory == IdentityPort::Result::complete; }
+};
+Startup initialInventory(NordicSession& owner, int stop_fd, uint64_t interval_ns, uint64_t timeout_ns);
+
 struct Action;
 struct Doorbell;
 struct ControlReport {
