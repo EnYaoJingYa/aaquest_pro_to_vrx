@@ -18,6 +18,8 @@ S1154 同一显示服务声明私有 `IQtiComposer 2.1` 和标准 `IComposer 2.3
 
 `assembly.json` 的 `composer.selection` 记录已装配程序的 ARM64 回放。模拟接口查询结果，执行原厂分支至调用前。Pro 先查询标准 2.1，再尝试 2.4 和 2.3。联想接口链选中偏移 `0x80` 的 `createClient_2_3`，支持 2.4 的对照走 `0x88`，只有 2.1 时走 `0x78`，服务缺失时不创建客户端。扫描五张镜像内的 ELF、DEX、预编译代码和启动脚本，含 APK、JAR 及 APEX 内相应内容。私有接口的字面引用仅见于 S1154 服务、通信库及相关脚本。动态拼接的名称、内核 Binder 调用、实际创建客户端和第一帧仍待验证。保留 Pro 原厂设备矩阵的私有 3.0 要求，单列与联想 2.1 的差异。
 
+同一报告的 `startup` 核对实际安装的 init 规则：composer 与 allocator 属于 `hal animation`，SurfaceFlinger 属于 `core animation`，`class_start hal` 位于 `class_start core` 之前，且五个分区脚本中不存在 `vendor.syncbosshal.fw_update_complete` 等待。上述内容只证明配置顺序，运行时的实际启动、阻塞和首帧仍须设备日志确认。
+
 **刷新周期取值。** `board.json` 中的 `display_startup.period_selection` 用标记数区分返回值来源。原厂标准 2.4 的服务端分发与 Pro 的调用位置均为 `0x218`。在 Pro 的 `0x1346d8` 片段中，客户端指针为空时返回 −38。两个调用点 `0x11b34c` 和 `0x11b41c` 收到该结果时均从显示对象偏移 `0xa8` 所指结构的 `0x20` 字段取值，成功时用本次查询结果。标记数不代表刷新率。实测必须同时记录活动模式、该字段、VSync 和呈现栅栏。特别核对熄屏前、唤醒后和刷新率发生变化的首帧。
 
 [图形库对照](../../tools/vrx_abi.py)按每个符号的 ELF 版本索引找原始依赖库，再分别核对 S1154 和装配后的系统库。仅名称匹配的 42 项分布在 libEGL 15 项、libGLESv2 25 项、libsync 2 项。两边都导出了这些名称，也都没有相应的版本化导出。报告保留该差异，并将新增差异单列。实际链接仍取决于设备上的命名空间和链接器。

@@ -395,6 +395,47 @@ def service_config(sources, chain: list[str]) -> bytes:
     return head + b"\n" + "".join(lines).encode("ascii") + tail
 
 
+def startup_chain(fs) -> dict:
+    """Check the installed init dependency order and reject Pro-only SyncBoss waits."""
+    flinger = fs.read("", "system", "/system/etc/init/surfaceflinger.rc")
+    composer = fs.read("", "vendor", RC)
+    allocator = fs.read(
+        "", "vendor", "/etc/init/vendor.qti.hardware.display.allocator-service.rc")
+    init = fs.read("", "system", "/system/etc/init/hw/init.rc")
+    for label, data, classes, restart in (
+        ("surfaceflinger", flinger, b"    class core animation\n", b"    onrestart restart zygote\n"),
+        ("composer", composer, b"    class hal animation\n", b"    onrestart restart surfaceflinger\n"),
+        ("allocator", allocator, b"    class hal animation\n", b"    onrestart restart surfaceflinger\n"),
+    ):
+        if classes not in data or restart not in data or re.search(
+                rb"(?m)^\s*(?:disabled|oneshot)\b", data):
+            raise ValueError("Invalid display startup service: " + label)
+    hal = [match.start() for match in re.finditer(rb"(?m)^    class_start hal\n", init)]
+    core = [match.start() for match in re.finditer(rb"(?m)^    class_start core\n", init)]
+    if len(hal) != 1 or len(core) != 1 or hal[0] >= core[0]:
+        raise ValueError("Display HAL does not start before SurfaceFlinger")
+    syncboss = []
+    for part in ("system", "system_ext", "product", "vendor", "odm"):
+        for path, inode in tree(fs.volume("", part)):
+            if not path.endswith(".rc") or inode.i_mode.value >> 12 != 8:
+                continue
+            with inode.open() as stream:
+                for number, raw in enumerate(stream.read().splitlines(), 1):
+                    line = raw.split(b"#", 1)[0]
+                    if b"vendor.syncbosshal.fw_update_complete" in line:
+                        syncboss.append(f"{part}{path}:{number}")
+    if syncboss:
+        raise ValueError("Pro SyncBoss wait remains in " + ", ".join(syncboss))
+    return {
+        "surfaceflinger": {"class": ["core", "animation"], "onrestart": "zygote"},
+        "composer": {"class": ["hal", "animation"], "onrestart": "surfaceflinger"},
+        "allocator": {"class": ["hal", "animation"], "onrestart": "surfaceflinger"},
+        "hal_before_core": True,
+        "syncboss_wait_sources": syncboss,
+        "runtime_start_order_verified": False,
+    }
+
+
 def install(fs, sources) -> dict:
     ndk.verify_local()
     result = exercise(sources.read(BOARD, "vendor", SERVICE), sources.read(BOARD, "vendor", TRANSPORT),
@@ -416,4 +457,5 @@ def inspect(fs, sources) -> dict:
     if fs.read("", "vendor", RC) != service_config(sources, selection["interface_chain"]):
         raise ValueError("Unexpected VRX composer init bindings")
     strata = strata_selection(original(PRO, "system_ext", "/lib64/libosndk.lazy.so"))
-    return {**selection, "strata_enabled_64": strata, **scan_consumers(fs)}
+    return {**selection, "strata_enabled_64": strata, "startup": startup_chain(fs),
+            **scan_consumers(fs)}
