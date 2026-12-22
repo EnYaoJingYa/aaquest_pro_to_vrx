@@ -160,8 +160,10 @@ def radio_inventory(fs, entries: set[str], sources) -> dict:
                     if candidate.startswith("vendor:"):
                         queue.append(candidate.split(":", 1)[1])
         required = sorted({name for deps in dependencies.values() for name in deps})
-        if b"hal_nordic_client_get_memory\0" not in fs.read("", "vendor", observer):
-            raise ValueError("Nordic observer missing client entry")
+        observer_binary = fs.read("", "vendor", observer)
+        if (b"hal_nordic_client_get_memory\0" not in observer_binary
+                or b"--samples\0" not in observer_binary):
+            raise ValueError("Nordic observer missing client or sample diagnostic entry")
         client = fs.read("", "vendor", CLIENT)
         if (b"hal_nordic_client_get_memory\0" not in client or
                 b"hal_nordic_client_set_vibration\0" not in client):
@@ -170,7 +172,8 @@ def radio_inventory(fs, entries: set[str], sources) -> dict:
             "bond_reader": check_bond_reader(command),
             "selected_wiring": wiring,
             "controller_library_wiring_verified": True,
-            "services": services, "observer": observer, "excluded_vendor_apps": list(LEGACY_APPS),
+            "services": services, "observer": observer, "observer_samples": True,
+            "excluded_vendor_apps": list(LEGACY_APPS),
             "explicit_client_members": clients[1].split() if clients else [],
             "vendor_needed": dependencies,
             "candidate_providers": {name: providers.get(name, []) for name in required},

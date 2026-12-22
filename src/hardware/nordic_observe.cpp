@@ -4,6 +4,7 @@
 #include <inttypes.h>
 #include <linux/ashmem.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -31,6 +32,10 @@ struct Channel {
     uint32_t initial_buttons = 0, changed_buttons = 0, initial_touches = 0, changed_touches = 0;
     uint32_t battery = 0;
     float minimum[4]{}, maximum[4]{};
+    double gyro_sum[3]{}, accel_sum[3]{};
+    float gyro_min[3]{}, gyro_max[3]{}, accel_min[3]{}, accel_max[3]{};
+    uint32_t printed = 0;
+    bool samples = false;
 
     void poll(const void* base, uint32_t number, const VrxReceiverClock& clock) {
         if (error == kBusy)
@@ -66,13 +71,36 @@ struct Channel {
                 if (!count || value < minimum[axis]) minimum[axis] = value;
                 if (!count || value > maximum[axis]) maximum[axis] = value;
             }
+            for (unsigned axis = 0; axis < 3; ++axis) {
+                if (!count) {
+                    gyro_min[axis] = gyro_max[axis] = sample.gyro[axis];
+                    accel_min[axis] = accel_max[axis] = sample.accel[axis];
+                } else {
+                    if (sample.gyro[axis] < gyro_min[axis]) gyro_min[axis] = sample.gyro[axis];
+                    if (sample.gyro[axis] > gyro_max[axis]) gyro_max[axis] = sample.gyro[axis];
+                    if (sample.accel[axis] < accel_min[axis]) accel_min[axis] = sample.accel[axis];
+                    if (sample.accel[axis] > accel_max[axis]) accel_max[axis] = sample.accel[axis];
+                }
+                gyro_sum[axis] += sample.gyro[axis];
+                accel_sum[axis] += sample.accel[axis];
+            }
+            if (samples && printed < 8) {
+                printf("sample channel=%u side=%c receiver_ns=%" PRIu64
+                       " gyro=%g,%g,%g accel=%g,%g,%g buttons=%#x battery=%u\n",
+                       number, static_cast<int>(vrx_nordic_side(number)),
+                       sample.receiver_ns, sample.gyro[0], sample.gyro[1], sample.gyro[2],
+                       sample.accel[0], sample.accel[1], sample.accel[2],
+                       sample.buttons, sample.battery);
+                ++printed;
+            }
             ++count;
         }
     }
 };
 
-int observe(const void* base) {
+int observe(const void* base, bool samples) {
     Channel channels[2];
+    for (auto& channel : channels) channel.samples = samples;
     timespec start{}, now{};
     if (clock_gettime(CLOCK_MONOTONIC, &start)) return 2;
     do {
@@ -98,6 +126,17 @@ int observe(const void* base) {
             for (unsigned axis = 0; axis < 4; ++axis)
                 printf(" analog%u=%g..%g", axis, c.minimum[axis], c.maximum[axis]);
             putchar('\n');
+            if (samples) {
+                const double n = c.count;
+                printf("channel=%u imu_mean gyro=%g,%g,%g accel=%g,%g,%g\n",
+                       i, c.gyro_sum[0]/n, c.gyro_sum[1]/n, c.gyro_sum[2]/n,
+                       c.accel_sum[0]/n, c.accel_sum[1]/n, c.accel_sum[2]/n);
+                printf("channel=%u imu_range gyro=%g..%g,%g..%g,%g..%g "
+                       "accel=%g..%g,%g..%g,%g..%g\n", i,
+                       c.gyro_min[0], c.gyro_max[0], c.gyro_min[1], c.gyro_max[1],
+                       c.gyro_min[2], c.gyro_max[2], c.accel_min[0], c.accel_max[0],
+                       c.accel_min[1], c.accel_max[1], c.accel_min[2], c.accel_max[2]);
+            }
         }
     }
     if (errors) return 3;
@@ -105,7 +144,19 @@ int observe(const void* base) {
 }
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    bool samples = false;
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [--samples]\n", argv[0]);
+        return 2;
+    }
+    if (argc == 2) {
+        if (strcmp(argv[1], "--samples") != 0) {
+            fprintf(stderr, "usage: %s [--samples]\n", argv[0]);
+            return 2;
+        }
+        samples = true;
+    }
     // Bound lookup even when the HIDL service is missing. Do not restart it.
     alarm(8);
     void* client = dlopen("hal_nordic_client.so", RTLD_NOW | RTLD_LOCAL);
@@ -131,7 +182,7 @@ int main() {
         fprintf(stderr, "Nordic read-only mapping failed\n");
         return 1;
     }
-    const int result = observe(base);
+    const int result = observe(base, samples);
     munmap(base, bytes);
     return result;
 }
