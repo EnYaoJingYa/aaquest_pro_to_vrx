@@ -219,6 +219,7 @@ class QueueGuest(Guest):
         self.state_wakes = 0
         self.imu_wakes = 0
         self.catalog = []
+        self.pair_receipts = []
         self.calibrations = []
         for fd, name in ((3, "queue"), (4, "notification"), (6, "state"), (7, "imu"),
                          (91, "stream-input"), (92, "stream-imu"), (93, "stream-state"),
@@ -389,6 +390,11 @@ class QueueGuest(Guest):
                 self.requests += 1
                 return c - 1 if self.requests == 9 else c
             raise ValueError("Receiver request or reply out of sequence")
+        if number == 64 and a == 87:
+            if c != 784 or len(self.pair_receipts) >= 2:
+                raise ValueError("Unexpected pairing receipt")
+            self.pair_receipts.append(bytes(self.u.mem_read(b, c)))
+            return c
         if number == 64 and a == 96:
             if not 24 <= c < 16384 or len(self.calibrations) >= 2:
                 raise ValueError("Unexpected calibration reply")
@@ -503,6 +509,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
         print(list(guest.trace), guest.stderr[-600:])
         raise
     from vrx_discovery import verify_lists
+    from vrx_pair_filter import inspect_pair_filter
 
     catalog = verify_lists(sources, guest.catalog)
     imu_wire = bytes(guest.fd[1].data)
@@ -537,6 +544,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                         "bound_masks": [17, 1, 16, 0], "single_hand_retirement": True,
                         "mismatched_start_rejected": True, "simulated_hal": True,
                         "library_sha256": hashlib.sha256(library.read_bytes()).hexdigest()},
+            "pair_filter": inspect_pair_filter(sources, guest.pair_receipts),
             "pairing": {"first_pair_order": [1, 0], "confirmed_forget_order": [0, 1],
                         "wake_without_binding": True, "cancel_before_and_after_write": True,
                         "wrong_ack_blocked": True, "window_timeout_ns": 120_000_000_000,

@@ -47,10 +47,15 @@ public:
         waiting, paired, wake, forgotten, cancelled, timed_out, changed,
         invalid, busy, stale, no_inventory, io_error, bad_reply
     };
-    PairResult beginPair(unsigned channel, uint64_t token, uint64_t now, uint64_t query_ns);
-    PairResult forget(unsigned channel, uint64_t controller_id, uint64_t token,
+    // CMS slots are the opposite of S1154 channels. An unspecified slot
+    // cannot open a receiver window. Never use an address as a side index.
+    enum class QuestSlot : int32_t { right = 0, left = 1 };
+    PairResult beginPair(QuestSlot slot, uint64_t token, uint64_t now, uint64_t query_ns);
+    PairResult forget(QuestSlot slot, uint64_t controller_id, uint64_t token,
                       uint64_t now, uint64_t query_ns);
     PairResult pollPair(uint64_t token, uint64_t now, bool cancel = false);
+    // Called on the same control thread after paired, before any rescan.
+    bool takePairing(uint64_t token, uint64_t now, VrxPairedControllerInfo& record);
     bool pairing() const { return pair.step != PairStep::idle; }
 
     // Start the one physical receiver. The return mask is NOT evidence of
@@ -74,6 +79,8 @@ private:
         unsigned channel = 0;
         uint64_t token = 0, last = 0, started = 0, sent = 0, budget = 0;
         uint64_t expected = 0;
+        bool forgetting = false;
+        bool available = false;
         char serial[14]{};
         PairResult outcome = PairResult::waiting;
     } pair;

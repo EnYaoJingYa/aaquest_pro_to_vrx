@@ -45,6 +45,7 @@ IdentityPort::Result NordicSession::discover(uint32_t mask, uint32_t first, uint
     // After a suspend, a matching cached bond mask cannot prove that
     // either controller is still the same physical device.
     if (!verified && mask != 3) return IdentityPort::Result::invalid;
+    pair.available = false;
     verified = false;
     return port->begin(mask, first, now, timeout);
 }
@@ -181,6 +182,7 @@ int NordicSession::publish(unsigned channel, const VrxHandFrame& frame, const St
 
 NordicSession::Result NordicSession::pause(VrxEdges (&cancel)[2]) {
     if (pairing()) return Result::busy;
+    pair.available = false;
     ready = false;
     verified = false;
     for (unsigned c = 0; c < 2; ++c) {

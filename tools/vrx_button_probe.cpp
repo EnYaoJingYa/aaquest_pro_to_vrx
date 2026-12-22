@@ -452,6 +452,8 @@ struct LoopProbe final : ReceiverEncoder {
 
 int pairing_lifecycle(NordicSession& owner) {
     using P = NordicSession::PairResult;
+    using Slot = NordicSession::QuestSlot;
+    VrxPairedControllerInfo record{};
     using R = IdentityPort::Result;
     using S = NordicSession::Result;
     constexpr uint64_t budget = 2'000'000'000;
@@ -466,45 +468,52 @@ int pairing_lifecycle(NordicSession& owner) {
         return tick() == P::waiting;
     };
     auto id = [&](unsigned c) { return vrx_controller_id(c, &owner.receiver().hands[c]); };
-    if (owner.beginPair(0, 1, now, budget) != P::no_inventory ||
+    if (owner.beginPair(Slot::left, 1, now, budget) != P::no_inventory ||
         owner.discover(3, 0, now, budget) != R::waiting || owner.poll(++now) != R::complete ||
-        owner.beginPair(2, 1, now, budget) != P::invalid) return 150;
+        owner.beginPair(Slot(-1), 1, now, budget) != P::invalid) return 150;
 
-    for (unsigned c : {1u, 0u}) {
+    for (auto slot : {Slot::right, Slot::left}) {
+        const unsigned c = slot == Slot::right ? 1 : 0;
         const auto other = owner.receiver().hands[c ^ 1].request;
-        if (owner.beginPair(c, ++token, now, budget) != P::waiting ||
+        if (owner.beginPair(slot, ++token, now, budget) != P::waiting ||
             owner.pollPair(token - 1, now, true) != P::stale || owner.poll(now) != R::busy ||
             owner.discover(3, 0, now, budget) != R::busy || owner.resume() != S::busy ||
-            owner.beginPair(c ^ 1, token + 1, now, budget) != P::busy) return 151;
+            owner.beginPair(Slot::left, token + 1, now, budget) != P::busy) return 151;
         // Open, ACK, interval, unbound, then read back address and serial.
         if (!steps(3, P::waiting) || id(c) || !scan() || tick() != P::waiting || id(c) ||
             !scan() || !steps(3, P::waiting) || !id(c)) return 152;
         const auto address = id(c);
         // Successful pairing closes the window and confirms the same identity again.
         if (!steps(4, P::paired) || owner.pairing() || id(c) != address ||
-            tick() != P::stale || owner.beginPair(c, token, now, budget) != P::stale) return 153;
-        if (owner.beginPair(c, ++token, now, budget) != P::waiting || !steps(3, P::wake) ||
+            tick() != P::stale || owner.beginPair(slot, token, now, budget) != P::stale) return 153;
+        if (owner.takePairing(token-1, now, record) || !owner.takePairing(token, now, record) ||
+            record.controller_id != address || record.connected ||
+            write(87, &record, sizeof(record)) != sizeof(record) ||
+            owner.takePairing(token, now, record) || record.controller_id) return 160;
+        if (owner.beginPair(slot, ++token, now, budget) != P::waiting || !steps(3, P::wake) ||
+            owner.takePairing(token, now, record) ||
             owner.receiver().hands[c ^ 1].request != other || id(c) != address) return 154;
     }
-    for (unsigned c : {0u, 1u}) {
+    for (auto slot : {Slot::left, Slot::right}) {
+        const unsigned c = slot == Slot::right ? 1 : 0;
         const auto other = id(c ^ 1);
-        if (owner.forget(c, id(c) + 1, token + 1, now, budget) != P::changed ||
-            owner.forget(c, id(c), ++token, now, budget) != P::waiting ||
+        if (owner.forget(slot, id(c) + 1, token + 1, now, budget) != P::changed ||
+            owner.forget(slot, id(c), ++token, now, budget) != P::waiting ||
             !steps(4, P::waiting) || !id(c) || !scan() || tick() != P::forgotten ||
             id(c) || id(c ^ 1) != other) return 155;
     }
 
     // Cancel during preflight, then with an open command still in flight.
-    if (owner.beginPair(1, ++token, now, budget) != P::waiting || tick(true) != P::cancelled ||
-        owner.beginPair(1, ++token, now, budget) != P::waiting || tick() != P::waiting ||
-        tick(true) != P::waiting || !steps(3, P::cancelled) || id(1)) return 156;
-    if (owner.beginPair(0, ++token, now, budget) != P::waiting || !steps(2, P::waiting)) return 157;
+    if (owner.beginPair(Slot::right, ++token, now, budget) != P::waiting || tick(true) != P::cancelled ||
+        owner.beginPair(Slot::right, ++token, now, budget) != P::waiting || tick() != P::waiting ||
+        tick(true) != P::waiting || !steps(3, P::cancelled) || owner.takePairing(token, now, record) || id(1)) return 156;
+    if (owner.beginPair(Slot::left, ++token, now, budget) != P::waiting || !steps(2, P::waiting)) return 157;
     now += 120'000'000'000;
     if (!steps(3, P::timed_out) || owner.pairing() || owner.resume() != S::no_inventory) return 158;
 
     // An unrelated ACK must not release the slot or become success on late drain.
     if (owner.discover(3, 0, now, budget) != R::waiting || owner.poll(++now) != R::complete ||
-        owner.beginPair(0, ++token, now, budget) != P::waiting || tick() != P::waiting ||
+        owner.beginPair(Slot::left, ++token, now, budget) != P::waiting || tick() != P::waiting ||
         tick() != P::bad_reply || !owner.pairing() || owner.resume() != S::busy ||
         !steps(3, P::bad_reply) || owner.pairing()) return 159;
     return 0;
@@ -528,7 +537,7 @@ int receiver_lifecycle() {
     for (unsigned i = 2; i <= 5; ++i)
         if (owner->poll(i) != R::waiting) return 81;
     if (owner->poll(6) != R::complete || owner->resume() != S::ok ||
-        owner->beginPair(0, 1, 7, 100) != NordicSession::PairResult::busy ||
+        owner->beginPair(NordicSession::QuestSlot::left, 1, 7, 100) != NordicSession::PairResult::busy ||
         owner->resume() != S::busy || owner->discover(3, 0, 7, 100) != R::busy || starts != 1)
         return 82;
     auto provider = createControllerProvider(owner, endpoints);

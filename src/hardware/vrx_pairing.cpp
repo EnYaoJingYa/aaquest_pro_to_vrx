@@ -25,6 +25,14 @@ bool matches(const uint8_t* data, int bytes, const char* expected) {
            !__builtin_memcmp(data, expected, bytes);
 }
 
+unsigned channel(NordicSession::QuestSlot slot) {
+    switch (slot) {
+        case NordicSession::QuestSlot::right: return 1;
+        case NordicSession::QuestSlot::left: return 0;
+    }
+    return 2;  // rejected before any port access
+}
+
 ResultCode failure(IO result) {
     if (result == IO::io_error) return ResultCode::io_error;
     if (result == IO::timed_out || result == IO::late_discarded) return ResultCode::timed_out;
@@ -32,15 +40,15 @@ ResultCode failure(IO result) {
 }
 }  // namespace
 
-NordicSession::PairResult NordicSession::beginPair(unsigned c, uint64_t token, uint64_t now,
+NordicSession::PairResult NordicSession::beginPair(QuestSlot slot, uint64_t token, uint64_t now,
                                                     uint64_t query_ns) {
-    return prepare(c, 0, token, now, query_ns);
+    return prepare(channel(slot), 0, token, now, query_ns);
 }
 
-NordicSession::PairResult NordicSession::forget(unsigned c, uint64_t id, uint64_t token,
+NordicSession::PairResult NordicSession::forget(QuestSlot slot, uint64_t id, uint64_t token,
                                                  uint64_t now, uint64_t query_ns) {
     if (!id) return PairResult::invalid;
-    return prepare(c, id, token, now, query_ns);
+    return prepare(channel(slot), id, token, now, query_ns);
 }
 
 NordicSession::PairResult NordicSession::prepare(unsigned c, uint64_t expected, uint64_t token,
@@ -57,16 +65,30 @@ NordicSession::PairResult NordicSession::prepare(unsigned c, uint64_t expected, 
     pair.last = pair.started = now;
     pair.budget = query_ns;
     pair.expected = expected;
+    pair.forgetting = expected != 0;
     if (expected) __builtin_memcpy(pair.serial, r.serial[c], sizeof(pair.serial));
     verified = false;
     return scanPair(PairStep::preflight);
 }
 
 NordicSession::PairResult NordicSession::finishPair(PairResult result) {
+    pair.available = result == PairResult::paired;
     pair.step = PairStep::idle;
     verified = result == PairResult::paired || result == PairResult::wake ||
                result == PairResult::forgotten || result == PairResult::cancelled;
     return result;
+}
+
+bool NordicSession::takePairing(uint64_t token, uint64_t now, VrxPairedControllerInfo& record) {
+    record = {};
+    if (!pair.available || token != pair.token || now < pair.last) return false;
+    pair.available = false;
+    const auto& r = receiver();
+    const auto c = pair.channel;
+    if (!verified || now - pair.started >= kWindowNs ||
+        vrx_controller_id(c, &r.hands[c]) != pair.expected ||
+        __builtin_memcmp(r.serial[c], pair.serial, sizeof(pair.serial))) return false;
+    return vrx_paired_identity(&r, c, r.hands[c].request, &record) == kOk;
 }
 
 NordicSession::PairResult NordicSession::scanPair(PairStep step) {
@@ -97,7 +119,7 @@ NordicSession::PairResult NordicSession::pollPair(uint64_t token, uint64_t now, 
     if (now < pair.last) return PairResult::invalid;
     pair.last = now;
     const auto step = pair.step;
-    const bool removing = pair.expected && step != PairStep::close && step != PairStep::final_scan;
+    const bool removing = pair.forgetting;
     if (pair.outcome == PairResult::waiting || pair.outcome == PairResult::paired) {
         if (now - pair.started >= kWindowNs) pair.outcome = PairResult::timed_out;
         else if (cancel && (!removing || step == PairStep::preflight))
