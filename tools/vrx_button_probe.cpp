@@ -752,8 +752,40 @@ int foreground_channel(const std::shared_ptr<NordicSession>& session, pairing::R
     restricted.address = 42;
     if (submit(front, restricted, ticket) != android::BAD_VALUE ||
         forget(front, right.slot, 0, ticket) != android::BAD_VALUE) return 184;
+#ifdef QUEST_CMS_CLIENT
+    // One hand has unknown identity. The other is confirmed empty.
+    // Drop the actual platform wrapper before any receiver writes.
+    unsigned char filter[56]{};
+    std::memset(filter + 16, 0xff, 8);
+    std::memset(filter + 48, 0xff, 4);
+    auto beginScan = [&]() { return openScan(front, filter, right.timeout_ms); };
+    filter[8] = 1;
+    if (beginScan()) return 245;
+    filter[8] = 2;
+    if (beginScan()) return 245;
+    filter[8] = 0;
+    filter[24] = 2;
+    if (beginScan()) return 245;
+    filter[24] = 1;
+    filter[32] = 32;
+    if (beginScan()) return 245;
+    filter[24] = filter[32] = 0;
+    filter[16] = 42;
+    if (beginScan()) return 245;
+    filter[16] = 0xff;
+    std::memset(filter + 48, 0, 4);
+    filter[48] = 2;
+    if (beginScan()) return 245;
+    filter[48] = 1;
+    if (openScan(front, filter, 0)) return 245;
+    auto* wrapped = static_cast<quest_v74::Object*>(beginScan());
+    if (!wrapped || beginScan()) return 246;
+    quest_v74::destroy(wrapped);
+    ::operator delete(wrapped);
+#else
     if (submit(front, right, ticket) || submit(front, right, extra) != android::WOULD_BLOCK) return 185;
     ticket.clear();
+#endif
     if (!run(P::cancelled)) return 186;
 
     sp<LocalCaller> action;

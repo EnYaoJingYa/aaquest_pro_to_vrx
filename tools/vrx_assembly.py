@@ -13,6 +13,7 @@ from vrx_charger import inspect_charger
 from vrx_abi import Imports, inspect_composer, inspect_services
 from vrx_services import sensor_consumers, tracking_comparison
 import vrx_controller
+import vrx_cms
 import vrx_tracking
 import vrx_camera_modes
 import vrx_display
@@ -148,6 +149,7 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
         camera_requests = vrx_camera_modes.inspect(fs, sources, config)
         receiver = radio_inventory(fs, entries, sources)
         receiver["pairing"] = vrx_controller.inspect(fs, sensors["stanzas"], entries)
+        receiver["pairing"]["scan"] = vrx_cms.inspect(fs, sources, imports)
         policy = inspect_mappings(fs, sources)
         schedule = inspect_schedule(fs)
         policy.update(compile_policy(fs, sources, audit=False))

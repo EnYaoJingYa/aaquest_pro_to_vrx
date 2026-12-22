@@ -98,12 +98,14 @@ def system_ext(fs: Filesystem, sources: Sources, config: dict) -> dict:
     from vrx_wear import install_service
     install_extension_policy(fs, sources)
     wear = install_service(fs, sources)
+    import vrx_cms
+    scan = vrx_cms.install(fs, sources)
     tracking = vrx_tracking.install(fs, sources, config)
     install_groups(fs)
     fs.write(prop, data)
     result = fs.finish()
     result.update(physical_composer="vendor.qti.hardware.display.composer", panel_orientation_verified=False,
-                  xr_display_verified=False, wear=wear, tracking=tracking)
+                  xr_display_verified=False, wear=wear, tracking=tracking, pairing_scan=scan)
     return result
 
 

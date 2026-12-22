@@ -693,34 +693,19 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
              "-l:libc++.so", "-llog", "-ldl", "-lm"]
     library = core.with_name("libvrx_controller.so")
     service = core.with_name("vrx-controller")
-    # Link the CMS caller against only the platform libraries it consumes.
-    # It must never load the hardware owner or S1154 vendor libraries.
-    client = core.with_name("libvrx_pair_client.so")
-    client_libs = work / "cms"
-    client_libs.mkdir()
-    client_links = []
-    for soname in (TRANSPORT, "libhidlbase.so", "libutils.so", "libc++.so"):
-        path = "/system/lib64/" + soname
-        data = sources.read(PRO, "system", path) if soname == "libc++.so" else platform[path]
-        (client_libs / soname).write_bytes(data)
-        client_links.append(client_libs / soname)
-    subprocess.run([*args, "-fPIC", "-shared", "-Wl,-soname," + client.name,
-                    SOURCE / "vrx_pair_client.cpp", *client_links, "-o", client],
-                   cwd=work, check=True, timeout=300, env=dict(os.environ, TMP=str(work), TEMP=str(work)))
     from vrx_abi import needed
+    import vrx_cms
 
-    client_data = client.read_bytes()
+    client = core.with_name(Path(vrx_cms.CLIENT).name)
+    client_data = vrx_cms.build_client(work, sources, includes)
+    client.write_bytes(client_data)
     dependencies = needed(client_data)
-    allowed = {p.name for p in client_links} | {"libc.so", "libdl.so", "libm.so"}
-    if set(dependencies) - allowed or TRANSPORT not in dependencies:
-        raise ValueError(f"Unexpected pairing client libraries: {dependencies}")
-    files["/system/lib64/" + client.name] = client_data
     platform["/system/lib64/" + client.name] = client_data
-    platform["/system/lib64/libc++.so"] = (client_libs / "libc++.so").read_bytes()
+    platform["/system/lib64/libc++.so"] = (work / "cms" / "libc++.so").read_bytes()
     for output, inputs in (
         (library, ["-fPIC", "-shared", "-Wl,-soname," + library.name, *objects]),
         (service, ["-fPIE", "-pie", SOURCE / "vrx_controller_service.cpp", library]),
-        (binary, ["-fPIE", "-pie", Path(__file__).with_name("vrx_button_probe.cpp"), library, client]),
+        (binary, ["-fPIE", "-pie", Path(__file__).with_name("vrx_button_probe.cpp"), library, SOURCE / "vrx_pair_client.cpp"]),
         (cms_binary, ["-fPIE", "-pie", "-DQUEST_CMS_CLIENT", Path(__file__).with_name("vrx_button_probe.cpp"),
                       library, client, "-l:" + wrapper]),
     ):
@@ -752,8 +737,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                 raise ValueError(f"Android could not link {program.name}: {guest.stderr[-360:]!r}")
             if ("/system/lib64/" + wrapper in guest.opened) != (program == cms_binary):
                 raise ValueError("Unexpected stock management wrapper selection")
-            if "/system/lib64/" + client.name not in guest.opened:
-                raise ValueError(f"Missing standalone CMS client in {program.name}")
+            if ("/system/lib64/" + client.name in guest.opened) != (program == cms_binary):
+                raise ValueError(f"Unexpected CMS client selection in {program.name}")
             if guest.empty_scans != (2 if program == cms_binary else 0):
                 raise ValueError(f"CMS scan timing failed at step {status}: {guest.empty_scans}")
             if 218 <= status <= 233:
@@ -853,7 +838,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                              "cancel_during_preflight": True, "late_open_drained_by_same_owner": True,
                              "drained_removal": guest.removing_at_stop, "stop_before_write": True,
                              "active_wake_without_io": True, "busy_preserves_streams": True,
-                             "scan_pending_empty": True, "wrapper_release_cancels_ticket": True,
+                             "v74_filter_dispatch": True, "scan_pending_empty": True, "wrapper_release_cancels_ticket": True,
                              "scan_denies_unpair": True, "scan_address_confirmed_once": True,
                              "registered": False, "kernel_ipc": False},
             "foreground_pairing": foreground,

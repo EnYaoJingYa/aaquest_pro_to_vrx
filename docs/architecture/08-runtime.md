@@ -76,7 +76,9 @@ flowchart TD
     refresh -->|失败| stopRadio
     observe -->|时钟倒退或读取失败| stopRadio
     ui["Quest 首次设置或系统设置"] --> cms["Quest 控制器管理服务"]
-    cms --> lookup{"VRX 配对服务可用且调用方身份通过？"}
+    cms --> scan{"原厂前台检查通过并取得 VRX 扫描入口？"}
+    scan -->|否| reject["原厂报错，不发无线命令"]
+    scan -->|是| lookup{"VRX 配对服务可用且调用方身份通过？"}
     lookup -->|否| unavailable["显示服务不可用，保留绑定，不发无线命令"]
     lookup -->|是| read["按手别读已确认的状态"]
     read -->|查询中| wait["等待接收器，本次不显示配对组合键"]

@@ -62,4 +62,6 @@ status_t cancel(const sp<IBinder>& ticket);
 // Local to CMS. Pass only a scan ticket returned by submit(), never an
 // unpair ticket. The stock wrapper owns this client for one scan loop.
 Client scanClient(const sp<IBinder>& ticket);
+// Platform library only. Returns the stock management object owned by ControllerGlue.
+void* openScan(const sp<IBinder>& channel, const unsigned char* filter, int64_t ms);
 }  // namespace vrx::pairing

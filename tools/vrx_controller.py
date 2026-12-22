@@ -37,7 +37,7 @@ def install(fs, sources, config: dict) -> dict:
     for path, template in ((RC, "/etc/init/qvrd_vndr.rc"), (MANIFEST, "/etc/vintf/manifest/power.xml")):
         fs.write(path, (SOURCE / Path(path).name).read_bytes(), attrs(fs.volume.inode_at(template)))
     return {"vendor_sha256": digests, "pairing_instance": INTERFACE + "/default",
-            "device_verified": False, "stock_cms_connected": False,
+            "device_verified": False, "cms_ipc_verified": False,
             "provider_instance": PROVIDER + "/default", "registration_verified": False}
 
 
