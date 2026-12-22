@@ -34,8 +34,4 @@ struct ReceiverReport {
     bool stopped = false;
     bool notifications_drained = false;
 };
-
-// Called by the sole control thread after discovery. The caller owns the
-// stop descriptor and the polling interval. No worker survives this call.
-ReceiverReport runReceiver(NordicSession& session, int stop_fd, uint64_t interval_ns, ReceiverEncoder& encoder);
 }  // namespace vrx

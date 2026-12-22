@@ -4,6 +4,10 @@
 #include <cstring>
 #include <algorithm>
 #include <time.h>
+#include <errno.h>
+#include <poll.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
 
 namespace vrx::pairing {
 namespace {
@@ -32,7 +36,19 @@ status_t Endpoint::dispatch(Peer caller, uint32_t code, const Parcel& data, Parc
     return receive(caller.pid, code, data, reply);
 }
 
+struct Doorbell {
+    const int fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    ~Doorbell() { if (fd >= 0) close(fd); }
+    bool notify() const {
+        const uint64_t one = 1;
+        ssize_t n;
+        do { n = write(fd, &one, sizeof(one)); } while (n < 0 && errno == EINTR);
+        return n == sizeof(one) || (n < 0 && errno == EAGAIN);
+    }
+};
+
 struct Action {
+    std::weak_ptr<Doorbell> bell;
     std::weak_ptr<NordicSession> session;
     Request request;
     uint64_t submitted = 0, removal = 0;
@@ -48,8 +64,9 @@ struct Action {
         std::lock_guard guard(lock);
         // A removal may already be in the kernel. Its caller must observe
         // the readback instead of being told it was cancelled.
-        if (collected || removal_started || result != Result::waiting) return false;
+        if (abandoned || collected || removal_started || result != Result::waiting) return false;
         abandoned = true;
+        if (auto signal = bell.lock()) signal->notify();
         return true;
     }
 };
@@ -96,7 +113,8 @@ private:
 };
 }  // namespace
 
-Channel::Channel(std::shared_ptr<NordicSession> receiver) : session(std::move(receiver)) {}
+Channel::Channel(std::shared_ptr<NordicSession> receiver)
+    : bell(std::make_shared<Doorbell>()), session(std::move(receiver)) {}
 
 status_t Channel::receive(pid_t caller, uint32_t code, const Parcel& in, Parcel& out) {
     if (!session) return android::NO_INIT;
@@ -118,11 +136,81 @@ status_t Channel::receive(pid_t caller, uint32_t code, const Parcel& in, Parcel&
     op->submitted = monotonic();
     if (!op->submitted) return android::NO_INIT;
     std::lock_guard guard(lock);
+    if (closed || bell->fd < 0) return android::NO_INIT;
     if (pending) return android::WOULD_BLOCK;
+    // The owner takes this same lock before inspecting pending.
+    if (!bell->notify()) return android::NO_INIT;
+    op->bell = bell;
     sp<IBinder> ticket = new Ticket(caller, op);
     auto rc = out.writeStrongBinder(ticket);
     if (!rc) pending = op;
     return rc;
+}
+
+int Channel::wait(int stop_fd, const timespec* delay) {
+    if (bell->fd < 0 || stop_fd == bell->fd) return -1;
+    pollfd fds[] = {{stop_fd, POLLIN, 0}, {bell->fd, POLLIN, 0}};
+    const int rc = ppoll(fds, 2, delay, nullptr);
+    if (rc < 0 && errno == EINTR) return -2;
+    if (rc <= 0) return rc;
+    if (fds[0].revents & (POLLIN | POLLHUP)) return 1;
+    if (fds[0].revents || fds[1].revents != POLLIN) return -1;
+    uint64_t count;
+    ssize_t n;
+    do { n = read(bell->fd, &count, sizeof(count)); } while (n < 0 && errno == EINTR);
+    return n == sizeof(count) ? 0 : -1;
+}
+
+void Channel::shutdown() {
+    std::lock_guard guard(lock);
+    closed = true;
+    if (!pending) return;
+    pending->abandon();
+    // No command has reached the receiver. A ticket may outlive the loop.
+    if (!pending->token) pending.reset();
+}
+
+ControlReport Channel::runIdle(int stop_fd, uint64_t interval_ns, uint64_t command_timeout_ns) {
+    using End = ControlReport::End;
+    ControlReport report;
+    std::unique_lock running(runner, std::try_to_lock);
+    if (!running || !session || session->started || stop_fd < 0 || !interval_ns ||
+        interval_ns > command_timeout_ns || command_timeout_ns > kPairWindowNs) return report;
+
+    const timespec interval{time_t(interval_ns / 1000000000), long(interval_ns % 1000000000)};
+    uint64_t drain_start = 0;
+    for (;;) {
+        if (closed && !session->pairing()) {
+            report.end = End::stopped;
+            return report;
+        }
+        // Idle has no polling timer. Once the foreground operation owns
+        // the command slot it needs periodic reads even if its peer exits.
+        if (closed && !drain_start) drain_start = monotonic();
+        const int event = wait(closed ? -1 : stop_fd, session->pairing() ? &interval : nullptr);
+        if (event == -2) continue;
+        if (event != 0) {
+            shutdown();
+            if (event < 0) {
+                report.end = session->pairing() ? End::drain_pending : End::wait_error;
+                return report;
+            }
+            if (!session->pairing()) continue;
+            drain_start = monotonic();
+        }
+        const auto state = advance(command_timeout_ns);
+        if (state != Result::stale && !session->pairing()) {
+            report.last = state;
+            ++report.completed;
+        }
+        if (closed && session->pairing()) {
+            const uint64_t now = monotonic();
+            if (!drain_start || now < drain_start || now - drain_start >= command_timeout_ns) {
+                report.end = End::drain_pending;
+                return report;
+            }
+        }
+    }
 }
 
 Result Channel::advance(uint64_t command_timeout_ns) {
@@ -152,7 +240,12 @@ Result Channel::advance(uint64_t command_timeout_ns) {
             std::min<uint64_t>(kPairWindowNs, uint64_t(op->request.timeout_ms)*1'000'000);
         if (cancelled) result = Result::cancelled;
         else if (elapsed >= limit) result = Result::timed_out;
-        else {
+        else if (session->started) {
+            const unsigned c = op->request.slot == Slot::right ? 1 : 0;
+            const auto& hand = session->receiver().hands[c];
+            result = !op->removal && session->ready && session->verified &&
+                     vrx_controller_id(c, &hand) ? Result::wake : Result::busy;
+        } else {
             const uint64_t token = session->pair.token + 1;
             result = session->prepareForeground(op->request, op->removal, token, now,
                                                 command_timeout_ns, limit - elapsed);

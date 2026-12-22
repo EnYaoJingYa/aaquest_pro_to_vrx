@@ -1,5 +1,6 @@
 #pragma once
 #include "vrx_controller_provider.h"
+#include "vrx_receiver_loop.h"
 #include <hwbinder/Binder.h>
 #include <hwbinder/Parcel.h>
 
@@ -19,14 +20,30 @@ private:
 };
 
 struct Action;
-// One channel per NordicSession. Only the receiver thread calls advance.
+struct Doorbell;
+struct ControlReport {
+    enum class End { invalid, stopped, wait_error, drain_pending };
+    End end = End::invalid;
+    Result last = Result::stale;
+    uint64_t completed = 0;
+};
+// One channel per NordicSession. Both loops are entered by the receiver thread.
 // Each submit returns a private, process-bound endpoint, never a sequence
 // number or a reference to the receiver itself.
 class Channel final : public Endpoint {
 public:
     explicit Channel(std::shared_ptr<NordicSession> receiver);
-    Result advance(uint64_t command_timeout_ns);
+    // A stop closes admission. If an untagged reply is still outstanding,
+    // retain this owner and call runIdle again to finish draining it.
+    ControlReport runIdle(int stop_fd, uint64_t interval_ns, uint64_t command_timeout_ns);
+    ReceiverReport runReceiver(int stop_fd, uint64_t interval_ns, ReceiverEncoder& encoder);
 private:
+    Result advance(uint64_t command_timeout_ns);
+    int wait(int stop_fd, const timespec* delay);
+    void shutdown();
+    const std::shared_ptr<Doorbell> bell;
+    bool closed = false;
+    std::mutex runner;
     status_t receive(pid_t, uint32_t, const Parcel&, Parcel&) override;
     std::shared_ptr<NordicSession> session;
     std::mutex lock;

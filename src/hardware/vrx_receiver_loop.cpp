@@ -1,8 +1,7 @@
-#include "vrx_receiver_loop.h"
+#include "vrx_pair_channel.h"
 #include "vrx_receiver_clock.h"
 
-#include <errno.h>
-#include <poll.h>
+#include <time.h>
 
 namespace vrx {
 namespace {
@@ -11,15 +10,6 @@ using End = ReceiverReport::End;
 // Limit both cancellation latency and the time spent on one clock anchor.
 // Give both hands one turn before draining a second sample from either.
 constexpr unsigned rounds = 32;
-
-int waitForStop(int fd, uint64_t ns) {
-    pollfd stop{fd, POLLIN, 0};
-    timespec delay{static_cast<time_t>(ns / 1000000000), static_cast<long>(ns % 1000000000)};
-    const int rc = ppoll(&stop, 1, &delay, nullptr);
-    if (rc < 0 && errno == EINTR) return 0;
-    if (rc <= 0) return rc;
-    return (stop.revents & (POLLIN | POLLHUP)) ? 1 : -1;
-}
 
 void retire(NordicSession& owner, unsigned c, HandReport& stats, int error) {
     stats.error = error;
@@ -88,11 +78,17 @@ bool consume(NordicSession& owner, unsigned c, const VrxReceiverClock& clock,
 }
 }  // namespace
 
-ReceiverReport runReceiver(NordicSession& owner, int stop_fd, uint64_t interval_ns, ReceiverEncoder& encoder) {
+ReceiverReport pairing::Channel::runReceiver(int stop_fd, uint64_t interval_ns, ReceiverEncoder& encoder) {
     ReceiverReport report;
-    if (stop_fd < 0 || !interval_ns) return report;
-    const int initial = waitForStop(stop_fd, 0);
+    std::unique_lock running(runner, std::try_to_lock);
+    if (!running || !session || closed || stop_fd < 0 || !interval_ns) return report;
+    auto& owner = *session;
+    const timespec immediate{};
+    const timespec interval{time_t(interval_ns / 1000000000), long(interval_ns % 1000000000)};
+    int initial;
+    do { initial = wait(stop_fd, &immediate); } while (initial == -2);
     if (initial != 0) {
+        shutdown();
         report.end = initial > 0 ? End::cancelled : End::wait_error;
         return report;
     }
@@ -109,6 +105,9 @@ ReceiverReport runReceiver(NordicSession& owner, int stop_fd, uint64_t interval_
             if (owner.receiver().hands[c].last_confirmed == kBound) active |= 1u << c;
         unsigned first = 0;
         while (active) {
+            // No radio command may preempt a live stream. Wake a known
+            // hand or report busy while continuing to serve both rings.
+            advance(0);
             VrxReceiverClock clock{};
             if (!vrx_sample_receiver_clock(clock)) { report.end = End::clock_error; break; }
             ++report.batches;
@@ -134,8 +133,10 @@ ReceiverReport runReceiver(NordicSession& owner, int stop_fd, uint64_t interval_
                 break;
             }
             if (pending) ++report.backlog_batches;
-            const int stop = waitForStop(stop_fd, pending ? 0 : interval_ns);
+            const int stop = wait(stop_fd, pending ? &immediate : &interval);
+            if (stop == -2) continue;
             if (stop != 0) {
+                shutdown();
                 report.end = stop > 0 ? End::cancelled : End::wait_error;
                 break;
             }

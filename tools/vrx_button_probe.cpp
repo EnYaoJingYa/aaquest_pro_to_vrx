@@ -407,6 +407,18 @@ struct Subscriptions {
 // The system clock calls, wait and two radio rings are supplied at the
 // guest syscall boundary. This encoder is only a transport test, never
 // a substitute for measured timing, axes and thermal calibration.
+// The guest has no kernel Binder driver. Supply peer metadata at the
+// dispatch boundary only. The production entry point always reads hwbinder.
+struct LocalCaller final : android::hardware::BHwBinder {
+    android::sp<pairing::Endpoint> endpoint;
+    pairing::Peer peer{1000, 321, "u:r:cms_app:s0"};
+    explicit LocalCaller(pairing::Endpoint* e) : endpoint(e) {}
+    android::status_t onTransact(uint32_t op, const pairing::Parcel& data, pairing::Parcel* reply,
+                                 uint32_t, TransactCallback) override {
+        return endpoint->dispatch(peer, op, data, *reply);
+    }
+};
+
 struct LoopProbe final : ReceiverEncoder {
     Subscriptions& queues;
     uint64_t previous_id = 0, previous_time = 0;
@@ -443,7 +455,9 @@ struct LoopProbe final : ReceiverEncoder {
         memcpy(out.imu.acceleration, frame.observation.accel, sizeof(out.imu.acceleration));
     }
 
-    int run(unsigned mode, NordicSession& owner, sensors::IControllerProvider& provider) {
+    int run(unsigned mode, const std::shared_ptr<NordicSession>& session, sensors::IControllerProvider& provider) {
+        using namespace pairing;
+        auto& owner = *session;
         if (write(89, &mode, sizeof(mode)) != sizeof(mode)) return 130;
         if (mode) {
             queues.one = Subscriptions::get(provider, queues.first);
@@ -458,7 +472,19 @@ struct LoopProbe final : ReceiverEncoder {
             if (!motion.isOk() || !input.isOk() || sensors::Result(motion) != sensors::Result::success ||
                 sensors::Result(input) != sensors::Result::success) return 132;
         }
-        const auto result = runReceiver(owner, 89, 1000000, *this);
+        sp<Channel> channel = new Channel(session);
+        sp<LocalCaller> front = new LocalCaller(channel.get());
+        sp<IBinder> ticket;
+        const Request request{mode == 3 ? Slot::left : Slot::right, -1, -1, 0, 60000};
+        if (mode == 2 ? forget(front, Slot::right, queues.right.value, ticket) :
+                        submit(front, request, ticket)) return 203;
+        const auto result = channel->runReceiver(89, 1000000, *this);
+        sp<LocalCaller> action = new LocalCaller(static_cast<Endpoint*>(ticket->localBinder()));
+        pairing::Result reply;
+        Client client;
+        const auto wanted = !mode ? pairing::Result::cancelled : mode == 1 ? pairing::Result::wake :
+                            pairing::Result::busy;
+        if (collect(action, reply, client) || client || reply != wanted) return 204;
         using End = ReceiverReport::End;
         if (!mode) return !seen && !result.stopped && result.end == End::cancelled ? 0 : 133;
         if (!queues.one->dispose().isOk() || !ok || !drain() || owner.stream(0) || owner.stream(1) ||
@@ -549,18 +575,6 @@ bool advertising(const Manager& client, uint64_t key = 0) {
     return !rc && calls == 1 && ok;
 }
 
-// The guest has no kernel Binder driver. Supply peer metadata at the
-// dispatch boundary only. The production entry point always reads hwbinder.
-struct LocalCaller final : android::hardware::BHwBinder {
-    android::sp<pairing::Endpoint> endpoint;
-    pairing::Peer peer{1000, 321, "u:r:cms_app:s0"};
-    explicit LocalCaller(pairing::Endpoint* e) : endpoint(e) {}
-    android::status_t onTransact(uint32_t op, const pairing::Parcel& data, pairing::Parcel* reply,
-                                 uint32_t, TransactCallback) override {
-        return endpoint->dispatch(peer, op, data, *reply);
-    }
-};
-
 int foreground_channel(const std::shared_ptr<NordicSession>& session, pairing::Request right, uint64_t now) {
     using namespace pairing;
     using P = NordicSession::PairResult;
@@ -578,14 +592,24 @@ int foreground_channel(const std::shared_ptr<NordicSession>& session, pairing::R
         if (submit(front, right, ticket) != android::PERMISSION_DENIED || ticket) return 183;
     }
     front->peer = {1000, 321, "u:r:cms_app:s0"};
+    auto run = [&](P expected, int fd = 82) {
+        const auto loop = channel->runIdle(fd, 100'000'000, budget);
+        if (loop.end != ControlReport::End::stopped || session->pairing() ||
+            loop.completed != (fd == 80 ? 0 : 1) || loop.last != expected ||
+            submit(front, right, extra) != android::NO_INIT) return false;
+        front.clear();
+        channel.clear();
+        channel = new Channel(session);
+        front = new LocalCaller(channel.get());
+        return true;
+    };
     auto restricted = right;
     restricted.address = 42;
     if (submit(front, restricted, ticket) != android::BAD_VALUE ||
-        forget(front, right.slot, 0, ticket) != android::BAD_VALUE ||
-        channel->advance(budget) != P::stale) return 184;
+        forget(front, right.slot, 0, ticket) != android::BAD_VALUE) return 184;
     if (submit(front, right, ticket) || submit(front, right, extra) != android::WOULD_BLOCK) return 185;
     ticket.clear();
-    if (channel->advance(budget) != P::cancelled) return 186;
+    if (!run(P::cancelled)) return 186;
 
     sp<LocalCaller> action;
     auto accept = [&] {
@@ -602,27 +626,24 @@ int foreground_channel(const std::shared_ptr<NordicSession>& session, pairing::R
         cancel(action) != android::PERMISSION_DENIED) return 188;
     action->peer.pid--;
     if (collect(action, result, client) || result != P::waiting || client ||
-        cancel(action) || channel->advance(budget) != P::cancelled) return 189;
+        cancel(action) || !run(P::cancelled)) return 189;
     if (submit(front, right, ticket) || !accept()) return 190;
     now += 60'000'000'000;
-    if (!clock() || channel->advance(budget) != P::timed_out ||
+    if (!clock() || !run(P::timed_out) ||
         collect(action, result, client) || result != P::timed_out || client) return 191;
     if (session->discover(3, 0, now, budget) != R::waiting ||
         session->poll(++now) != R::complete) return 192;
+    if (submit(front, right, ticket) || !accept() || !run(P::stale, 80) ||
+        collect(action, result, client) || result != P::cancelled || client) return 205;
     const uint64_t address = 0x020000000004;
     for (bool remove : {false, true}) {
-        if (!clock() || (remove ? forget(front, right.slot, address, ticket) : submit(front, right, ticket)) ||
+        if ((remove ? forget(front, right.slot, address, ticket) : submit(front, right, ticket)) ||
             !accept()) return 193;
         auto expected = remove ? P::forgotten : P::paired;
-        auto state = P::waiting;
-        for (int i = 0; i < 18 && state == P::waiting; ++i) {
-            if (collect(action, result, client) || result != P::waiting || client) return 194;
-            if (remove && i == 3 && cancel(action) != android::INVALID_OPERATION) return 202;
-            now += 100'000'000;
-            if (!clock()) return 195;
-            state = channel->advance(budget);
-        }
-        if (state != expected || collect(action, result, client) || result != expected || !client) return 196;
+        if (collect(action, result, client) || result != P::waiting || client) return 194;
+        if (!run(expected, remove ? 81 : 82)) return 195;
+        if (remove && cancel(action) != android::INVALID_OPERATION) return 202;
+        if (collect(action, result, client) || result != expected || !client) return 196;
         Client duplicate;
         if (collect(action, result, duplicate) != android::INVALID_OPERATION || duplicate) return 197;
         action.clear();
@@ -921,7 +942,7 @@ int receiver_lifecycle() {
                 owner->poll(tick + 3) != R::complete) return 142;
         }
         LoopProbe probe(subscriptions);
-        if (int failure = probe.run(mode, *owner, *provider)) return failure;
+        if (int failure = probe.run(mode, owner, *provider)) return failure;
         if (!mode && owner->pause(cancel) != S::ok) return 143;
     }
     if (int failure = pairing_lifecycle(owner, *provider)) return failure;

@@ -224,6 +224,9 @@ class QueueGuest(Guest):
         bound_right = query(2, 1)
         self.transactions.extend(idle + idle + control(3, 1) + bound_right + control(25, 1) +
                                  bound_right + bound_right + control(4, 1) + idle)
+        self.doorbells = {}
+        self.interrupted = self.removing_at_stop = False
+        self.control_wakes = 0
         self.loop_posts = []
         self.loop_mode = None
         self.fd[90] = File("/dev/nordic-ring", struct.pack("<ii", -1, -1) + bytes(512000))
@@ -326,7 +329,58 @@ class QueueGuest(Guest):
         self.u.mem_write(pollfd+6, struct.pack("<H", 1))
         return 1
 
+    def poll_owner(self, ptr, timeout):
+        fd, events, _, notify, flags, _ = struct.unpack("<iHHiHH", self.u.mem_read(ptr, 16))
+        if events != 1 or flags != 1 or notify not in self.doorbells:
+            raise ValueError("Unexpected receiver notification descriptor")
+        if fd == 89:
+            # Check stop before the first batch, even if both descriptors fire.
+            rc = self.poll_receiver(ptr, timeout)
+            if self.doorbells[notify]:
+                self.u.mem_write(ptr + 14, struct.pack("<H", 1))
+                rc += 1
+            return rc
+        if fd not in (-1, 80, 81, 82):
+            raise ValueError("Unexpected control wait")
+        if not self.interrupted:
+            self.interrupted = True
+            return -errno.EINTR
+        if fd == 80 or (fd == 81 and self.requests == 110):
+            self.removing_at_stop |= fd == 81
+            self.u.mem_write(ptr + 6, struct.pack("<H", 1))
+            return 1
+        if self.doorbells[notify]:
+            self.control_wakes += 1
+            self.u.mem_write(ptr + 14, struct.pack("<H", 1))
+            return 1
+        if not timeout:
+            if fd != 82:
+                raise ValueError("Lost control wake or premature stop")
+            self.u.mem_write(ptr + 6, struct.pack("<H", 16))
+            return 1
+        if struct.unpack("<qq", self.u.mem_read(timeout, 16)) != (0, 100000000):
+            raise ValueError("Unexpected command interval")
+        self.loop_now += 100000000
+        return 0
+
     def syscall(self, number, a, b, c, d, e, f):
+        if number == 19 and not a and b == O_CLOEXEC | 0o4000:  # eventfd2
+            fd = next(i for i in range(70, 80) if i not in self.fd)
+            self.fd[fd] = File("anon_inode:[eventfd]", b"", flags=b)
+            self.doorbells[fd] = 0
+            return fd
+        if a in self.doorbells:
+            if number == 57:
+                del self.doorbells[a]
+            elif number == 64 and c == 8 and bytes(self.u.mem_read(b, c)) == struct.pack("<Q", 1):
+                self.doorbells[a] += 1
+                return c
+            elif number == 63 and c == 8:
+                if not self.doorbells[a]:
+                    return -errno.EAGAIN
+                self.u.mem_write(b, struct.pack("<Q", self.doorbells[a]))
+                self.doorbells[a] = 0
+                return c
         if number == 64 and a == 89 and c == 4:
             mode, = struct.unpack("<I", self.u.mem_read(b, 4))
             if mode != len(self.loop_posts) or mode > 3:
@@ -338,8 +392,8 @@ class QueueGuest(Guest):
                 self.suspend_ns = 0
             self.loop_epoch = self.loop_now + self.suspend_ns
             return c
-        if self.loop_mode is not None and number == 73 and b == 1:
-            return self.poll_receiver(a, c)
+        if self.loop_mode is not None and number == 73 and b == 2:
+            return self.poll_owner(a, c)
         if self.loop_mode is not None and number == 113 and a in (1, 7):
             current = self.loop_now + (self.suspend_ns if a == 7 else 0)
             self.u.mem_write(b, struct.pack("<QQ", *divmod(current, 10**9)))
@@ -596,6 +650,9 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                     guest.loop_posts != [[0, 0], [3, 37], [0, 1], [0, 1]] or
                     guest.ring_updates != [1, 1, 0, 0, 1]):
                 raise ValueError(f"Receiver discovery failed at step {status}, requests {guest.requests}, loop {guest.loop_posts}")
+            if (guest.doorbells or not guest.interrupted or not guest.removing_at_stop or
+                    guest.control_wakes != 5):
+                raise ValueError(f"Pair owner failed: {status}, {guest.control_wakes}, {guest.doorbells}")
             if guest.wakes != len(fixtures) + 2 or guest.state_wakes != 15 or guest.imu_wakes != len(fixtures) + 2:
                 raise ValueError(f"Wakes {guest.wakes}/{guest.state_wakes}/{guest.imu_wakes}, probe status {status}")
             if guest.fd[8].pos != len(configs):
@@ -656,6 +713,9 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                              "client_dependencies": dependencies, "caller_domain": "cms_app", "caller_uid": 1000, "request_pid_bound": True,
                              "single_collection": True, "drop_before_io": True, "queue_time_counted": True,
                              "binder_handle_roundtrip": True, "peer_metadata_simulated": True,
+                             "control_wakes": guest.control_wakes, "interrupted_wait": guest.interrupted,
+                             "drained_removal": guest.removing_at_stop, "stop_before_write": True,
+                             "active_wake_without_io": True, "busy_preserves_streams": True,
                              "registered": False, "kernel_ipc": False},
             "foreground_pairing": foreground,
             "pair_filter": inspect_pair_filter(sources, guest.pair_receipts),
