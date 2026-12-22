@@ -18,6 +18,7 @@ from vrx_radio import radio_inventory
 from vrx_policy import compile_policy, inspect_mappings
 from vrx_schedule import inspect_schedule
 from vrx_sources import Sources, factory
+from vrx_b_layout import plan_b
 
 
 class Assembled:
@@ -83,8 +84,7 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
             item["factory_bytes"] = factory_entry["bytes"]
             item["excess_bytes"] = max(0, item["bytes"] - item["factory_bytes"])
         plain_size = sum(info["bytes"] for info in fs.images.values())
-        if plain_size > maximum:
-            raise ValueError("Unsigned filesystems exceed the entire factory B group")
+        candidate = plan_b(layout, {name: item["bytes"] for name, item in fs.images.items()})
 
         props = {}
         for part, path in (("system", "/system/build.prop"), ("system_ext", "/etc/build.prop"),
@@ -141,7 +141,8 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
         fs.finish()
         return {
             "flash_ready": False, "device_access": False, "images": fs.images,
-            "scope": "unsigned ext4 vs S1154 slot 1, excluding COW, AVB and alignment overhead",
+            "scope": "unsigned ext4 vs S1154 slot 1, excluding COW and AVB",
+            "b_allocation": candidate,
             "total_filesystem_bytes": plain_size, "group_limit_bytes": maximum,
             "exceeds_factory_partition": [name for name, item in fs.images.items() if item["excess_bytes"]],
             "static_properties": requirements, "controller_mode": controller, "receiver": receiver,
