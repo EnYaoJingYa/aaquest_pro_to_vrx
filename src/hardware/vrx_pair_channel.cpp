@@ -124,6 +124,8 @@ Channel::Channel(std::shared_ptr<NordicSession> receiver)
     : bell(std::make_shared<Doorbell>()), session(std::move(receiver)),
       catalog(session ? session->catalog() : nullptr) {}
 
+bool Channel::initialized() const { return catalog && bell->fd >= 0; }
+
 status_t Channel::receive(pid_t caller, uint32_t code, const Parcel& in, Parcel& out) {
     if (!catalog) return android::NO_INIT;
     int32_t slot;

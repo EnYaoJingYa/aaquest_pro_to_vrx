@@ -573,10 +573,16 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
             "-Wall", "-Wextra", "-Werror", "-fno-rtti", "-nostdinc++", "-nostdlib++",
             "-D_LIBCPP_SUPPORT_XLOCALE_POSIX_L_FALLBACK_H",
             "-Wl,--no-undefined,-z,relro,-z,now,--pack-dyn-relocs=none", *includes, "-L.", "-I", SOURCE]
+    declaration = (SOURCE / "IPairing.hal").read_bytes().replace(b"\r\n", b"\n")
+    hash_bytes = hashlib.sha256(declaration).digest()
+    (work / "vrx_pair_hash.h").write_text(
+        "inline constexpr unsigned char kInterfaceHash[] = {" +
+        ", ".join(map(str, hash_bytes)) + "};\n", encoding="ascii")
+    args += ["-I", work]
     objects = [SOURCE / "vrx_queue_signal.cpp", SOURCE / "vrx_state_queue.cpp",
                SOURCE / "vrx_controller_catalog.cpp", SOURCE / "vrx_controller_clients.cpp",
                SOURCE / "vrx_hand_imu_queue.cpp", SOURCE / "vrx_identity_port.cpp", SOURCE / "vrx_pairing.cpp",
-               SOURCE / "vrx_management.cpp", SOURCE / "vrx_pair_channel.cpp",
+               SOURCE / "vrx_management.cpp", SOURCE / "vrx_pair_channel.cpp", SOURCE / "vrx_pair_service.cpp",
                SOURCE / "vrx_button_queue.cpp", SOURCE / "vrx_nordic_session.cpp",
                SOURCE / "vrx_controller_provider.cpp", SOURCE / "vrx_controller_calibration.cpp",
                SOURCE / "vrx_calibration_reply.cpp", SOURCE / "vrx_receiver_loop.cpp"]
@@ -640,6 +646,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                 raise ValueError("Unexpected stock management wrapper selection")
             if "/system/lib64/" + client.name not in guest.opened:
                 raise ValueError(f"Missing standalone CMS client in {program.name}")
+            if 218 <= status <= 233:
+                raise ValueError(f"Pair service transport failed at step {status} in {program.name}")
             if guest.fd[85].pos != len(requests):
                 raise ValueError(f"Missing foreground pairing requests, status {status}")
             if guest.fd[95].pos != len(calibration_inputs) or len(guest.calibrations) != 2:
@@ -720,6 +728,9 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                              "radio_states": ["unknown", "unbound", "offline", "online"],
                              "provisional_hidden": True, "radio_query_requires_cms": True,
                              "independent_link_state": True, "pose_inferred": False,
+                             "service": "vendor.vrx.hardware.controller@1.0::IPairing/default",
+                             "service_manager_simulated": True, "binder_transport_required": True,
+                             "interface_hash": hash_bytes.hex(), "local_service_binder": True,
                              "control_wakes": guest.control_wakes, "interrupted_wait": guest.interrupted,
                              "cancel_during_preflight": True, "late_open_drained_by_same_owner": True,
                              "drained_removal": guest.removing_at_stop, "stop_before_write": True,

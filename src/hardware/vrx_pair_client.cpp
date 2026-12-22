@@ -1,6 +1,8 @@
 #include "vrx_pair_client.h"
 #include "vrx_management.h"
 #include <hidl/HidlBinderSupport.h>
+#include <hidl/ServiceManagement.h>
+#include <android/hidl/manager/1.0/IServiceManager.h>
 #include <hwbinder/Parcel.h>
 
 // Use the v74 generated proxy factory on both sides of the process boundary.
@@ -37,6 +39,27 @@ status_t start(const sp<IBinder>& channel, uint32_t code, Parcel& in, sp<IBinder
     return android::OK;
 }
 }  // namespace
+
+sp<IBinder> findService() {
+    auto manager = android::hardware::defaultServiceManager();
+    if (!manager) return nullptr;
+    return findService(*manager);
+}
+
+sp<IBinder> findService(android::hidl::manager::V1_0::IServiceManager& manager) {
+    using Manager = android::hidl::manager::V1_0::IServiceManager;
+    auto transport = manager.getTransport(kService, kInstance);
+    if (!transport.isOk() || Manager::Transport(transport) != Manager::Transport::HWBINDER)
+        return nullptr;
+    auto found = manager.get(kService, kInstance);
+    if (!found.isOk()) return nullptr;
+    sp<android::hidl::base::V1_0::IBase> service = found;
+    if (!service || !service->isRemote()) return nullptr;
+    bool matches = false;
+    auto checked = service->interfaceDescriptor([&](const auto& name) { matches = name == kService; });
+    if (!checked.isOk() || !matches) return nullptr;
+    return android::hardware::getOrCreateCachedBinder(service.get());
+}
 
 status_t radioState(const sp<IBinder>& channel, Slot slot, RadioState& state) {
     state = {};

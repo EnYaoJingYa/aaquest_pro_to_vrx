@@ -1,0 +1,6 @@
+package vendor.vrx.hardware.controller@1.0;
+
+// Discovery and standard IBase introspection only. The private CMS
+// protocol uses reserved vendor transaction numbers on this object.
+interface IPairing {
+};

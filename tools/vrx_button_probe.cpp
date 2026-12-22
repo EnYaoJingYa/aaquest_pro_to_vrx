@@ -2,7 +2,10 @@
 #include "vrx_controller_clients.h"
 #include "vrx_calibration_reply.h"
 #include "vrx_controller_provider.h"
-#include "vrx_pair_channel.h"
+#include "vrx_pair_service.h"
+#include "vrx_pair_hash.h"
+#include <android/hidl/base/1.0/BpHwBase.h>
+#include <android/hidl/manager/1.0/IServiceManager.h>
 #include "vrx_receiver_loop.h"
 #include <hidl/HidlBinderSupport.h>
 #include <hwbinder/IInterface.h>
@@ -418,6 +421,93 @@ struct LocalCaller final : android::hardware::BHwBinder {
         return endpoint->dispatch(peer, op, data, *reply);
     }
 };
+
+// A remote caller gets a fresh Parcel positioned at zero. In-process
+// BHwBinder resets the cursor in the callback only. IBase::ping returns
+// a scalar status without invoking a callback (Pro 0x8bffc).
+struct ReplyBoundary final : android::hardware::BHwBinder {
+    android::sp<pairing::IBinder> target;
+    explicit ReplyBoundary(android::sp<pairing::IBinder> binder) : target(std::move(binder)) {}
+    android::status_t transact(uint32_t code, const pairing::Parcel& in, pairing::Parcel* out,
+                               uint32_t flags, TransactCallback callback) override {
+        const auto rc = target->transact(code, in, out, flags, std::move(callback));
+        if (!rc && out) out->setDataPosition(0);
+        return rc;
+    }
+};
+
+struct PairDirectory final : android::hidl::manager::V1_0::IServiceManager {
+    using Name = android::hardware::hidl_string;
+    using Notice = android::hidl::manager::V1_0::IServiceNotification;
+    template<typename T> using Ret = android::hardware::Return<T>;
+    android::sp<pairing::Base> endpoint;
+    Transport transport = Transport::EMPTY;
+    unsigned lookups = 0;
+    static bool matches(const Name& type, const Name& instance) {
+        return type == pairing::kService && instance == pairing::kInstance;
+    }
+    Ret<Transport> getTransport(const Name& type, const Name& instance) override {
+        if (!matches(type, instance)) _exit(227);
+        return transport;
+    }
+    Ret<android::sp<pairing::Base>> get(const Name& type, const Name& instance) override {
+        if (!matches(type, instance)) _exit(227);
+        ++lookups;
+        return endpoint;
+    }
+    Ret<bool> add(const Name&, const android::sp<pairing::Base>&) override { _exit(228); }
+    Ret<void> list(list_cb) override { _exit(228); }
+    Ret<void> listByInterface(const Name&, listByInterface_cb) override { _exit(228); }
+    Ret<bool> registerForNotifications(const Name&, const Name&, const android::sp<Notice>&) override {
+        _exit(228);
+    }
+    Ret<void> debugDump(debugDump_cb) override { _exit(228); }
+    Ret<void> registerPassthroughClient(const Name&, const Name&) override { _exit(228); }
+};
+
+int service_contract(const android::sp<pairing::Channel>& channel) {
+    using namespace pairing;
+    auto service = createService(channel);
+    if (!service) return 218;
+    auto binder = android::hardware::getOrCreateCachedBinder(service.get());
+    if (!binder || !binder->localBinder()) return 219;
+    if (!binder->localBinder()->isRequestingSid()) return 220;
+    if (binder != android::hardware::getOrCreateCachedBinder(service.get())) return 221;
+    // Send generated IBase calls down the actual Pro binder transport.
+    sp<IBinder> wire = new ReplyBoundary(binder);
+    sp<Base> proxy = new android::hidl::base::V1_0::BpHwBase(wire);
+    bool valid = true;
+    unsigned callbacks = 0;
+    if (!proxy->interfaceDescriptor([&](const auto& descriptor) {
+            valid &= !strcmp(descriptor.c_str(), kService);
+            ++callbacks;
+        }).isOk() || !valid || callbacks != 1) return 222;
+    if (!proxy->interfaceChain([&](const auto& names) {
+            valid &= names.size() == 2 && !strcmp(names[0].c_str(), kService) &&
+                     !strcmp(names[1].c_str(), Base::descriptor);
+            ++callbacks;
+        }).isOk() || !valid || callbacks != 2) return 223;
+    if (!proxy->getHashChain([&](const auto& hashes) {
+            valid &= hashes.size() == 2 && !memcmp(hashes[0].data(), kInterfaceHash, 32);
+            ++callbacks;
+        }).isOk() || !valid || callbacks != 3) return 224;
+    if (!proxy->ping().isOk()) return 225;
+    sp<PairDirectory> manager = new PairDirectory;
+    if (findService(*manager)) return 229;
+    manager->transport = PairDirectory::Transport::PASSTHROUGH;
+    if (findService(*manager) || manager->lookups) return 230;
+    manager->transport = PairDirectory::Transport::HWBINDER;
+    if (findService(*manager)) return 231;
+    manager->endpoint = service;
+    if (findService(*manager)) return 232;
+    manager->endpoint = proxy;
+    auto resolved = findService(*manager);
+    if (resolved != wire || manager->lookups != 3) return 233;
+    RadioState state;
+    // A local caller cannot supply a CMS SID in the parcel.
+    return radioState(resolved, Slot::right, state) == android::PERMISSION_DENIED &&
+           state.link == Link::unknown ? 0 : 226;
+}
 
 struct RadioProbe {
     using Link = pairing::Link;
@@ -885,7 +975,8 @@ int receiver_lifecycle() {
     };
     auto endpoints = std::make_shared<OfflineEndpoints>();
     std::shared_ptr<NordicSession> owner = NordicSession::create(api);
-    if (createControllerProvider(owner, endpoints)) return 96;
+    if (createControllerProvider(owner, endpoints) ||
+        pairing::createService(new pairing::Channel(owner))) return 96;
     if (!owner || owner->resume() != S::no_inventory || starts ||
         owner->discover(3, 0, 1, 100) != R::waiting || owner->resume() != S::busy) return 80;
     for (unsigned i = 2; i <= 5; ++i)
@@ -896,6 +987,7 @@ int receiver_lifecycle() {
         return 82;
     RadioProbe radio(owner);
     using Link = pairing::Link;
+    if (int failure = service_contract(radio.service)) return failure;
     if (!radio.rejects() || !radio.check(0, Link::offline) || !radio.check(1, Link::offline)) return 214;
     auto provider = createControllerProvider(owner, endpoints);
     if (!provider || createControllerProvider(owner, nullptr) || !provider_contract(*provider)) return 97;

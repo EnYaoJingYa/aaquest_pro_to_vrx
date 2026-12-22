@@ -15,6 +15,7 @@ public:
     Endpoint();
     status_t dispatch(Peer caller, uint32_t code, const Parcel& data, Parcel& reply);
 private:
+    friend class ServiceBinder;
     status_t onTransact(uint32_t, const Parcel&, Parcel*, uint32_t, TransactCallback) final;
     virtual status_t receive(pid_t, uint32_t, const Parcel&, Parcel&) = 0;
 };
@@ -32,6 +33,7 @@ struct ControlReport {
 // number or a reference to the receiver itself.
 class Channel final : public Endpoint {
 public:
+    bool initialized() const;
     explicit Channel(std::shared_ptr<NordicSession> receiver);
     // A stop closes admission. If an untagged reply is still outstanding,
     // retain this owner and call runIdle again to finish draining it.

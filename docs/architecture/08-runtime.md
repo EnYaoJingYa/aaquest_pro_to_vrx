@@ -56,8 +56,15 @@ flowchart TD
 
 ```mermaid
 flowchart TD
+    ui["Quest 首次设置或系统设置"] --> cms["Quest 控制器管理服务"]
+    cms --> lookup{"VRX 配对服务可用且调用方身份通过？"}
+    lookup -->|否| unavailable["显示服务不可用，保留绑定，不发无线命令"]
+    lookup -->|是| read["按手别读已确认的状态"]
+    read -->|查询中| wait["等待接收器，本次不显示配对组合键"]
+    read -->|有结果| result
+    wait -->|身份核对结束| read
     query["接收器串行查询双手绑定状态"] --> result{"指定手别的状态"}
-    result -->|绑定位置位| identity{"核对本侧地址"}
+    result -->|已有绑定| identity{"核对本侧地址和序列号"}
     identity -->|失败、重复或手别不符| err
     identity -->|身份变化| change["取消旧操作，丢弃该手旧队列"]
     change --> ready
