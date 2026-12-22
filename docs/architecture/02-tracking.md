@@ -6,7 +6,7 @@
 
 ## P0 原厂追踪服务与接口归属
 
-[追踪服务核对](../../tools/vrx_services.py)从装配后的系统读取 10 个启动服务、4 个原生调用程序和传感器接口库。对照 Pro 的两份原厂清单和启动脚本，分别记录接口声明、客户端符号、服务启动和实际数据。原厂清单有 9 个传感器与电源接口，启动脚本只列出其中 7 个，另外两个是 `IIad` 和 `IExternalTimingProvider`。不能仅凭脚本判断后两项是否可用。
+[追踪服务核对](../../tools/vrx_services.py)从装配后的系统读取 12 个选定启动服务、4 个原生调用程序和传感器接口库。对照 Pro 的两份原厂清单和启动脚本，分别记录接口声明、客户端符号、服务启动和实际数据。原厂清单有 9 个传感器与电源接口，启动脚本只列出其中 7 个，另外两个是 `IIad` 和 `IExternalTimingProvider`。不能仅凭脚本判断后两项是否可用。
 
 | 接口 | 已核实的客户端引用 | 需要落实的 VRX 端职责 |
 | --- | --- | --- |
@@ -18,7 +18,16 @@
 | `IIad`、`IZapper`、`IExternalTimingProvider` | 前两项有追踪端创建函数引用，外部计时入口见公共库 | 分别查明机型条件与实际调用，缺失能力不能返回假数据 |
 | `IFaceEyeTrackingLed` | Pro 原件在启动路径引用构造函数，Quest 2 无该构造引用 | 排除 Pro 专用灯控与代理，保留 Quest 2 原有公共接口 |
 
-这些是原厂调用关系。S1154 的标准 Android 相机、传感器服务和两项 Nordic 服务均不能直接充当同名 Quest 提供者。当前已装配 `IPowerstate/default`、`IImu/default` 和 `ICameraProvider/default` 各一个实例，其余接口还需分别确认需求或排除。设备端注册、真实调用和数据连续性均待测。
+这些是原厂调用关系。S1154 的标准 Android 相机、传感器服务和两项 Nordic 服务均不能直接充当同名 Quest 提供者。唯一服务注册表为 [vrx-services.json](../../device/vrx-services.json)，由 [vrx_service_registry.py](../../tools/vrx_service_registry.py) 在 `assembly` 中逐项核对服务声明、VINTF 声明、程序、消费者和排除项。
+
+| 服务 | 分区 | 对外接口 | 进程生命周期 |
+| --- | --- | --- | --- |
+| `vrx-camera` | `system_ext` | `vendor.oculus.hardware.sensors@1.0::ICameraProvider/default` | `class hal`；`oneshot`；`no-restart` |
+| `vrx-imu` | `vendor` | `vendor.oculus.hardware.sensors@1.0::IImu/default` | `class hal`；`oneshot`；`no-restart` |
+| `vrx-controller` | `vendor` | `vendor.oculus.hardware.sensors@1.0::IControllerProvider/default` 与私有 `vendor.vrx.hardware.controller@1.0::IPairing/default` | `class hal`；`oneshot`；`no-restart` |
+| `vrx-wear` | `system_ext` | `vendor.oculus.hardware.sensors_java@1.0::IPowerstate/default` | `class late_start`；`oneshot`；`no-restart` |
+
+`IExternalTimingProvider`、`IMag`、`IIad`、`IZapper`、`IFaceEyeTrackingLed` 和 `IDock` 在注册表中明确为不提供：不得出现 init service、VINTF 声明或伪造实现。Pro 的共享传感器进程 `vendor.oculus.sensors-hal-1-0`、IAD 服务、`sensorproxy` 和磁吸底座服务及其二进制禁止回流；装配检查扫描全部分区 `.rc`，拒绝启动、停止、重启、`wait_for_prop` 或其他引用。四个现有提供者都设置 `oneshot` 且没有 `onrestart`，避免缺失硬件引发校准、MR、追踪或代理的连锁重启。设备端逐进程打开、停用和注册仍待实测。
 
 ### 佩戴状态
 
@@ -36,7 +45,7 @@
 | Quest 2 | 635 | 和 Pro 共用相同的接口库。没有眼脸服务库依赖和灯控构造函数引用，也没有 Pro 的彩色在线校准条件检查引用 |
 | Quest 3 | 637 | 保留彩色在线校准条件检查引用，接口库不同，启动脚本另行准备 `/vision` |
 
-[实际装配](../../tools/vrx_tracking.py)使用 Quest 2 的追踪清单。相对 Pro 去掉了 `IEyeTrackingService/default` 和 `IAssetReceiver/encoder`，保留 13 项，包括公共的 `IFaceEyeTrackingService/default`。接口名不能证明硬件被启动。Quest 2 没有 Pro 的彩色在线校准检查引用，Pro MR 仍需单独验证双彩摄标定、共享灰度帧和时间戳。
+[实际装配](../../tools/vrx_tracking.py)使用 Quest 2 的追踪清单。相对 Pro 去掉了 `IEyeTrackingService/default` 和 `IAssetReceiver/encoder`，保留 13 项框架端点，包括公共的 `IFaceEyeTrackingService/default`；注册表把后者标注为 Quest 2 追踪服务的可选公共端点，而不是 VRX 眼脸相机或硬件提供者。接口名不能证明硬件被启动。Quest 2 没有 Pro 的彩色在线校准检查引用，Pro MR 仍需单独验证双彩摄标定、共享灰度帧和时间戳。
 
 ### 服务查询失败时的原厂行为
 

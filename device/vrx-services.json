@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "target": "thinkreality_vrx",
+  "providers": [
+    {
+      "service": "vrx-camera",
+      "partition": "system_ext",
+      "program": "/system_ext/bin/vrx-camera",
+      "rc": "/system_ext/etc/init/vrx-camera.rc",
+      "class": "hal",
+      "groups": ["system", "camera", "graphics"],
+      "lifecycle": ["oneshot", "no-restart"],
+      "sensor_manifest": true,
+      "manifests": ["/etc/vintf/manifest/vrx-sensors.xml"],
+      "interfaces": [
+        {
+          "name": "vendor.oculus.hardware.sensors@1.0::ICameraProvider/default",
+          "api": "ICameraProvider",
+          "role": "quest-sensor",
+          "consumers": ["trackingservice", "calibrationserver", "mrsystemservice", "cameramuxmodeservice"],
+          "state": "implemented-offline-unverified",
+          "implementation": "src/hardware/vrx_camera_provider.cpp"
+        }
+      ]
+    },
+    {
+      "service": "vrx-imu",
+      "partition": "vendor",
+      "program": "/vendor/bin/hw/vrx-imu",
+      "rc": "/vendor/etc/init/vrx-imu.rc",
+      "class": "hal",
+      "groups": ["system"],
+      "lifecycle": ["oneshot", "no-restart"],
+      "sensor_manifest": true,
+      "manifests": ["/etc/vintf/manifest/vrx-sensors.xml"],
+      "interfaces": [
+        {
+          "name": "vendor.oculus.hardware.sensors@1.0::IImu/default",
+          "api": "IImu",
+          "role": "quest-sensor",
+          "consumers": ["trackingservice", "calibrationserver"],
+          "state": "implemented-offline-unverified",
+          "implementation": "src/hardware/vrx_imu_service.cpp"
+        }
+      ]
+    },
+    {
+      "service": "vrx-controller",
+      "partition": "vendor",
+      "program": "/vendor/bin/hw/vrx-controller",
+      "rc": "/vendor/etc/init/vrx-controller.rc",
+      "class": "hal",
+      "groups": ["system"],
+      "lifecycle": ["oneshot", "no-restart"],
+      "sensor_manifest": true,
+      "manifests": ["/etc/vintf/manifest/vrx-sensors.xml", "/etc/vintf/manifest/vrx-controller.xml"],
+      "interfaces": [
+        {
+          "name": "vendor.oculus.hardware.sensors@1.0::IControllerProvider/default",
+          "api": "IControllerProvider",
+          "role": "quest-sensor",
+          "consumers": ["trackingservice"],
+          "state": "implemented-offline-unverified",
+          "implementation": "src/hardware/vrx_controller_service.cpp"
+        },
+        {
+          "name": "vendor.vrx.hardware.controller@1.0::IPairing/default",
+          "api": "IPairing",
+          "role": "vrx-private",
+          "consumers": ["quest-controller-management"],
+          "state": "implemented-offline-unverified",
+          "implementation": "src/hardware/vrx_pair_service.cpp"
+        }
+      ]
+    },
+    {
+      "service": "vrx-wear",
+      "partition": "system_ext",
+      "program": "/system_ext/bin/vrx-wear",
+      "rc": "/system_ext/etc/init/vrx-wear.rc",
+      "class": "late_start",
+      "groups": ["system"],
+      "lifecycle": ["oneshot", "no-restart"],
+      "sensor_manifest": false,
+      "manifests": ["/etc/vintf/manifest/vendor.oculus.hardware.sensors_java@1.0-service.xml"],
+      "interfaces": [
+        {
+          "name": "vendor.oculus.hardware.sensors_java@1.0::IPowerstate/default",
+          "api": "IPowerstate",
+          "role": "quest-sensor",
+          "consumers": ["trackingservice"],
+          "state": "implemented-offline-unverified",
+          "implementation": "src/hardware/vrx_wear.cpp"
+        }
+      ]
+    }
+  ],
+  "not_provided": [
+    {
+      "interface": "vendor.oculus.hardware.sensors@1.0::IExternalTimingProvider/default",
+      "api": "IExternalTimingProvider",
+      "kind": "consumer-only",
+      "consumers": [],
+      "policy": "no-provider",
+      "reason": "No verified VRX hardware source or active consumer path; never fabricate external timestamps."
+    },
+    {
+      "interface": "vendor.oculus.hardware.sensors@1.0::IMag/default",
+      "api": "IMag",
+      "kind": "consumer-only",
+      "consumers": ["trackingservice", "calibrationserver"],
+      "policy": "no-provider",
+      "reason": "VRX has no verified Quest-compatible magnetometer path; callers must observe absence."
+    },
+    {
+      "interface": "vendor.oculus.hardware.sensors@1.0::IIad/default",
+      "api": "IIad",
+      "kind": "excluded-hardware",
+      "consumers": ["trackingservice"],
+      "policy": "no-provider",
+      "reason": "Pro iris/accessory sensor chain is absent; Quest 2 null handling remains a runtime check."
+    },
+    {
+      "interface": "vendor.oculus.hardware.sensors@1.0::IZapper/default",
+      "api": "IZapper",
+      "kind": "excluded-hardware",
+      "consumers": ["trackingservice"],
+      "policy": "no-provider",
+      "reason": "Pro-specific hardware path is absent; never return synthetic samples."
+    },
+    {
+      "interface": "vendor.oculus.hardware.sensors@1.0::IFaceEyeTrackingLed/default",
+      "api": "IFaceEyeTrackingLed",
+      "kind": "excluded-hardware",
+      "consumers": [],
+      "policy": "no-provider",
+      "reason": "Pro-only eye/face LED provider; the selected Quest 2 tracker does not reference its constructor."
+    },
+    {
+      "interface": "vendor.oculus.hardware.dock@1.0::IDock/default",
+      "api": "IDock",
+      "kind": "excluded-hardware",
+      "consumers": [],
+      "policy": "no-provider",
+      "reason": "Magnetic charging dock is absent; VRX uses USB-C charging."
+    },
+    {
+      "interface": "oculus.internal.tracking/IEyeTrackingService/default",
+      "api": "IEyeTrackingService",
+      "kind": "excluded-framework",
+      "consumers": [],
+      "policy": "removed-vs-pro",
+      "reason": "Removed by selecting the Quest 2 tracking manifest; the Pro-only eye tracking service is not exported."
+    },
+    {
+      "interface": "oculus.internal.codecavatar/IAssetReceiver/encoder",
+      "api": "IAssetReceiver",
+      "kind": "excluded-framework",
+      "consumers": [],
+      "policy": "removed-vs-pro",
+      "reason": "Removed with the Pro face/avatar asset receiver; sensor and controller providers stay independent."
+    }
+  ],
+  "excluded_services": [
+    {
+      "name": "vendor.oculus.sensors-hal-1-0",
+      "reason": "Pro shared sensor process split into vrx-camera, vrx-imu, vrx-controller and vrx-wear."
+    },
+    {
+      "name": "vendor.oculus.iad-hal-1-0",
+      "reason": "Pro iris/accessory sensor service has no VRX hardware."
+    },
+    {
+      "name": "sensorproxy",
+      "reason": "Pro eye/face LED proxy; no eye or face tracking hardware on VRX."
+    },
+    {
+      "name": "charging_accessory_service",
+      "reason": "Pro magnetic charging dock service; VRX uses USB-C charging."
+    }
+  ],
+  "forbidden_binaries": [
+    "/system_ext/bin/sensorproxy",
+    "/odm/bin/hw/vendor.oculus.hardware.sensors@1.0-service",
+    "/odm/bin/hw/vendor.oculus.hardware.sensors@1.0-iad",
+    "/odm/bin/hw/charging_accessory_service"
+  ],
+  "tracking_framework": {
+    "source": "quest2_v74",
+    "retained_endpoints": [
+      "oculus.internal.inputsettings/IInputSettingsService/default",
+      "oculus.internal.power/IDomainPowerGate/trackingserver",
+      "oculus.internal.tracking/IControllerTrackingService/default",
+      "oculus.internal.tracking/IFaceEyeTrackingService/default",
+      "oculus.internal.tracking/IHandTrackingService/default",
+      "oculus.internal.tracking/IHapticsService/default",
+      "oculus.internal.tracking/IInsideOutBodyTrackingService/default",
+      "oculus.internal.tracking/IMemoryBrokerService/default",
+      "oculus.internal.tracking/ITrackedObjectService/default",
+      "oculus.internal.tracking/ITrackingEnvironment/default",
+      "oculus.internal.tracking/ITrackingFidelityModes/default",
+      "oculus.internal.tracking/ITrackingService/default",
+      "oculus.internal.virtual_input/ITrackingDataInjectionService/default"
+    ],
+    "removed_vs_pro": [
+      "oculus.internal.codecavatar/IAssetReceiver/encoder",
+      "oculus.internal.tracking/IEyeTrackingService/default"
+    ],
+    "note": "Retained IFaceEyeTrackingService/default is an optional Quest 2 tracking endpoint, not a VRX eye/face camera provider."
+  }
+}

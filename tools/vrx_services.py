@@ -196,9 +196,11 @@ SENSOR_MANIFEST = "/etc/vintf/manifest/vrx-sensors.xml"
 
 def sensor_manifest(sources) -> bytes:
     """Keep one v1.0 HAL declaration across separate board processes."""
+    from vrx_service_registry import sensor_manifest_apis
+
     root = ET.fromstring(sources.read(PRO, "odm", "/etc/vintf/manifest/" + SENSORS + "@1.0-service.xml"))
     hal, = root.findall("hal")
-    expected = {"IImu", "IControllerProvider", "ICameraProvider"}
+    expected = sensor_manifest_apis()
     for interface in hal.findall("interface"):
         if interface.findtext("name") not in expected:
             hal.remove(interface)
@@ -311,11 +313,14 @@ def sensor_consumers(fs, sources, config) -> dict:
     failure["undeclared_constructor_risks"] = [
         api for api, item in failure["branches"].items() if item["on_null"] == "terminate"
         and interfaces[api]["consumer_references"] and not interfaces[api]["board_declarations"]]
+    from vrx_service_registry import inspect as inspect_registry
+    registry = inspect_registry(fs, sources, config, board, framework, interfaces)
     return {"stanzas": {**board, **framework}, "clients": clients, "interfaces": interfaces,
             "null_service_probe": failure,
             "wear": inspect_wear(fs, sources, framework, interfaces),
             "imu": inspect_imu(fs, sources, config, board, interfaces),
             "acquisition": inspect_acquisition(fs, sources, board),
+            "service_registry": registry,
             "other_wrapper_getters": {k: v for k, v in getters.items() if k not in interfaces},
             "scope": "selected native init files and direct ELF imports, not actual call paths",
             "service_registration_verified": False, "device_data_verified": False}
