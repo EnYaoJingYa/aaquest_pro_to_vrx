@@ -754,8 +754,17 @@ int foreground_channel(const std::shared_ptr<NordicSession>& session, pairing::R
     if (collect(action, result, client) != android::PERMISSION_DENIED ||
         cancel(action) != android::PERMISSION_DENIED) return 188;
     action->peer.pid--;
-    if (collect(action, result, client) || result != P::waiting || client ||
-        cancel(action) || !run(P::cancelled)) return 189;
+    if (collect(action, result, client) || result != P::waiting || client) return 189;
+#ifdef QUEST_CMS_CLIENT
+    {
+        quest_v74::Wrapper abandoned(scanClient(action));
+        if (!quest_v74::scan(&abandoned.object).empty()) return 240;
+    }
+    if (collect(action, result, client) || result != P::cancelled || client) return 241;
+#else
+    if (cancel(action)) return 189;
+#endif
+    if (!run(P::cancelled)) return 189;
     if (submit(front, right, ticket) || !accept()) return 190;
     now += 60'000'000'000;
     if (!clock() || !run(P::timed_out) ||
@@ -776,20 +785,36 @@ int foreground_channel(const std::shared_ptr<NordicSession>& session, pairing::R
             !accept()) return 193;
         auto expected = remove ? P::forgotten : P::paired;
         if (collect(action, result, client) || result != P::waiting || client) return 194;
+#ifdef QUEST_CMS_CLIENT
+        std::unique_ptr<quest_v74::Wrapper> scan;
+        if (!remove) {
+            if (scanClient(nullptr)) return 242;
+            scan.reset(new quest_v74::Wrapper(scanClient(action)));
+            if (!quest_v74::scan(&scan->object).empty() ||
+                quest_v74::pair(&scan->object, address) != Response::error ||
+                quest_v74::unpair(&scan->object, address) != Response::error) return 243;
+        }
+#endif
         if (!run(expected, remove ? 81 : 82)) return 195;
         if (remove && cancel(action) != android::INVALID_OPERATION) return 202;
+#ifdef QUEST_CMS_CLIENT
+        if (scan) {
+            const auto list = quest_v74::scan(&scan->object);
+            if (list.size() != 1 || list[0].address.value != address ||
+                quest_v74::unpair(&scan->object, address) != Response::error ||
+                quest_v74::pair(&scan->object, address ^ 1) != Response::error ||
+                quest_v74::pair(&scan->object, address) != Response::success ||
+                quest_v74::pair(&scan->object, address) != Response::error) return 244;
+        } else
+#endif
         if (collect(action, result, client) || result != expected || !client) return 196;
         Client duplicate;
         if (collect(action, result, duplicate) != android::INVALID_OPERATION || duplicate) return 197;
         action.clear();
 #ifdef QUEST_CMS_CLIENT
-        quest_v74::Wrapper stock(client);
         if (remove) {
+            quest_v74::Wrapper stock(client);
             if (quest_v74::unpair(&stock.object, address) != Response::success) return 198;
-        } else {
-            const auto list = quest_v74::scan(&stock.object);
-            if (list.size() != 1 || list[0].address.value != address ||
-                quest_v74::pair(&stock.object, address) != Response::success) return 199;
         }
 #else
         if (!remove) {

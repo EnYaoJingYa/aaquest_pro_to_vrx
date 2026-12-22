@@ -241,6 +241,7 @@ class QueueGuest(Guest):
         self.interrupted = self.removing_at_stop = False
         self.control_wakes = 0
         self.inventory_waits = []
+        self.empty_scans = 0
         self.startup_ns = 1_000_000_000
         self.loop_posts = []
         self.loop_mode = None
@@ -423,6 +424,11 @@ class QueueGuest(Guest):
         return fd
 
     def syscall(self, number, a, b, c, d, e, f):
+        if number == 73 and not a and not b and c:
+            if struct.unpack("<qq", self.u.mem_read(c, 16)) != (0, 10_000_000):
+                raise ValueError("Unexpected CMS scan interval")
+            self.empty_scans += 1
+            return 0
         if number == 215 and a == self.radio_base and b == 512008:
             self.radio_base = None
         if number == 113 and a == 1 and self.loop_mode is None and self.inventory_waits:
@@ -729,6 +735,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                 raise ValueError("Unexpected stock management wrapper selection")
             if "/system/lib64/" + client.name not in guest.opened:
                 raise ValueError(f"Missing standalone CMS client in {program.name}")
+            if guest.empty_scans != (2 if program == cms_binary else 0):
+                raise ValueError(f"CMS scan timing failed at step {status}: {guest.empty_scans}")
             if 218 <= status <= 233:
                 raise ValueError(f"Pair service transport failed at step {status} in {program.name}")
             expected = [(65, 0), (65, 10_000_000), (65, 0), (66, 0), (66, 10_000_000)]
@@ -825,6 +833,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                              "cancel_during_preflight": True, "late_open_drained_by_same_owner": True,
                              "drained_removal": guest.removing_at_stop, "stop_before_write": True,
                              "active_wake_without_io": True, "busy_preserves_streams": True,
+                             "scan_pending_empty": True, "wrapper_release_cancels_ticket": True,
+                             "scan_denies_unpair": True, "scan_address_confirmed_once": True,
                              "registered": False, "kernel_ipc": False},
             "foreground_pairing": foreground,
             "pair_filter": inspect_pair_filter(sources, guest.pair_receipts),

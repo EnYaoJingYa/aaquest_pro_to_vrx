@@ -143,6 +143,37 @@ def inspect_pair_filter(sources, receipts: list[bytes]) -> dict:
         if cpu.reg_read(UC_ARM64_REG_PC) != end:
             raise ValueError(f"Unexpected pairing path at {start:#x}")
 
+    # ControllerGlue takes ownership of the management object *before*
+    # timing its scan. Check both ownership branches and the zero-result
+    # back edge against the ARM64 code shipped on both headsets.
+    imports_cms = dict(imports(cms))
+    for site in (0xa892c, 0xa89a8):
+        if called_import(cms, imports_cms, site) != "_ZNSt3__16chrono12steady_clock3nowEv":
+            raise ValueError("Review CMS scan time base")
+    cpu.mem_write(table+0x60, struct.pack("<Q", 0x11000))
+    cpu.mem_write(table+0x10, struct.pack("<Q", 0x11100))
+    for dispatch in (0xa88fc, 0xa8ed8):
+        run(dispatch, dispatch+12, x0=client)
+        if reg(9) != 0x11000 or reg(8) != stack+0x70:
+            raise ValueError("Review CMS management client getter")
+        cpu.mem_write(reg(8), struct.pack("<Q", client))
+        run(0xa8918 if dispatch == 0xa88fc else 0xa8ee8, 0xa892c)
+        if reg(26) != client or reg(20) != 1_000_000:
+            raise ValueError("Review CMS management ownership or timeout scale")
+    for duration in (15_000, 60_000):
+        run(0xa8968, 0xa896c, x20=1_000_000, x22=duration)
+        limit = duration * 1_000_000
+        if reg(22) != limit:
+            raise ValueError("Unexpected CMS time unit")
+        cpu.mem_write(stack+0x40, struct.pack("<Q", 1_000))
+        run(0xa89ac, 0xa89d4, x0=1_000+limit)
+        if reg(0) != client or reg(9) != 0x11100 or reg(8) != stack+0x100-0xd8:
+            raise ValueError("Review CMS getAdvertisingControllers call")
+        # Empty vector constructed by the original caller. No sleep or
+        # service lookup on this branch before checking steady_clock again.
+        run(0xa89d8, 0xa89a8)
+        run(0xa89ac, 0xa8f28, x0=1_001+limit)
+
     # S1154 has no Meta DM reports. Check how the stock non-DM radio
     # version maps an absent status and how the extended variant decodes it.
     packet, event = 0x10600, 0x10700
@@ -230,4 +261,6 @@ def inspect_pair_filter(sources, receipts: list[bytes]) -> dict:
             "mismatches_rejected": rejected, "address_bits": 64, "pair_controller_slot": 0x88,
             "unverified_advertising_offsets": [36], "stock_status_cases": 32,
             "pair_results": {"success": 0, "timeout": 1, "error": 2},
+            "management_getters": [0xa8908, 0xa8ee4], "stock_scan_timeout_ms": [15000, 60000],
+            "empty_scan_rechecks_clock": True, "client_before_scan_timer": True,
             "radio_scan": False, "local_server_vector": True, "binder_called": False, "full_filter_executed": False}

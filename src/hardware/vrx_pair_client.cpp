@@ -4,6 +4,8 @@
 #include <hidl/ServiceManagement.h>
 #include <android/hidl/manager/1.0/IServiceManager.h>
 #include <hwbinder/Parcel.h>
+#include <mutex>
+#include <poll.h>
 
 // Use the v74 generated proxy factory on both sides of the process boundary.
 namespace vendor::oculus::hardware::sensors::V1_0 {
@@ -122,5 +124,88 @@ status_t cancel(const sp<IBinder>& ticket) {
     int32_t ack;
     if (out.readInt32(&ack) || ack || out.dataAvail()) return android::BAD_VALUE;
     return android::OK;
+}
+namespace {
+using namespace ::vendor::oculus::hardware::sensors::V1_0;
+
+// v74 obtains its management client before starting the scan timer. It
+// repeatedly asks that object for a vector, including while the receiver is
+// still binding. Never wait for the whole operation in the constructor.
+class Scan final : public IControllerManagementClient {
+    std::mutex lock;
+    sp<IBinder> ticket;
+    Client confirmed;
+    bool polling = false;
+    bool disposed = false;
+
+    Client pollOnce() {
+        sp<IBinder> current;
+        {
+            std::lock_guard guard(lock);
+            if (disposed || polling) return nullptr;
+            if (confirmed || !ticket) return confirmed;
+            polling = true;
+            current = ticket;
+        }
+        Client client;
+        Result state;
+        const auto status = collect(current, state, client);
+        std::lock_guard guard(lock);
+        polling = false;
+        if (disposed) return nullptr;
+        if (status || state != Result::waiting) ticket.clear();
+        if (!status && state == Result::paired) confirmed = client;
+        return confirmed;
+    }
+public:
+    explicit Scan(const sp<IBinder>& action) : ticket(action) {}
+    Return<void> dispose() override {
+        sp<IBinder> pending;
+        Client active;
+        {
+            std::lock_guard guard(lock);
+            if (disposed) return {};
+            disposed = true;
+            pending = std::move(ticket);
+            active = std::move(confirmed);
+        }
+        if (pending) cancel(pending);
+        if (active) return active->dispose();
+        return {};
+    }
+    Return<void> getAdvertisingControllers(Callback reply) override {
+        auto client = pollOnce();
+        if (client) return client->getAdvertisingControllers(std::move(reply));
+        // ControllerGlue immediately repeats an empty scan. Limit that loop
+        // on its caller's thread without holding a lock or sleeping in HAL.
+        const timespec interval{0, 10'000'000};
+        ppoll(nullptr, 0, &interval, nullptr);
+        reply(Advertising{});
+        return {};
+    }
+    Return<ManagementResult> pairController(const ControllerAddr& address) override {
+        Client client;
+        {
+            std::lock_guard guard(lock);
+            client = confirmed;
+        }
+        if (!client) return ManagementResult::error;
+        return client->pairController(address);
+    }
+    // Removal requires a separate explicit Settings operation. No part of
+    // this scan is allowed to perform maintenance on the Lenovo firmware.
+    Return<ManagementResult> unpairController(const ControllerAddr&) override { return ManagementResult::error; }
+    Return<ManagementResult> enterDMM(const ControllerAddr&) override { return ManagementResult::error; }
+    Return<ManagementResult> exitDMM(const ControllerAddr&) override { return ManagementResult::error; }
+    Return<ManagementResult> updateFirmware(const ControllerAddr&, ControllerType,
+                                           const FWUpdateCallbackConfig&) override {
+        return ManagementResult::error;
+    }
+};
+}  // namespace
+
+Client scanClient(const sp<IBinder>& ticket) {
+    if (!ticket) return nullptr;
+    return new Scan(ticket);
 }
 }  // namespace vrx::pairing

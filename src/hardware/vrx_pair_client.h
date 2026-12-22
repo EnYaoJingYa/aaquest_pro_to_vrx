@@ -59,4 +59,7 @@ status_t forget(const sp<IBinder>& channel, Slot slot,
                 uint64_t expected, sp<IBinder>& ticket);
 status_t collect(const sp<IBinder>& ticket, Result& result, Client& client);
 status_t cancel(const sp<IBinder>& ticket);
+// Local to CMS. Pass only a scan ticket returned by submit(), never an
+// unpair ticket. The stock wrapper owns this client for one scan loop.
+Client scanClient(const sp<IBinder>& ticket);
 }  // namespace vrx::pairing
