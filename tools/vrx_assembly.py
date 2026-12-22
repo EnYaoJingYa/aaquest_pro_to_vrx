@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
+import hashlib
 from pathlib import Path
 import json
 import re
@@ -147,6 +148,20 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
         tracking = tracking_comparison(fs, sources, imports)
         tracker = vrx_tracking.inspect(fs, sources, config, imports)
         camera_requests = vrx_camera_modes.inspect(fs, sources, config)
+        camera_observer = fs.read("", "vendor", "/bin/vrx-camera-observe")
+        camera_imports = imports.inspect(camera_observer, vendor=True)
+        if (b"libqvrcamera_client.qti.so\0" not in camera_observer or
+                camera_imports["missing_libraries"] or camera_imports["unresolved"] or
+                camera_imports["name_only"]):
+            raise ValueError("Incomplete read-only QVR camera observer")
+        camera_observer_report = {
+            "binary": "/vendor/bin/vrx-camera-observe",
+            "sha256": hashlib.sha256(camera_observer).hexdigest(),
+            "imports": camera_imports,
+            "autostart": False,
+            "provider_registered": False,
+            "device_access": False,
+        }
         receiver = radio_inventory(fs, entries, sources)
         receiver["pairing"] = vrx_controller.inspect(fs, sensors["stanzas"], entries)
         receiver["pairing"]["scan"] = vrx_cms.inspect(fs, sources, imports)
@@ -164,7 +179,7 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
             "selinux": policy, "xr_scheduling": schedule,
             "vintf": vintf, "charger": charger, "direct_imports": services, "composer": composer,
             "sensors": sensors, "tracking_clients": tracking, "tracking": tracker, "sources": sources.report(),
-            "camera_requests": camera_requests,
+            "camera_requests": camera_requests, "camera_observer": camera_observer_report,
             "full_vintf_checked": False, "root_verified": False, "camera_timing_verified": False,
             "factory_super_sha256": sources.report()["source_sha256"][factory.SUPER],
         }

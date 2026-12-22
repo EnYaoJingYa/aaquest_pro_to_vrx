@@ -130,6 +130,7 @@ def install_vendor_labels(fs: Filesystem) -> None:
 def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
     """Install board services, the controller owner and the on-demand receiver diagnostic."""
     from vrx_native import OBSERVER, compile_observer, ndk
+    from vrx_camera_observe import NAME as CAMERA_OBSERVER, compile_camera_observe
     from vrx_radio import select_receiver
     from vrx_services import QVR_RC, acquisition_rc
 
@@ -162,10 +163,15 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
     if metadata != (0, 2000, 0o100755, b"u:object_r:vendor_file:s0\0"):
         raise ValueError("Unexpected vendor executable metadata")
     fs.write("/bin/" + OBSERVER, compile_observer(fs.work, sources), metadata)
+    camera_observer = compile_camera_observe(fs.work, sources)
+    fs.write("/bin/" + CAMERA_OBSERVER, camera_observer, metadata)
     result = fs.finish()
     result.update(display=display, policy_api=api, usb_default="adb", existing_userdata_verified=False, compiler=ndk.NDK, imu=imu,
                   controller=controller, nordic_observer={"binary": "/vendor/bin/" + OBSERVER, "autostart": False,
                                    "receiver_time": "CLOCK_BOOTTIME", "output_time": "CLOCK_MONOTONIC",
+                                   "device_verified": False},
+                  camera_observer={"binary": "/vendor/bin/" + CAMERA_OBSERVER, "autostart": False,
+                                   "sha256": hashlib.sha256(camera_observer).hexdigest(),
                                    "device_verified": False})
     return result
 

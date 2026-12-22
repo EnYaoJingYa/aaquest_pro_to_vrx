@@ -1226,6 +1226,15 @@ def compile_observation(work: Path, sources: Sources, config: dict) -> str:
 
     report["stock_binding_cache"] = cached_bond_evidence(command)
     report["bond_reader"] = check_bond_reader(fresh_bond_reader(command))
+    from vrx_camera_observe import compile_camera_observe, digest as camera_digest
+    camera_data = compile_camera_observe(work)
+    report["camera_observer"] = {
+        "binary": "vrx-camera-observe",
+        "bytes": len(camera_data),
+        "sha256": camera_digest(camera_data),
+        "device_access": False,
+        "launched_on_device": False,
+    }
     report.update(sources.report(), sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
                   compiler=ndk.NDK, controller_firmware=config["controller"]["firmware"])
     (dest / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
