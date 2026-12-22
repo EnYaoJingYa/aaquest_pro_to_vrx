@@ -23,7 +23,7 @@
 | `inspect` | 从锁定原件读出板级配置、boot 与 DTBO 的接收器接线候选、相机模式、手柄几何、原厂灯珠解析与部分 VINTF 声明，写入 `out/engineering/board.json` |
 | `native` | 编译 ARM64 采集库 `libvrx_observation.so`、手柄库 `libvrx_controller.so`、Quest 管理客户端 `libvrx_pair_client.so`、手柄服务程序 `vrx-controller`、Quest 相机提供者 `vrx-camera` 与手动只读的 QVR 观察程序 `vrx-camera-observe`。核对 S1154 内核绑定应答、换绑隔离、原厂事件读取、摇杆与扳机量程、Quest 2 原厂按键转换、正式接收循环的按键编码、原厂震动命令与逐手开流/停止生命周期、手柄接口 25 处调用位置、原厂配对列表打包与无 Touch 身份应答、Android 共享队列读写与唤醒重试、相机 Binder 虚表和 QVR 扩展 ABI、定位观测和[两手灯阵标定](03-controllers.md)。标定回放将手柄库返回的两手灯表分别交给 Quest 2 原厂 JEDI 解析器，并与 S1154 原厂光学模型逐灯对照，尚未验证实物位置。结果在 `out/engineering/native/`。全部组件从源码构建，尚未部署到头显。前台客户端不链接设备侧的两个库 |
 | `build` | 生成五张未签名的 ext4 文件系统。也可用 `.\vrx.ps1 build -Image system_b,odm_b` 选择分区。`system_b` 同时写入单一调试构建标识、默认 Root 属性、开发机公钥和最小 SELinux 调试增量。各自保留最新成功输出 `out/engineering/<分区>/<分区>.img` 和 `report.json`。`system_ext_b` 构建同时运行修补后 CMS 的离线 Android ARM64 回放，结果记入报告 |
-| `assembly` | 重新读取五张镜像，计算 B 槽物理区间，检查跨分区属性、充电、USB 与早期 Root 调试配置、[唯一服务注册表和接口归属](02-tracking.md#p0-原厂追踪服务与接口归属)、手柄、相机模式、追踪与透视来源、调度组、双向接口声明及直接依赖，复现 Pro 启动参数下的策略编译，写入 `out/engineering/assembly.json` |
+| `assembly` | 重新读取五张镜像，计算 B 槽物理区间，检查跨分区属性、充电、USB 与早期 Root 调试配置、[唯一服务注册表和接口归属](02-tracking.md#p0-原厂追踪服务与接口归属)、Nordic 接线与控制器库一致性、手柄、相机模式、追踪与透视来源、调度组、双向接口声明及直接依赖，复现 Pro 启动参数下的策略编译，写入 `out/engineering/assembly.json` |
 | `policy` | 单独运行更严格的策略断言，写入 `out/engineering/policy.json`。有冲突时返回非零，保留规则位置和编译器输出。编译耗时数分钟，避免同时重建分区 |
 
 **这些镜像不能直接刷写。** 开发装配覆盖 Pro 框架与 VNDK、USB 认证默认配置、基础显示服务选择、[头显惯性服务、佩戴服务、QVR 启动分工与新相机提供者](02-tracking.md)、4560 视口、两份硬件声明移除、JEDI 模式、移除旧安卓手柄服务与 KineticsXR 分支、[手柄清单与配对服务](03-controllers.md#p0-接收器和-p1-首配)、[手柄接收器只读诊断](03-controllers.md#只读测量接收器)和原厂 XR APEX 文件。尚未验证 AVB、运行时链接、开机、Root 或 XR 功能。未提供联想手柄固件更新。

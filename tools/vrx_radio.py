@@ -10,6 +10,7 @@ import zipfile
 
 from ext4 import Volume
 from vrx_abi import needed
+from vrx_board_tree import command_wiring
 from vrx_sources import BOARD
 from vrx_native import CLIENT, COMMAND, NORDIC_ABI, OBSERVER, check_bond_reader, fresh_bond_reader
 
@@ -99,6 +100,12 @@ def radio_inventory(fs, entries: set[str], sources) -> dict:
     command = fs.read("", "vendor", COMMAND)
     if command != fresh_bond_reader(sources.read(BOARD, "vendor", COMMAND)):
         raise ValueError("Unexpected Nordic bond reader in vendor")
+    wiring = command_wiring(sources, command)
+    from vrx_controller import LIBRARIES
+    controller_library = fs.read("", "vendor", LIBRARIES[0])
+    if (wiring["directory"].encode() + b"\0" not in controller_library
+            or wiring["node"].encode() + b"\0" not in controller_library):
+        raise ValueError("Controller library does not contain the selected Nordic wiring")
     roots = [PROGRAM, observer, CLIENT, COMMAND]
     for path, digest in NORDIC_ABI.items():
         if hashlib.sha256(fs.read("", "vendor", path)).hexdigest() != digest:
@@ -161,6 +168,8 @@ def radio_inventory(fs, entries: set[str], sources) -> dict:
             raise ValueError("Nordic client ABI missing required entry")
         return {
             "bond_reader": check_bond_reader(command),
+            "selected_wiring": wiring,
+            "controller_library_wiring_verified": True,
             "services": services, "observer": observer, "excluded_vendor_apps": list(LEGACY_APPS),
             "explicit_client_members": clients[1].split() if clients else [],
             "vendor_needed": dependencies,
