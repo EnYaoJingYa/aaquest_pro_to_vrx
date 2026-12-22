@@ -89,6 +89,7 @@ const VrxHandStream* NordicSession::stream(unsigned channel) const {
 void NordicSession::disconnect(unsigned channel, uint64_t session) {
     catalog()->disconnect(channel, session);
     clients.visit([&](uint64_t, ControllerStreams& subscriber) {
+        if (subscriber.input) subscriber.input->discard(channel);
         if (subscriber.state) subscriber.state->disconnect(channel, session);
     });
 }
@@ -119,6 +120,18 @@ int NordicSession::read(unsigned channel, const VrxReceiverClock& clock, VrxHand
     const auto* indices = static_cast<const int32_t*>(base);
     const unsigned connected = (__atomic_load_n(indices, __ATOMIC_ACQUIRE) >= 0 ? 1u : 0u) |
                                (__atomic_load_n(indices+1, __ATOMIC_ACQUIRE) >= 0 ? 16u : 0u);
+    // The producer can detach after copying a record but before sampling
+    // its connection bit. Never publish that record into a retired stream.
+    if (!(connected & (channel ? 16u : 1u))) {
+        frame = {};
+        retireHand(channel, session, frame.controls.edges);
+        return kOldSession;
+    }
+    if (frame.control_status != kOk) {
+        clients.visit([&](uint64_t, ControllerStreams& subscriber) {
+            if (subscriber.input) subscriber.input->discard(channel);
+        });
+    }
     state = catalog()->sample(hand, frame, receiver(), connected);
     if (state == Delivery::delivered || state == Delivery::unchanged) {
         clients.visit([&](uint64_t, ControllerStreams& subscriber) {

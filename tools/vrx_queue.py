@@ -292,8 +292,10 @@ class QueueGuest(Guest):
                 raise ValueError("Unexpected receiver scenario")
             self.loop_posts.append([0, 0])
             self.loop_step, self.loop_mode = 0, mode
-            self.loop_epoch = self.loop_now = (10 + mode) * 1000000000
-            self.suspend_ns = 0
+            self.loop_now = (10 + mode) * 1000000000
+            if mode != 3:
+                self.suspend_ns = 0
+            self.loop_epoch = self.loop_now + self.suspend_ns
             return c
         if self.loop_mode is not None and number == 73 and b == 1:
             return self.poll_receiver(a, c)
@@ -489,6 +491,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                               "stop_before_resume": True, "disconnect_left_only": True,
                               "pre_wake_skipped": 1, "future_deferred": 1, "bounded_drain": True,
                               "suspend_ends_session": True, "hardware_clock": False, "calibrated": False},
+            "button_backpressure": {"idle_releases": 2, "superseded_press_removed": True,
+                                    "disable_drops_pending": True, "pause_drops_pending": True},
             "streaming": {"dispatch": streaming_slots, "local_transactions": [3, 4],
                           "invalid_trigger_preserves_imu": True, "simulated_tokens": 2,
                           "activation_by_address": True, "state_before_enable": True,

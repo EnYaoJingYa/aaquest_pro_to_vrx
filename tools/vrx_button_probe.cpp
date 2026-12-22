@@ -325,6 +325,28 @@ struct Subscriptions {
         return input.availableToRead() || imu.availableToRead() ? 120 : 0;
     }
 
+    int pendingInput(sensors::IControllerProvider& provider, NordicSession& owner,
+                     const VrxHandFrame& frame) {
+        FmqConfig config{};
+        config.event_handle.setTo(page(94), true);
+        config.write_notification = mask;
+        auto attached = provider.prepareInputStream(buttons, first, config);
+        if (!attached.isOk() || sensors::Result(attached) != sensors::Result::success) return 149;
+        ButtonMetadata metadata{};
+        StreamSample packet{frame.generation, frame.observation.receiver_ns, &metadata, nullptr};
+        VrxButtonData marker{};
+        for (unsigned i = 0; i < 2; ++i) {
+            Dispatch report{};
+            if (!input.write(&marker) || !input.write(&marker) || owner.publish(1, frame, packet, report) ||
+                report.full != 1 || report.input || owner.clients.flush()) return 150;
+            if (!i && (!command(one, 4, right) || !command(one, 3, right))) return 151;
+            if (!input.read(&marker) || !input.read(&marker)) return 152;
+            if (!i && (!owner.clients.flush() || input.availableToRead())) return 153;
+        }
+        // The second pending record must be discarded by pause().
+        return 0;
+    }
+
     bool rightActive(NordicSession& owner) {
         ControllerBinding binding;
         if (!owner.catalog()->resolve(right.value, binding)) return false;
@@ -477,6 +499,7 @@ int receiver_lifecycle() {
     Delivery state{};
     if (owner->startHand(0, before) || owner->startHand(1, before) ||
         owner->read(0, before, frame, state) != kNoSample || connected()) return 83;
+    VrxHandFrame right_frame{};
     // Advance one physical ring at a time through the original S1154 stores.
     for (unsigned c : {1u, 0u}) {
         if (write(98, &c, sizeof(c)) != sizeof(c) ||
@@ -488,6 +511,7 @@ int receiver_lifecycle() {
             if (write(98, &c, sizeof(c)) != sizeof(c) || owner->read(c, after, frame, state) ||
                 state != Delivery::unchanged) return 129;
             if (int failure = subscriptions.deliver(*owner, c, frame, false)) return failure;
+            right_frame = frame;
         }
         if (owner->read(c, after, frame, state) != kNoSample) return 84;
     }
@@ -498,7 +522,8 @@ int receiver_lifecycle() {
         !owner->stream(1) || owner->startHand(0, after) ||
         owner->retireHand(0, prior, cancel[0]) != kOldSession || !owner->stream(0) ||
         owner->read(0, after, frame, state) != kNoSample || connected() != 2) return 89;
-    if (owner->pause(cancel) != S::ok || stops != 1 || connected() || owner->stream(0) ||
+    if (int failure = subscriptions.pendingInput(*provider, *owner, right_frame)) return failure;
+    if (owner->pause(cancel) != S::ok || subscriptions.input.availableToRead() || stops != 1 || connected() || owner->stream(0) ||
         owner->read(1, after, frame, state) != kOldSession) return 85;
     auto rediscover = [&](uint64_t now) {
         if (owner->resume() != S::no_inventory || owner->discover(1, 0, now, 100) != R::invalid ||
@@ -733,6 +758,50 @@ Delivery send(ButtonWriter& writer, const Sample& sample) {
     std::memcpy(metadata.bytes, sample.expected.metadata, sizeof(metadata.bytes));
     return writer.send(sample.stream, sample.frame, sample.receiver, metadata);
 }
+// Two-slot queue, no package or device required. Use the same prepared
+// transport as the client test, independently of the main wake counters.
+int backpressure(Sample left, Sample right) {
+    Subscriptions q;
+    FmqConfig config{};
+    config.event_handle.setTo(page(94), true);
+    config.write_notification = mask;
+    ControllerStreams streams;
+    if (!streams.prepare(&ControllerStreams::input, q.buttons, config) ||
+        q.input.availableToRead()) return 144;
+    auto post = [&](Sample& s, float pressure, uint8_t tag) {
+        ++s.stream.cursor.last_tick;
+        ++s.stream.controls.hand.sample_ns;
+        ++s.frame.observation.receiver_ns;
+        s.frame.controls.trigger = pressure;
+        s.expected.metadata[0] = tag;
+        return send(*streams.input, s);
+    };
+    auto read_one = [&](const Sample& s, float pressure, uint8_t tag) {
+        VrxButtonData data{};
+        return q.input.read(&data) && data.controller_id == s.frame.controller_id &&
+               data.trigger == pressure && data.metadata[0] == tag;
+    };
+    // The consumer has only observed presses when both final releases
+    // arrive. Drain one at a time. No new radio IRQ after the releases.
+    using D = Delivery;
+    if (post(left, 1, 1) != D::delivered || post(right, 1, 2) != D::delivered ||
+        post(left, 0, 3) != D::queue_full || post(right, 0, 4) != D::queue_full ||
+        streams.flush() || !read_one(left, 1, 1) || streams.flush() ||
+        !read_one(right, 1, 2) || !streams.flush() || !read_one(left, 0, 3) ||
+        !read_one(right, 0, 4) || !streams.flush() || q.input.availableToRead()) return 145;
+    // A stalled subscriber must not receive a late click once the button
+    // was already released. A pending record on the other hand can retire.
+    if (post(left, 0, 5) != D::delivered || post(right, 0, 6) != D::delivered ||
+        post(right, 1, 7) != D::queue_full) return 146;
+    const auto stale = right;
+    if (post(right, 0, 8) != D::queue_full || send(*streams.input, stale) != D::out_of_order ||
+        post(left, 1, 9) != D::queue_full) return 147;
+    streams.input->discard(0);
+    if (!read_one(left, 0, 5) || !read_one(right, 0, 6) || !streams.flush() ||
+        !read_one(right, 0, 8) || q.input.availableToRead()) return 148;
+    return 0;
+}
+
 }
 
 int main() {
@@ -835,6 +904,7 @@ int main() {
         }
         if (!count) left = s;
         if (count == 1) {
+            if (int failure = backpressure(left, s)) return failure;
             const int catalog_rc = catalog_transitions(left, s);
             if (catalog_rc) return catalog_rc;
             const int rc = state_transitions(left, s, flags, streams);

@@ -20,6 +20,12 @@ public:
 
     Delivery send(const VrxHandStream& stream, const VrxHandFrame& frame,
                   const VrxReceiver& receiver, const ButtonMetadata& metadata);
+    // A full FMQ can lose the last physical release with no later packet.
+    // Keep only the newest unsent snapshot per hand and subscription.
+    bool flush();
+    void discard(unsigned channel) {
+        if (channel < 2) pending[channel].stamp = {};
+    }
     bool notify() { return signal.retry(); }
 
 private:
@@ -27,6 +33,13 @@ private:
     struct Last {
         uint64_t generation, tick;
     };
+    struct Pending {
+        Last stamp;
+        VrxButtonData data;
+    };
+    Pending pending[2]{};
+    unsigned first = 0;
+    Delivery commit(unsigned channel);
     ButtonQueue queue;
     QueueSignal signal;
     Last last[2]{};

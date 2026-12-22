@@ -16,7 +16,7 @@ struct ControllerStreams {
     bool flush() {
         bool ready = true;
         if (state && !state->flush()) ready = false;
-        if (input && !input->notify()) ready = false;
+        if (input && !input->flush()) ready = false;
         if (imu && !imu->notify()) ready = false;
         return ready;
     }

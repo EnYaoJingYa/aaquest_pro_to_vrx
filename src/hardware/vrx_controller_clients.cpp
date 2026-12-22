@@ -87,6 +87,8 @@ bool ControllerClients::enable(uint64_t cookie, const ControllerBinding& binding
     if (!c || !binding.address || !binding.epoch || binding.channel > 1) return false;
     auto& current = c->hands[binding.channel];
     if (current.epoch > binding.epoch) return false;
+    if ((current.epoch != binding.epoch || current.address != binding.address) && c->streams.input)
+        c->streams.input->discard(binding.channel);
     current = {binding.address, binding.epoch};
     return true;
 }
@@ -95,8 +97,12 @@ bool ControllerClients::disable(uint64_t cookie, uint64_t address) {
     std::lock_guard hold(registry->lock);
     auto* c = callerLocked(cookie);
     if (!c || !address) return false;
-    for (auto& hand : c->hands)
-        if (hand.address == address) hand.address = 0;
+    for (unsigned channel = 0; channel < 2; ++channel) {
+        auto& hand = c->hands[channel];
+        if (hand.address != address) continue;
+        hand.address = 0;
+        if (c->streams.input) c->streams.input->discard(channel);
+    }
     return true;
 }
 
