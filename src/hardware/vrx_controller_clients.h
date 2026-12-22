@@ -72,6 +72,8 @@ public:
     // A haptic request must come from the owning process and target a hand
     // that this client both enabled and whose binding is still current.
     bool enabled(uint64_t cookie, const ControllerBinding& binding);
+    // Bit per reference channel that this exact client has enabled.
+    unsigned enabledChannels(uint64_t cookie);
     bool dispose(uint64_t cookie);
     ~ControllerClients();
     bool flush();

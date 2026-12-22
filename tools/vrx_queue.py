@@ -119,6 +119,9 @@ def haptic_evidence(sources: Sources) -> dict:
         "buffered_waveform_replayed": False,
         "reference": ["/vendor/bin/controller_service_test",
                       "/vendor/bin/controller_test_fragment"],
+        "stop_on_disable": True,
+        "stop_on_dispose": True,
+        "stop_on_receiver_pause": True,
         "hardware_motor_verified": False,
         "hardware_stop_verified": False,
     }

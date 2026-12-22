@@ -21,7 +21,7 @@
 | --- | --- |
 | `verify-inputs` | 对照三个 Quest OTA 和 S1154 原始 super 重算 20 张动态分区，核对本地分区文件、S1154 配套分区、persist 和已批准的 VNDK 30 |
 | `inspect` | 从锁定原件读出板级配置、boot 与 DTBO 的接收器接线候选、相机模式、手柄几何、原厂灯珠解析与部分 VINTF 声明，写入 `out/engineering/board.json` |
-| `native` | 编译 ARM64 采集库 `libvrx_observation.so`、手柄库 `libvrx_controller.so`、Quest 管理客户端 `libvrx_pair_client.so` 和手柄服务程序 `vrx-controller`，核对 S1154 内核绑定应答、换绑隔离、原厂事件读取、摇杆与扳机量程、Quest 2 原厂按键转换、正式接收循环的按键编码、原厂震动命令与逐手开流准入、手柄接口 25 处调用位置、原厂配对列表打包与无 Touch 身份应答、Android 共享队列读写与唤醒重试、定位观测和[两手灯阵标定](03-controllers.md)。标定回放将手柄库返回的两手灯表分别交给 Quest 2 原厂 JEDI 解析器，并与 S1154 原厂光学模型逐灯对照，尚未验证实物位置。结果在 `out/engineering/native/`。三份库和一个服务程序从源码构建，尚未部署到头显。前台客户端不链接设备侧的两个库 |
+| `native` | 编译 ARM64 采集库 `libvrx_observation.so`、手柄库 `libvrx_controller.so`、Quest 管理客户端 `libvrx_pair_client.so` 和手柄服务程序 `vrx-controller`，核对 S1154 内核绑定应答、换绑隔离、原厂事件读取、摇杆与扳机量程、Quest 2 原厂按键转换、正式接收循环的按键编码、原厂震动命令与逐手开流/停止生命周期、手柄接口 25 处调用位置、原厂配对列表打包与无 Touch 身份应答、Android 共享队列读写与唤醒重试、定位观测和[两手灯阵标定](03-controllers.md)。标定回放将手柄库返回的两手灯表分别交给 Quest 2 原厂 JEDI 解析器，并与 S1154 原厂光学模型逐灯对照，尚未验证实物位置。结果在 `out/engineering/native/`。三份库和一个服务程序从源码构建，尚未部署到头显。前台客户端不链接设备侧的两个库 |
 | `build` | 生成五张未签名的 ext4 文件系统。也可用 `.\vrx.ps1 build -Image system_b,odm_b` 选择分区。各自保留最新成功输出 `out/engineering/<分区>/<分区>.img` 和 `report.json`。`system_ext_b` 构建同时运行修补后 CMS 的离线 Android ARM64 回放，结果记入报告 |
 | `assembly` | 重新读取五张镜像，计算 B 槽物理区间，检查跨分区属性、充电、USB、手柄、相机模式、追踪与透视来源、调度组、双向接口声明及直接依赖，复现 Pro 启动参数下的策略编译，写入 `out/engineering/assembly.json` |
 | `policy` | 单独运行更严格的策略断言，写入 `out/engineering/policy.json`。有冲突时返回非零，保留规则位置和编译器输出。编译耗时数分钟，避免同时重建分区 |

@@ -44,7 +44,7 @@ public:
 
     Return<void> dispose() override {
         auto session = owner.lock();
-        if (!session || !session->clients.dispose(cookie)) return unavailable();
+        if (!session || !session->disposeClient(cookie)) return unavailable();
         return {};
     }
 
@@ -79,7 +79,7 @@ public:
 
     Return<void> disable(const ControllerAddr& addr) override {
         auto session = owner.lock();
-        if (!session || !session->clients.disable(cookie, addr.value)) return unavailable();
+        if (!session || !session->disableClient(cookie, addr.value)) return unavailable();
         return {};
     }
 

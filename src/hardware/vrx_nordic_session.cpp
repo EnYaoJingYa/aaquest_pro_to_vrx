@@ -190,24 +190,58 @@ int NordicSession::publish(unsigned channel, const VrxHandFrame& frame, const St
 }
 
 bool NordicSession::haptic(uint64_t cookie, uint64_t address, uint32_t duration_ms, uint8_t intensity) {
-    if (!api.vibrate || !ready.load(std::memory_order_acquire) || !catalog()) return false;
+    if (!api.vibrate || !catalog()) return false;
     ControllerBinding binding;
-    if (!catalog()->resolve(address, binding) || !clients.enabled(cookie, binding)) return false;
+    if (!catalog()->resolve(address, binding)) return false;
     uint32_t command = 0;
     if (!ControllerHaptics::encode(binding.channel, duration_ms, intensity, command)) return false;
+    std::lock_guard io(haptic_io);
+    if (!ready.load(std::memory_order_acquire)) return false;
     ControllerBinding after;
-    if (!ready.load(std::memory_order_acquire) || !catalog()->resolve(address, after) ||
+    if (!catalog()->resolve(address, after) ||
         after.channel != binding.channel || after.epoch != binding.epoch ||
         !clients.enabled(cookie, after)) return false;
-    // No registry or catalog lock crosses the HIDL call. A suspend can still
-    // race one already-admitted, bounded hardware command.
     return api.vibrate(static_cast<int>(command)) >= 0;
+}
+
+bool NordicSession::disableClient(uint64_t cookie, uint64_t address) {
+    std::lock_guard io(haptic_io);
+    if (api.vibrate && ready.load(std::memory_order_acquire) && catalog()) {
+        ControllerBinding binding;
+        uint32_t command = 0;
+        if (catalog()->resolve(address, binding) && clients.enabled(cookie, binding) &&
+            ControllerHaptics::encode(binding.channel, 0, 0, command))
+            api.vibrate(static_cast<int>(command));
+    }
+    return clients.disable(cookie, address);
+}
+
+bool NordicSession::disposeClient(uint64_t cookie) {
+    std::lock_guard io(haptic_io);
+    if (api.vibrate && ready.load(std::memory_order_acquire)) {
+        const unsigned channels = clients.enabledChannels(cookie);
+        for (unsigned channel = 0; channel < 2; ++channel) {
+            uint32_t command = 0;
+            if ((channels & (1u << channel)) &&
+                ControllerHaptics::encode(channel, 0, 0, command))
+                api.vibrate(static_cast<int>(command));
+        }
+    }
+    return clients.dispose(cookie);
 }
 
 NordicSession::Result NordicSession::pause(VrxEdges (&cancel)[2]) {
     if (pairing()) return Result::busy;
+    if (ready.exchange(false, std::memory_order_acq_rel) && api.vibrate) {
+        std::lock_guard io(haptic_io);
+        for (unsigned channel = 0; channel < 2; ++channel) {
+            uint32_t command = 0;
+            if (receiver().hands[channel].last_confirmed == kBound &&
+                ControllerHaptics::encode(channel, 0, 0, command))
+                api.vibrate(static_cast<int>(command));
+        }
+    }
     management.clear();
-    ready.store(false, std::memory_order_release);
     verified = false;
     if (catalog()) catalog()->hold(3);
     for (unsigned c = 0; c < 2; ++c) {

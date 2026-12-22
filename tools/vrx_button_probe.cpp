@@ -470,7 +470,10 @@ struct Subscriptions {
     int retire(sensors::IControllerProvider& provider, NordicSession& owner) {
         const auto old = first->death;
         const auto id = first->cookie;
-        if (!one->dispose().isOk() || first->death || !command(one, 3, left) || owner.clients.owns(id)) return 121;
+        const auto before_dispose = haptic_probe.calls;
+        if (!one->dispose().isOk() || haptic_probe.calls != before_dispose + 1 ||
+            haptic_probe.last != 0x82000006 || first->death || !command(one, 3, left) ||
+            owner.clients.owns(id)) return 121;
         auto replacement = get(provider, first);
         if (!replacement || replacement == one || first->cookie == id) return 122;
         old->serviceDied(id, {});
@@ -1184,9 +1187,12 @@ int receiver_lifecycle() {
         if (accepted(subscriptions.two->setSimpleHaptics(subscriptions.right, 255)) ||
             haptic_probe.calls != 7 || haptic_probe.last != 0x8200ff0e) return 255;
         haptic_probe.result = 0;
+        const auto before_disable = haptic_probe.calls;
         if (!subscriptions.command(subscriptions.one, 4, subscriptions.right) ||
+            haptic_probe.calls != before_disable + 1 ||
+            haptic_probe.last != 0x82000006 ||
             accepted(subscriptions.one->setSimpleHaptics(subscriptions.right, 255)) ||
-            haptic_probe.calls != 7 ||
+            haptic_probe.calls != before_disable + 1 ||
             !subscriptions.one->enable(subscriptions.right).isOk()) return 255;
     }
     unsigned bound = 3;
@@ -1239,7 +1245,10 @@ int receiver_lifecycle() {
     if (!radio.check(0, Link::offline) ||
         !radio.check(1, Link::online, int(right_frame.observation.battery * 10))) return 216;
     if (int failure = subscriptions.pendingInput(*provider, *owner, right_frame)) return failure;
-    if (owner->pause(cancel) != S::ok || subscriptions.input.availableToRead() || stops != 1 || connected() || owner->stream(0) ||
+    const auto before_pause = haptic_probe.calls;
+    if (owner->pause(cancel) != S::ok || haptic_probe.calls != before_pause + 2 ||
+        haptic_probe.last != 0x82000006 ||
+        subscriptions.input.availableToRead() || stops != 1 || connected() || owner->stream(0) ||
         owner->read(1, after, frame, state) != kOldSession) return 85;
     if (!radio.check(0, Link::unknown) || !radio.check(1, Link::unknown)) return 217;
     auto rediscover = [&](uint64_t now) {

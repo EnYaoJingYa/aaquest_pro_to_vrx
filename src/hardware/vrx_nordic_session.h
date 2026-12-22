@@ -4,6 +4,7 @@
 #include "vrx_management.h"
 #include "vrx_pair_client.h"
 #include <atomic>
+#include <mutex>
 
 namespace vrx {
 namespace pairing {
@@ -81,6 +82,8 @@ public:
     // Only a streaming client that enabled this exact binding may drive the
     // target hand's motor. No Binder or catalog locks are held during I/O.
     bool haptic(uint64_t cookie, uint64_t address, uint32_t duration_ms, uint8_t intensity);
+    bool disableClient(uint64_t cookie, uint64_t address);
+    bool disposeClient(uint64_t cookie);
 
 private:
     friend class pairing::Channel;
@@ -112,5 +115,6 @@ private:
     bool verified = false;
     bool started = false;
     std::atomic<bool> ready{false};
+    std::mutex haptic_io;
 };
 }  // namespace vrx
