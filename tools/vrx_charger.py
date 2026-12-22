@@ -14,6 +14,11 @@ SPLIT = b"ro.charger.draw_split_screen=1"
 SIZES = {"battery_scale.png": (360, 3348), "battery_scale2.png": (240, 2232)}
 PRO_ROTATION = b"ro.minui.default_rotation=ROTATION_CUSTOM"
 FORMAT = b"ro.minui.pixel_format=RGBX_8888"
+PRO_BOOT_DISPLAY = (
+    b"ro.boot.bootloader_screen_rotation=201",
+    b"ro.boot.bootloader_ipd_offset=773",
+    b"ro.boot.bootloader_mipi_padding=24",
+)
 
 
 def product_config(fs, data: bytes) -> bytes:
@@ -22,6 +27,10 @@ def product_config(fs, data: bytes) -> bytes:
     for line in (PRO_ROTATION, FORMAT):
         if lines.count(line + b"\n") != 1:
             raise ValueError("Unexpected Pro charger property")
+        lines.remove(line + b"\n")
+    for line in PRO_BOOT_DISPLAY:
+        if lines.count(line + b"\n") != 1:
+            raise ValueError("Unexpected Pro boot display property")
         lines.remove(line + b"\n")
     if b"animation: 3 2 charger/battery_scale" not in fs.original(ANIMATION):
         raise ValueError("Unrecognized Pro charger animation")
@@ -69,6 +78,10 @@ def inspect_charger(fs, sources, props, imports) -> dict:
                         ("ro.minui.default_rotation", None)):
         if props.get(name) != value:
             raise ValueError("Mixed charger properties: " + name)
+    for name in ("ro.boot.bootloader_screen_rotation", "ro.boot.bootloader_ipd_offset",
+                 "ro.boot.bootloader_mipi_padding"):
+        if props.get(name) is not None:
+            raise ValueError("Pro boot display property remains: " + name)
     for path in (ANIMATION, IMAGES + "battery_scale.png", IMAGES + "battery_fail.png"):
         try:
             fs.volume("", "product").inode_at(path)

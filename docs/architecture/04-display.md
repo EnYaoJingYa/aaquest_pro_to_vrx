@@ -55,7 +55,7 @@ P8 需复测持续负载后摘戴、休眠和重入。若出现持续隔帧、�
 
 ## 关机插电时由谁绘制
 
-S1154 的 [init.qcom.rc](../../inputs/vrx_1154/filesystem/vendor/etc/init/hw/init.qcom.rc)启动 `/system/bin/charger`。开发镜像的[充电配方](../../tools/vrx_charger.py)从锁定的 S1154 system 分区取回原厂程序与两套六帧电池图，开启原厂双眼分屏。该程序会读取 `dsi_display0` 判断面板。移除 Pro product 的专属旋转、重复像素格式、十二帧动画和电量文字位置覆盖，像素格式由 VRX vendor 提供。保留公共字体、原厂健康服务和供电保护。充电修改需同时更新 system 和 product，装配时核对两者及 vendor。仅能确认 Linux 充电分支，实际使用的面板、显示朝向、双眼融合和进入 Linux 之前的画面仍需逐阶段观察。
+S1154 的 [init.qcom.rc](../../inputs/vrx_1154/filesystem/vendor/etc/init/hw/init.qcom.rc)启动 `/system/bin/charger`。开发镜像的[充电配方](../../tools/vrx_charger.py)从锁定的 S1154 system 分区取回原厂程序与两套六帧电池图，开启原厂双眼分屏。该程序会读取 `dsi_display0` 判断面板。移除 Pro product 的专属旋转、重复像素格式、十二帧动画、旧面板 `bootloader_screen_rotation`/IAD `ipd_offset`/`mipi_padding` 属性和电量文字位置覆盖，像素格式由 VRX vendor 提供。保留公共字体、原厂健康服务和供电保护。充电修改需同时更新 system 和 product，装配时核对两者及 vendor。仅能确认 Linux 充电分支，实际使用的面板、显示朝向、双眼融合和进入 Linux 之前的画面仍需逐阶段观察。
 
 电池与数字同时倒置时，先检查两者共用的坐标变换。双眼无法融合时，独立核实每眼光心和眼序。正常 XR 的视口设置不应影响关机充电。
 
