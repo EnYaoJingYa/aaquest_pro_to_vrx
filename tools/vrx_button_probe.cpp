@@ -3,6 +3,7 @@
 #include "vrx_calibration_reply.h"
 #include "vrx_controller_provider.h"
 #include "vrx_pair_service.h"
+#include "vrx_input_encoder.h"
 #include "vrx_pair_hash.h"
 #include <android/hidl/base/1.0/BpHwBase.h>
 #include <android/hidl/manager/1.0/IServiceManager.h>
@@ -55,6 +56,32 @@ struct Sample {
     VrxButtonData expected;
 };
 static_assert(sizeof(VrxReceiver) == 112 && sizeof(Sample) == 440);
+
+int input_encoder_contract() {
+    ControllerInputEncoder encoder;
+    VrxHandFrame frame{};
+    frame.generation = 1;
+    frame.control_status = kOk;
+    frame.observation.receiver_ns = 0x123456789ULL;
+    ReceiverPayload out{};
+    encoder.encode(0, frame, out);
+    uint64_t capture = 0, processing = 0;
+    std::memcpy(&capture, out.buttons.bytes, sizeof(capture));
+    std::memcpy(&processing, out.buttons.bytes + 8, sizeof(processing));
+    if (!out.have_buttons || out.have_imu || capture != frame.observation.receiver_ns ||
+        processing != frame.observation.receiver_ns) return 250;
+    for (unsigned i = 16; i < sizeof(out.buttons.bytes); ++i)
+        if (out.buttons.bytes[i]) return 251;
+    frame.control_status = kMalformedSample;
+    out = ReceiverPayload{};
+    encoder.encode(0, frame, out);
+    if (out.have_buttons || out.have_imu) return 252;
+    frame.control_status = kOk;
+    frame.observation.receiver_ns = 0;
+    out = ReceiverPayload{};
+    encoder.encode(0, frame, out);
+    return out.have_buttons || out.have_imu ? 253 : 0;
+}
 
 static_assert(sizeof(VrxReceiver) == 112 && sizeof(VrxControllerCalibration) == 296);
 
@@ -1471,6 +1498,7 @@ int backpressure(Sample left, Sample right) {
 }
 
 int main() {
+    if (const int status = input_encoder_contract()) return status;
     // Resolve the actual S1154 client symbols. No kernel Binder or device IO.
     const auto factory = NordicApi::load();
     if (!factory.memory || !factory.start || !factory.stop) return 95;

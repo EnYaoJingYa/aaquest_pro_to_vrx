@@ -1,4 +1,5 @@
 #include "vrx_pair_service.h"
+#include "vrx_input_encoder.h"
 #include <android/log.h>
 #include <hidl/HidlTransportSupport.h>
 #include <hwbinder/ProcessState.h>
@@ -53,7 +54,8 @@ int serve(int stop_fd) {
     __android_log_print(ANDROID_LOG_INFO, tag, "IControllerProvider and IPairing registered, inventory confirmed");
 
     using End = ControlReport::End;
-    auto report = channel->run(stop_fd, poll_ns, command_ns, observation_ns, nullptr);
+    ControllerInputEncoder input;
+    auto report = channel->run(stop_fd, poll_ns, command_ns, observation_ns, &input);
     if (report.end == End::drain_pending) {
         __android_log_print(ANDROID_LOG_WARN, tag, "stopping with pending receiver reply");
         // Retain the same command owner. Never start a new transaction or

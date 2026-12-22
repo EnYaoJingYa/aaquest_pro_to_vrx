@@ -688,7 +688,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                SOURCE / "vrx_management.cpp", SOURCE / "vrx_pair_channel.cpp", SOURCE / "vrx_pair_service.cpp",
                SOURCE / "vrx_button_queue.cpp", SOURCE / "vrx_nordic_session.cpp",
                SOURCE / "vrx_controller_provider.cpp", SOURCE / "vrx_controller_calibration.cpp",
-               SOURCE / "vrx_calibration_reply.cpp", SOURCE / "vrx_receiver_loop.cpp"]
+               SOURCE / "vrx_calibration_reply.cpp", SOURCE / "vrx_receiver_loop.cpp",
+               SOURCE / "vrx_input_encoder.cpp"]
     links = ["-l:" + core.name, "-l:" + TRANSPORT, "-lfmq", "-lhidlbase", "-lutils", "-lcutils", "-lbase",
              "-l:libc++.so", "-llog", "-ldl", "-lm"]
     library = core.with_name("libvrx_controller.so")
@@ -853,6 +854,10 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                                    "invalid_stop_rejected": True, "empty_inventory_accepted": True,
                                    "stop_during_scan_drained": True, "expired_query_rejected": True,
                                    "launched_on_device": False},
+            "input_encoder": {"button_timestamp_bytes": [0, 8],
+                              "timestamp_source": "converted_s1154_receiver_timestamp",
+                              "imu_published": False, "imu_calibration_required": True,
+                              "physical_timing_verified": False},
             "receiver_wiring": {"required": board, "rejected_before_command": len(guest.wiring_cases) - 1,
                                 "live_device_verified": False},
             "identity_port": {"guest_requests": guest.requests, "stock_path": guest.port,

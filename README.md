@@ -4,7 +4,7 @@
 
 **当前处于 P0 离线开发阶段。** [构建入口](docs/architecture/01-build.md)可以生成五张 B 槽开发文件系统和独立的 ARM64 采集组件。输出缺少启动链签名与运行接口，不能刷机。构建时预置指定电脑公钥，首次启动的 USB 枚举、授权和 Root Shell 尚未验证。联想手柄沿用现有固件。
 
-**[P0–P8 开发方案](docs/architecture/README.md) · [运行控制图](docs/architecture/08-runtime.md) · [硬件对照](docs/architecture/09-hardware-comparison.md) · [十项问题与验收依据](docs/architecture/07-review.md)**
+**[62 项开发计划](plan/README.md) · [P0–P8 架构方案](docs/architecture/README.md) · [运行控制图](docs/architecture/08-runtime.md) · [硬件对照](docs/architecture/09-hardware-comparison.md) · [十项问题与验收依据](docs/architecture/07-review.md)**
 
 当前采用 Quest 2 v74 的带环追踪服务与引擎、Quest Pro v74 的 MR 和系统框架。相机请求表沿用 Quest 2 的灰度时隙，按 Quest 3 的同槽双彩摄格式描述 VRX 两路彩色请求。实际曝光、联想手柄接入和双目透视仍待验证。每项职责只保留一个生效的提供者。先验证基础显示和时钟，再测手柄本体，最后用透视核对叠合与地面。
 
