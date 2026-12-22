@@ -41,7 +41,9 @@ def headers(sources: Sources, work: Path) -> list[str]:
             path.parent.mkdir(parents=True, exist_ok=True)
             with archive.extractfile(member) as src, path.open("xb") as dst:
                 shutil.copyfileobj(src, dst)
-    return [arg for path in HEADERS for arg in ("-isystem", str(work / path))]
+    # All callers compile in work. FMQ includes __FILE__ in its error paths:
+    # keep the header name useful without embedding a private staging path.
+    return [arg for path in HEADERS for arg in ("-isystem", path)]
 
 
 def check_dispatch(tools: Path, binary: Path, transport: bytes, service: str, methods: tuple) -> dict:
