@@ -22,8 +22,8 @@ LOCAL = ROOT / "reference/local"
 Q2 = "quest2_v74"
 Q3 = "quest3_v74"
 PRO = "quest_pro_v74"
-Q2_LOCK = ROOT / "manifests/quest2-reference.lock.json"
-CATALOG = {**factory.QUEST, Q2: ("hollywood", "51421800165500150", "q2_51421800165500150.zip")}
+Q2_LOCK = factory.Q2_LOCK
+CATALOG = factory.CATALOG
 META = "META-INF/com/android/metadata"
 PROPS = "payload_properties.txt"
 PAYLOAD = "payload.bin"
@@ -39,12 +39,7 @@ FIRMWARE = {
 folder_chain = factory.folder_chain
 
 
-def quest2_lock() -> dict:
-    """Read research pins without changing production firmware requirements."""
-    lock = json.loads(Q2_LOCK.read_bytes(), object_pairs_hook=factory.unique_fields)
-    require(lock["schema"] == 1 and set(lock["quest2_partitions"]) == set(raw.DYNAMIC)
-            and set(lock["originals"]) == {f"{Q2}/original/{CATALOG[Q2][2]}"}, "Wrong Quest 2 reference")
-    return lock
+quest2_lock = factory.quest2_lock
 
 
 def mkdir(path):

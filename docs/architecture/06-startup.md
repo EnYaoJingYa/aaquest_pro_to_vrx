@@ -11,7 +11,7 @@
 | 上电与启动模式 | S1154 引导链、主板、电源 | 实际板号、分区表、活动槽、挂载与签名要求。关机插电走 [VRX 充电模式](04-display.md)，不依赖 Quest 框架 |
 | 硬件初始化 | VRX 内核、DTB、DTBO、模块、基带、DSP 与外设固件 | 生效的设备树、面板、传感器、无线接收器、USB 控制器及电源状态。固件、板级配置、设备密钥和工厂标定保持本机配套 |
 | 原生启动 | Android init、VRX USB 设备模式与调试服务 | 挂载必要文件系统，启动唯一的 adbd，验证只读信任表、认证库和 USB 枚举。此路径不等待系统界面 |
-| 系统与 XR | Quest Pro v74 框架和原厂服务 | 按真实能力注册接口，核实 VINTF、链接命名空间、SELinux、APEX、ART 和服务实例。控制器管理接管每手配对，追踪服务建立地图 |
+| 系统与 XR | Quest Pro v74 框架和原厂服务 | 按真实能力注册接口，核实 VINTF、链接命名空间、SELinux、APEX、ART 和服务实例。控制器管理接管每手配对，Quest 2 追踪服务建立地图 |
 
 ## 当前开发电脑如何在无界面时获得授权
 
@@ -36,12 +36,13 @@
 
 ## P0 按接口保留服务
 
-[Pro 传感器服务](../../inputs/quest_pro_v74/filesystem/odm/etc/init/vendor.oculus.hardware.sensors@1.0-service.rc)同时提供多个接口。将每个实例的消费者、服务声明、注册、权限和停用条件一起处理。不能按进程名整组删掉眼脸相关服务。
+[Pro 传感器服务](../../inputs/quest_pro_v74/filesystem/odm/etc/init/vendor.oculus.hardware.sensors@1.0-service.rc)同时提供多个接口。将每个实例的消费者、服务声明、注册、权限和停用条件一起处理。不能按进程名整组删掉眼脸相关服务。 当前已移除依赖眼脸灯控的 Pro 追踪程序和可通过属性启动的 sensorproxy。[Quest 2 追踪服务](02-tracking.md)要求手柄提供者在查询时就绪。该要求与用户是否已经配对手柄分开处理。
 
 | 功能 | 机型处理 | 验收 |
 | --- | --- | --- |
-| 相机、IMU 与控制器 | 保留 `ICameraProvider`、`IImu`、`IControllerProvider` 的调用语义，由 VRX 采集与接收器接口提供真实结果 | 逐一完成注册、打开、首样本、停止和重新打开。检查每个消费者使用的实例 |
-| 电源与同步 | 保留所需的 `IPowerstate`。对照清单和实际调用核实 `IExternalTimingProvider`、磁传感器和其他共用接口 | 逐项明确必要能力、真实来源、单位及不可用时的处理。无真实来源的功能不得虚报 |
+| 头显 IMU | [vrx-imu](02-tracking.md#头显惯性服务)通过 SSC 发现三路传感器，提供 `IImu/default` 的 FMQ 路径 | 记录原厂通道选择、注册、打开、首样本、队列消费、停止和重新打开 |
+| 相机与控制器 | 保留 `ICameraProvider`、`IControllerProvider` 的调用语义，由 VRX 采集与接收器接口提供真实结果 | 逐一完成注册、打开、首样本、停止和重新打开。检查每个消费者使用的实例 |
+| 电源与同步 | 由[佩戴服务](02-tracking.md#佩戴状态)提供 `IPowerstate/default`，等待真实接近样本。对照清单和实际调用核实 `IExternalTimingProvider`、磁传感器和其他共用接口 | 逐项明确必要能力、真实来源、单位及不可用时的处理。无真实来源的功能不得虚报 |
 | 眼动、面部、磁吸底座 | 沿消费者移除专用需求，收回 `IFaceEyeTrackingLed`、`IDock` 等不适用的注册、权限和设备操作 | 引导和设置不再等待不存在的硬件。相机、手柄、佩戴检测和 USB-C 充电保持可用 |
 | 进程生命周期 | 核对原厂 init 的 `onrestart` 关系，解除未经证明的校准、MR、代理和追踪服务连锁重启 | 终止受影响会话，标明失效并保留首个错误。重新绑定后只接收新会话数据，不加重启守护进程 |
 

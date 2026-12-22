@@ -12,14 +12,22 @@
 
 ## P1 从硬件就绪到第一帧
 
+S1154 同一显示服务声明私有 `IQtiComposer 2.1` 和标准 `IComposer 2.3`，Pro 对应为 3.0 与 2.4。两份厂商客户端导出均含 `createClient_2_3`，Pro 还提供 `createClient_2_4`、`registerCallback_2_4`、`getDisplayVsyncPeriod` 和 `setActiveConfigWithConstraints` 等方法。核实应用实际请求版本以及原生刷新回调、配置切换和呈现栅栏。仅匹配接口名称无法说明回调周期和物理扫描一致。
+
+装配报告的 `composer` 字段按 ELF 强导入区分两条路径。Pro 的 SurfaceFlinger 引用标准 `IComposer 2.1` 的服务获取方法和 2.2、2.3、2.4 的类型转换，没有直接导入私有 `IQtiComposer`。S1154 与 Pro 的厂商服务分别导入私有 2.1 和 3.0 的注册方法。Pro 与 Quest 2 的设备矩阵均要求私有 3.0，当前仍有版本冲突。动态加载、版本协商结果和实际服务注册待测。
+
+[图形库对照](../../tools/vrx_abi.py)按每个符号的 ELF 版本索引找原始依赖库，再分别核对 S1154 和装配后的系统库。仅名称匹配的 42 项分布在 libEGL 15 项、libGLESv2 25 项、libsync 2 项。两边都导出了这些名称，也都没有相应的版本化导出。报告保留该差异，并将新增差异单列。实际链接仍取决于设备上的命名空间和链接器。
+
 1. **确定启动条件。** [Pro init.kona.rc](../../inputs/quest_pro_v74/filesystem/vendor/etc/init/hw/init.kona.rc)原本等待 `vendor.syncbosshal.fw_update_complete`。VRX 按本机面板、SDE、图形分配器和驱动的实际就绪情况启动 [QTI 硬件合成服务](../../inputs/vrx_1154/filesystem/vendor/etc/init/vendor.qti.hardware.display.composer-service.rc)，服务可用后再让 SurfaceFlinger 获取显示。清除无对应设备的启动依赖，不伪造固件完成事件。
-2. **确认提交归属。** 检查 [Quest Strata 选择规则](../../inputs/quest_pro_v74/filesystem/system_ext/etc/init/vendor.oculus.hardware.composer-service.rc)、服务名、覆盖顺序和图形接口。明确 XR、SurfaceFlinger 和硬件合成器各自负责的图层、缓冲及栅栏。一个显示目标只允许一条生效的提交路径。常规系统画面先能显示，再用实际 VSync 和扫描反馈启用 XR 预测。
+2. **确认提交归属。** 开发镜像移除 [Quest Strata 选择规则](../../inputs/quest_pro_v74/filesystem/system_ext/etc/init/vendor.oculus.hardware.composer-service.rc)和配套的 `IComposer/display` 覆盖声明，保留 S1154 的 `IComposer/default`。检查 XR、SurfaceFlinger 和硬件合成器各自负责的图层、缓冲和栅栏。常规系统画面先能显示，再用实际 VSync 和扫描反馈启用 XR 预测。
 3. **核对 VRX 光学。** 同时处理 product 的 `timewarpViewportWidth`、system_ext 的 `ro.vros.composer.orientation` 与色差模式、odm 的 CAC 参数与面板拓扑。Pro 的 3600 和 180° 仅作溯源。根据本机眼序、逐眼可见区和光心决定参数，每次旋转、色差处理与姿态预测都只应用一次。区分屏幕物理尺寸、合成视口和应用渲染尺寸。
 4. **证明图形缓冲可用。** 分别验证 EGL 和 Vulkan 应用产生的双眼缓冲能经实际分配器和映射器跨进程导入。追踪格式、布局、句柄、获取与释放栅栏、纹理销毁及休眠后重建。在无头姿时先验静态几何，P3 接入头姿后才判断运动重影和世界稳定性。
 
 ## P1 调度策略及持续负载
 
-[原厂调度配置](../../inputs/quest_pro_v74/filesystem/vendor/etc/task_profiles.json)把 `trackingPolicy` 和 `mrSystemPolicy` 与 CPU 分组、实时调度能力关联。VRX vendor 必须提供服务实际引用的策略，或同步修改使用方的策略名称。按 VRX 内核可用控制器、核心拓扑和温控限制建立对应关系。先创建所需调度组并核实权限，再启动依赖它们的进程。不得机械照搬 Pro 的核心编号和优先级。
+[原厂调度配置](../../inputs/quest_pro_v74/filesystem/vendor/etc/task_profiles.json)把 `trackingPolicy` 和 `mrSystemPolicy` 与 CPU 分组、实时调度能力关联。S1154 未提供这两项。[装配规则](../../tools/vrx_schedule.py)保留服务名、策略名和两项原厂分组动作。追踪和 MR 分别加入 `tracking` 和 `mrsystem` CPU 集合，共用 `cpu` 控制器的 `xr` 组。VRX 内核对 Pro 专用 `orchestrator_flags` 的支持未确认，开发配置未启用该操作。
+
+[启动配置](../../src/hardware/vrx-xr-groups.rc)在 `early-boot` 建组，两项服务均属于 `late_start`。移除原 MR 文件中写死的 `0-3,7`，改为分别复制父组的 CPU 和内存节点范围。此范围只代表开机时的可用资源。装配检查覆盖两项服务声明、分组路径、控制器及初始化规则。实际加入结果、休眠后可用资源、实时调度和热稳定性须另测。
 
 | 时机 | 必须观测的结果 |
 | --- | --- |
@@ -39,7 +47,7 @@ P8 需复测持续负载后摘戴、休眠和重入。若出现持续隔帧、�
 
 ## 关机插电时由谁绘制
 
-S1154 的 [init.qcom.rc](../../inputs/vrx_1154/filesystem/vendor/etc/init/hw/init.qcom.rc)声明 `charger /system/bin/charger`。当 system 来自 Quest Pro 时，同名路径可能已指向另一份程序。必须核对实际启动阶段、最终可执行文件、配套资源、面板初始化及服务选择，保证关机模式保留 VRX 对应的绘制能力和充电保护。
+S1154 的 [init.qcom.rc](../../inputs/vrx_1154/filesystem/vendor/etc/init/hw/init.qcom.rc)启动 `/system/bin/charger`。开发镜像的[充电配方](../../tools/vrx_charger.py)从锁定的 S1154 system 分区取回原厂程序与两套六帧电池图，开启原厂双眼分屏。该程序会读取 `dsi_display0` 判断面板。移除 Pro product 的专属旋转、重复像素格式、十二帧动画和电量文字位置覆盖，像素格式由 VRX vendor 提供。保留公共字体、原厂健康服务和供电保护。充电修改需同时更新 system 和 product，装配时核对两者及 vendor。仅能确认 Linux 充电分支，实际使用的面板、显示朝向、双眼融合和进入 Linux 之前的画面仍需逐阶段观察。
 
 电池与数字同时倒置时，先检查两者共用的坐标变换。双眼无法融合时，独立核实每眼光心和眼序。正常 XR 的视口设置不应影响关机充电。
 

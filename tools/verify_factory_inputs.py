@@ -1,4 +1,4 @@
-"""Verify or restore the original Quest Pro, Quest 3 and S1154 inputs offline."""
+"""Verify or restore the original Quest 2, Quest Pro, Quest 3 and S1154 inputs offline."""
 from __future__ import annotations
 
 import argparse
@@ -26,6 +26,9 @@ QUEST = {
     "quest3_v74": ("eureka", "50709660195100510", "q3_50709660195100510.zip"),
     "quest_pro_v74": ("seacliff", "50658080129300330", "QPro_50658080129300330.zip"),
 }
+Q2 = "quest2_v74"
+CATALOG = {**QUEST, Q2: ("hollywood", "51421800165500150", "q2_51421800165500150.zip")}
+Q2_LOCK = ROOT / "manifests/quest2-reference.lock.json"
 SUPER = "vrx_1154/partitions/super.img"
 PERSIST = "device/vrx_1154/vrx_persist.img"
 APEX = "dependencies/android_12l_gsi/gsi_vndk_v30.apex"
@@ -76,6 +79,28 @@ def factory_lock():
         "sha256": "cd885a32f0f1975f7503f47b679db8036cd42a513f646ccc3bb737456ef3597a",
     }, "Only the approved original VNDK 30 APEX is permitted")
     return doc
+
+
+def quest2_lock() -> dict:
+    """Keep reference provenance separate from the original factory inventory."""
+    lock = json.loads(Q2_LOCK.read_bytes(), object_pairs_hook=unique_fields)
+    require(lock["schema"] == 1 and set(lock["quest2_partitions"]) == set(raw.DYNAMIC)
+            and set(lock["originals"]) == {f"{Q2}/original/{CATALOG[Q2][2]}"}, "Wrong Quest 2 reference")
+    return lock
+
+
+def quest_partition(group, name):
+    prefix = {"quest_pro_v74": "quest", "quest3_v74": "quest3", Q2: "quest2"}[group]
+    return f"{group}/partitions/{prefix}_{name}.img"
+
+
+def all_pins():
+    base, reference = factory_lock(), quest2_lock()
+    pins = partition_pins()
+    for group, entries in ((Q2, reference["quest2_partitions"]), ("quest3_v74", base["quest3_partitions"])):
+        for name, pin in entries.items():
+            pins[quest_partition(group, name)] = pin
+    return pins, base["originals"] | reference["originals"], base["approved_apex"]
 
 
 def partition_pins():
@@ -188,12 +213,11 @@ def stock_firmware():
 
 
 def verify(restore=False):
-    lock = factory_lock()
-    verify_file(BLOBS / APEX, lock["approved_apex"])
-    pins = partition_pins()
+    pins, originals, apex = all_pins()
+    verify_file(BLOBS / APEX, apex)
     # Authenticate every input before any recovery. Keep the identity of the
     # checked files so no later stage can silently switch to a different source.
-    original = {name: verify_file(BLOBS / name, pin) for name, pin in lock["originals"].items()}
+    original = {name: verify_file(BLOBS / name, pin) for name, pin in originals.items()}
     items = stock_firmware()
     for label, pin in items.items():
         verify_file((BLOBS / SUPER).parent / (label + ".img"), pin)
@@ -205,7 +229,7 @@ def verify(restore=False):
         else:
             verify_file(path, pin)
     print("Checked existing original partitions", flush=True)
-    for group, (device, version, archive) in QUEST.items():
+    for group, (device, version, archive) in CATALOG.items():
         name = group + "/original/" + archive
         path = BLOBS / name
         before = original[name]
@@ -217,8 +241,8 @@ def verify(restore=False):
             with z.open("payload.bin") as payload:
                 start, parts = ota_plan(payload)
                 for key, part in parts.items():
-                    relative = f"{group}/partitions/quest_{key}.img"
-                    pin = lock["quest3_partitions"][key] if group == "quest3_v74" else pins[relative]
+                    relative = quest_partition(group, key)
+                    pin = pins[relative]
                     dest = BLOBS / relative if relative in missing else None
                     check_blocks(ota_blocks(payload, start, part, pin), pin, dest)
                     print("Verified", group, key, flush=True)
@@ -236,16 +260,16 @@ def verify(restore=False):
             print("Verified vrx_1154", key, flush=True)
     require(stamp(path) == before, "Factory super changed during verification")
     require(all(stamp(BLOBS / name) == state for name, state in original.items()), "Original input changed")
-    return {"status": "factory_sources_verified", "ota_devices": list(QUEST), "vrx": lock["vrx_readback"],
-            "partitions_checked": 15, "restored": sorted(missing), "vrx_standalone": len(items),
-            "device_access": False, "scope": "three firmware sets plus one approved Google APEX",
+    return {"status": "factory_sources_verified", "ota_devices": list(CATALOG), "vrx": STOCK_ID,
+            "partitions_checked": len(pins), "restored": sorted(missing), "vrx_standalone": len(items),
+            "device_access": False, "scope": "four firmware sets plus one approved Google APEX",
             "approved_apex": APEX, "complete_build_verified": False}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--restore-missing", action="store_true",
-                        help="Restore missing Quest Pro/VRX partitions, never replace any file.")
+                        help="Restore missing Quest and VRX partitions, never replace any file.")
     args = parser.parse_args()
     try:
         print(json.dumps(verify(args.restore_missing)))

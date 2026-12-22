@@ -1,0 +1,173 @@
+#include "vrx_controller_clients.h"
+#include <hidl/HidlTransportSupport.h>
+#include <hwbinder/IPCThreadState.h>
+
+namespace vrx {
+using android::hardware::IPCThreadState;
+using android::hardware::interfacesEqual;
+
+struct ControllerClients::Death final : android::hardware::hidl_death_recipient {
+    explicit Death(const std::shared_ptr<Registry>& value) : target(value) {}
+    std::weak_ptr<Registry> target;
+
+    void serviceDied(uint64_t cookie, const android::wp<Base>&) override {
+        if (auto owner = target.lock()) owner->remove(cookie);
+    }
+};
+
+void ControllerClients::Registry::remove(uint64_t cookie) {
+    std::list<Subscriber> retired;
+    std::lock_guard hold(lock);
+    for (auto it = clients.begin(); it != clients.end(); ++it) {
+        if (it->cookie != cookie) continue;
+        retired.splice(retired.end(), clients, it);
+        break;
+    }
+    // 'retired' drops strong references and mappings after unlocking.
+}
+
+bool ControllerClients::flush() {
+    bool ready = true;
+    visit([&](uint64_t, ControllerStreams& streams) {
+        if (!streams.flush()) ready = false;
+    });
+    return ready;
+}
+
+ControllerClients::~ControllerClients() {
+    std::list<Subscriber> retired;
+    {
+        std::lock_guard hold(registry->lock);
+        retired.splice(retired.end(), registry->clients);
+    }
+    for (auto& c : retired) {
+        if (!c.linked) continue;
+        auto result = c.token->unlinkToDeath(c.death);
+        result.isOk();
+    }
+}
+
+template<class Writer, class D>
+ControllerClients::Status ControllerClients::prepare(std::unique_ptr<Writer> ControllerStreams::* slot,
+                                                     const D& descriptor, const Token& token,
+                                                     const FmqConfig& config) {
+    if (!token || !token->isRemote()) return Status::bad_client;
+    ControllerStreams staged;
+    if (!staged.prepare(slot, descriptor, config)) return Status::bad_descriptor;
+    return attach(token, [&](Subscriber& c) { (c.streams.*slot).swap(staged.*slot); });
+}
+
+ControllerClients::Streaming ControllerClients::streamingClient(
+        const Token& token, const std::function<Streaming(uint64_t)>& create) {
+    Streaming result;
+    attach(token, [&](Subscriber& c) {
+        if (!c.streaming) c.streaming = create(c.cookie);
+        result = c.streaming;
+    });
+    return result;
+}
+
+ControllerClients::Subscriber* ControllerClients::callerLocked(uint64_t cookie) {
+    auto* thread = IPCThreadState::self();
+    for (auto& c : registry->clients) {
+        if (c.linked && c.cookie == cookie && c.streaming && c.pid == thread->getCallingPid() &&
+            c.uid == thread->getCallingUid()) return &c;
+    }
+    return nullptr;
+}
+
+bool ControllerClients::owns(uint64_t cookie) {
+    std::lock_guard hold(registry->lock);
+    return callerLocked(cookie) != nullptr;
+}
+
+bool ControllerClients::enable(uint64_t cookie, const ControllerBinding& binding) {
+    std::lock_guard hold(registry->lock);
+    auto* c = callerLocked(cookie);
+    if (!c || !binding.address || !binding.epoch || binding.channel > 1) return false;
+    auto& current = c->hands[binding.channel];
+    if (current.epoch > binding.epoch) return false;
+    current = {binding.address, binding.epoch};
+    return true;
+}
+
+bool ControllerClients::disable(uint64_t cookie, uint64_t address) {
+    std::lock_guard hold(registry->lock);
+    auto* c = callerLocked(cookie);
+    if (!c || !address) return false;
+    for (auto& hand : c->hands)
+        if (hand.address == address) hand.address = 0;
+    return true;
+}
+
+bool ControllerClients::dispose(uint64_t cookie) {
+    std::list<Subscriber> retired;
+    {
+        std::lock_guard hold(registry->lock);
+        if (!callerLocked(cookie)) return false;
+        for (auto it = registry->clients.begin(); it != registry->clients.end(); ++it) {
+            if (it->cookie != cookie) continue;
+            retired.splice(retired.end(), registry->clients, it);
+            break;
+        }
+    }
+    // Drop the subscription before the remote unlink, so a late death
+    // or a new attachment of the same token cannot remove the replacement.
+    auto& c = retired.front();
+    auto result = c.token->unlinkToDeath(c.death);
+    result.isOk();
+    return true;
+}
+
+ControllerClients::Status ControllerClients::attach(
+        const Token& token, const std::function<void(Subscriber&)>& install) {
+    if (!token || !token->isRemote()) return Status::bad_client;
+    auto* thread = IPCThreadState::self();
+    const auto pid = thread->getCallingPid();
+    const auto uid = thread->getCallingUid();
+    if (pid <= 0) return Status::bad_client;
+    std::lock_guard serialize(control);
+    const auto recipient = android::sp<Death>(new Death(registry));
+    uint64_t cookie;
+    {
+        std::lock_guard hold(registry->lock);
+        for (auto& c : registry->clients) {
+            if (!interfacesEqual(c.token, token)) continue;
+            if (!c.linked || c.pid != pid || c.uid != uid) return Status::bad_client;
+            install(c);
+            return Status::ok;
+        }
+        if (registry->clients.size() >= 16 || next_cookie == UINT64_MAX) return Status::full;
+        cookie = ++next_cookie;
+        registry->clients.push_back({cookie, pid, uid, token, recipient, {}});
+    }
+    // A death can arrive before linkToDeath returns. Reserve an unpublished
+    // entry first and never insert it again after it has been removed.
+    auto linked = token->linkToDeath(recipient, cookie);
+    if (!linked.isOk() || !bool(linked)) {
+        registry->remove(cookie);
+        return Status::link_error;
+    }
+    std::lock_guard hold(registry->lock);
+    for (auto& c : registry->clients) {
+        if (c.cookie != cookie) continue;
+        c.linked = true;
+        install(c);
+        return Status::ok;
+    }
+    return Status::link_error;
+}
+
+ControllerClients::Status ControllerClients::prepareStateStream(const StateDescriptor& d,
+                                                               const Token& token, const FmqConfig& cfg) {
+    return prepare(&ControllerStreams::state, d, token, cfg);
+}
+ControllerClients::Status ControllerClients::prepareImuStream(const HandImuDescriptor& d,
+                                                             const Token& token, const FmqConfig& cfg) {
+    return prepare(&ControllerStreams::imu, d, token, cfg);
+}
+ControllerClients::Status ControllerClients::prepareInputStream(const ButtonDescriptor& d,
+                                                               const Token& token, const FmqConfig& cfg) {
+    return prepare(&ControllerStreams::input, d, token, cfg);
+}
+}  // namespace vrx

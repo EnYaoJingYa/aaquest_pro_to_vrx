@@ -1,0 +1,911 @@
+// In-memory ARM64 queue exercise. Never installed on the headset.
+#include "vrx_controller_clients.h"
+#include "vrx_calibration_reply.h"
+#include "vrx_controller_provider.h"
+#include "vrx_receiver_loop.h"
+#include <hidl/HidlBinderSupport.h>
+#include <hwbinder/IInterface.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <cstring>
+
+namespace {
+using namespace vrx;
+struct Sample {
+    VrxHandStream stream;
+    VrxHandFrame frame;
+    VrxReceiver receiver;
+    VrxButtonData expected;
+};
+static_assert(sizeof(VrxReceiver) == 112 && sizeof(Sample) == 440);
+
+static_assert(sizeof(VrxReceiver) == 112 && sizeof(VrxControllerCalibration) == 296);
+
+static void encode(uint32_t side, uint64_t address, char* text, size_t size) {
+    VrxReceiver receiver;
+    VrxControllerCalibration cal;
+    if (read(95, &receiver, sizeof(receiver)) != sizeof(receiver) ||
+        read(95, &cal, sizeof(cal)) != sizeof(cal) || cal.address != address) _exit(6);
+    auto reject = [&](uint32_t channel, const VrxControllerCalibration& bad, size_t capacity) {
+        text[0] = '!';
+        if (vrx_controller_calibration(&receiver, channel, bad, text, capacity) == kOk || text[0])
+            _exit(7);
+    };
+    reject(1 - side, cal, size);
+    reject(side, cal, 80);
+    auto bad = cal;
+    bad.address ^= 1;
+    reject(side, bad, size);
+    bad = cal;
+    bad.serial[1] ^= 1;
+    reject(side, bad, size);
+    bad = cal;
+    bad.request++;
+    reject(side, bad, size);
+    bad = cal;
+    bad.imu_m[0] = __builtin_nan("");
+    reject(side, bad, size);
+    bad = cal;
+    memset(bad.gyro, 0, sizeof(bad.gyro));
+    reject(side, bad, size);
+    bad = cal;
+    bad.visible_deg = 0;
+    reject(side, bad, size);
+    if (vrx_controller_calibration(&receiver, side, cal, text, size) != kOk) _exit(8);
+    using Source = CalibrationSource;
+    auto check = [&](unsigned channel, uint64_t target, uint8_t policy, Source source,
+                     const VrxControllerCalibration* data, bool valid, bool forward = false) {
+        unsigned count = 0;
+        auto status = replyCalibration(receiver, channel, target, policy, source, data,
+            [&](const CalibrationData& result) {
+                ++count;
+                const auto& payload = result.payload;
+                if (result.prefix[0] || result.prefix[1] || (payload.size() != 0) != valid ||
+                    (valid && (payload.size() != strlen(text) || strcmp(payload.c_str(), text)))) _exit(100);
+                if (forward && write(96, payload.c_str(), payload.size()) != ssize_t(payload.size()))
+                    _exit(101);
+            });
+        if (count != 1 || (status == kOk) != valid) _exit(102);
+    };
+    check(side, address, 0, Source::cached, &cal, true);
+    check(side, address, 1, Source::cached, &cal, false);
+    check(side, address, 2, Source::fresh, &cal, false);
+    check(1 - side, address, 0, Source::fresh, &cal, false);
+    check(side, address ^ 1, 0, Source::fresh, &cal, false);
+    check(side, address, 1, Source::fresh, nullptr, false);
+    bad = cal;
+    bad.request++;
+    check(side, address, 0, Source::cached, &bad, false);
+    check(side, address, 1, Source::fresh, &cal, true, true);
+}
+
+constexpr uint32_t mask = 4;
+constexpr uint32_t state_mask = 8;
+constexpr uint32_t imu_mask = 16;
+
+// The guest supplies S1154 driver responses at the syscall boundary.
+int read_inventory() {
+    using R = IdentityPort::Result;
+    auto port = IdentityPort::openS1154();
+    if (!port || port->catalog() || IdentityPort::openS1154()) return 73;
+    auto matches = [&](unsigned mask) {
+        bool match = false;
+        if (!port->catalog()) return false;
+        port->catalog()->getPairedControllers([&](const ControllerCatalog::List& list) {
+            unsigned seen = 0;
+            for (const auto& item : list) {
+                if (item.connected || item.battery_percent != 0) return;
+                if (item.controller_id == 0x020000000002ULL && item.serial[0] == 'L') seen |= 1;
+                if (item.controller_id == 0x020000000004ULL && item.serial[0] == 'R') seen |= 2;
+            }
+            match = seen == mask && list.size() == unsigned(__builtin_popcount(mask));
+        });
+        return match;
+    };
+    if (port->begin(3, 1, 0, 0) != R::invalid ||
+        port->begin(3, 1, 0, 100) != R::stale_reply ||
+        port->begin(3, 1, 0, 100) != R::waiting || port->begin(3, 0, 1, 100) != R::busy)
+        return 74;
+    // Empty reply, bonds, right MAC, right SN, left MAC, left SN.
+    for (unsigned i = 1; i <= 5; ++i)
+        if (port->poll(i) != R::waiting || port->catalog()) return 75;
+    if (port->poll(6) != R::complete || !matches(3) || port->occupied()) return 76;
+    const auto right = port->receiver().hands[1].request;
+    if (port->begin(1, 0, 10, 100) != R::waiting || port->poll(20) != R::waiting ||
+        port->poll(119) != R::waiting || port->poll(120) != R::timed_out ||
+        port->begin(1, 0, 121, 100) != R::busy || port->poll(122) != R::bad_reply ||
+        port->poll(123) != R::late_discarded || port->occupied() || !matches(3) ||
+        port->receiver().hands[0].confirmed || port->receiver().hands[1].request != right)
+        return 77;
+    if (port->begin(1, 0, 124, 100) != R::waiting || port->poll(125) != R::complete ||
+        !matches(2) || port->receiver().hands[1].request != right) return 78;
+    if (port->begin(2, 1, 126, 100) != R::io_error || !port->occupied() ||
+        port->begin(2, 1, 127, 100) != R::busy || port->poll(128) != R::late_discarded ||
+        port->poll(129) != R::invalid || !matches(2)) return 79;
+    return 0;
+}
+
+// Keep transport substitutes inside this offline executable. The camera,
+// radio, HIDL services and device filesystem are never accessed here.
+struct OfflineEndpoints final : ControllerEndpoints {
+    const sensors::SecureHostInfo& hostInfo() const override { __builtin_trap(); }
+    android::sp<sensors::IControllerManagementClient> management() override { __builtin_trap(); }
+    bool calibration(const ControllerBinding&, uint8_t, VrxControllerCalibration&,
+                     CalibrationSource&) override { return false; }
+};
+
+constexpr char name[] = "vendor.oculus.hardware.sensors@1.0::IControllerProvider";
+
+// Execute v74 BnHwControllerProvider in process. Read the embedded buffer
+// synchronously while both the catalog snapshot and the Parcel are alive.
+bool paired_parcel(android::hidl::base::V1_0::BnHwBase& server, const ControllerCatalog::List& expected) {
+    using namespace android::hardware;
+    Parcel request, response;
+    if (request.writeInterfaceToken(name)) return false;
+    request.setDataPosition(0);
+    bool equal = false;
+    unsigned replies = 0;
+    auto result = server.onTransact(1, request, &response, 0, [&](Parcel& reply) {
+        ++replies;
+        reply.setDataPosition(0);
+        Status status;
+        size_t parent, child;
+        const void* buffer = nullptr;
+        if (readFromParcel(&status, reply) || !status.isOk() ||
+            reply.readBuffer(sizeof(ControllerCatalog::List), &parent, &buffer) || !buffer) return;
+        const auto& list = *static_cast<const ControllerCatalog::List*>(buffer);
+        if (list.size() != expected.size() || readEmbeddedFromParcel(list, reply, parent, 0, &child))
+            return;
+        equal = !list.size() || !std::memcmp(list.data(), expected.data(),
+                                              list.size() * sizeof(VrxPairedControllerInfo));
+    });
+    return result == 0 && replies == 1 && equal;
+}
+
+bool provider_contract(sensors::IControllerProvider& provider) {
+    unsigned calls = 0;
+    bool valid = true;
+    if (!provider.interfaceDescriptor([&](const auto& value) {
+            ++calls;
+            valid &= !std::strcmp(value.c_str(), name);
+        }).isOk() || !provider.interfaceChain([&](const auto& chain) {
+            ++calls;
+            valid &= chain.size() == 2 && !std::strcmp(chain[0].c_str(), name) &&
+                     !std::strcmp(chain[1].c_str(), "android.hidl.base@1.0::IBase");
+        }).isOk() || !provider.getHashChain([&](const auto& hashes) {
+            ++calls;
+            valid &= hashes.size() == 2;
+        }).isOk() || !valid || calls != 3) return false;
+    if (!provider.getWirelessFreqBlocklist([&](const auto&, bool success) {
+            ++calls;
+            valid &= !success;
+        }).isOk() || !provider.getWirelessFreqBlocklists([&](const auto& lists, bool success) {
+            ++calls;
+            valid &= !success && lists.lists.size() == 0;
+        }).isOk() || !valid || calls != 5) return false;
+    auto rejected = [](sensors::Return<sensors::Result> status) {
+        return status.isOk() && sensors::Result(status) == sensors::Result::invalid_client;
+    };
+    return rejected(provider.prepareStateStream(StateDescriptor{}, nullptr, {})) &&
+           rejected(provider.prepareImuStream(HandImuDescriptor{}, nullptr, {})) &&
+           rejected(provider.prepareInputStream(ButtonDescriptor{}, nullptr, {}));
+}
+
+// Local proxies retain actual BpInterface identity comparison. Model only
+// the callbacks, never a remote process or a radio acknowledgement.
+struct Peer final : android::hardware::BHwBinder {};
+struct Token final : android::hardware::BpInterface<sensors::ISensorClient> {
+    using Death = android::sp<android::hardware::hidl_death_recipient>;
+    explicit Token(const android::sp<android::hardware::IBinder>& remote) : BpInterface(remote) {}
+    bool isRemote() const override { return true; }
+    Death death;
+    uint64_t cookie = 0;
+    bool die_on_link = false;
+    sensors::Return<bool> linkToDeath(const Death& recipient, uint64_t id) override {
+        if (death) return false;
+        death = recipient;
+        cookie = id;
+        if (die_on_link) die();
+        return true;
+    }
+    sensors::Return<bool> unlinkToDeath(const Death& recipient) override {
+        if (death != recipient) return false;
+        death.clear();
+        return true;
+    }
+    void die() {
+        auto callback = death;
+        death.clear();
+        callback->serviceDied(cookie, {});
+    }
+};
+
+static native_handle_t* page(int fd) {
+    auto* handle = native_handle_create(1, 0);
+    if (!handle || (handle->data[0] = dup(fd)) < 0) _exit(103);
+    return handle;
+}
+
+struct Subscriptions {
+    using Client = android::sp<sensors::IControllerStreamingClient>;
+    android::sp<Token> first = new Token(new Peer);
+    android::sp<Token> second = new Token(new Peer);
+    Client one, two;
+    sensors::ControllerAddr left{0x020000000002ULL}, right{0x020000000004ULL};
+    StateDescriptor state{2 * sizeof(VrxPairedControllerInfo), page(93), sizeof(VrxPairedControllerInfo), false};
+    StateQueue status{state, false};
+    HandImuDescriptor motion{2 * sizeof(HandImuData), page(92), sizeof(HandImuData), false};
+    HandImuQueue imu{motion, false};
+    ButtonDescriptor buttons{2 * sizeof(VrxButtonData), page(91), sizeof(VrxButtonData), false};
+    ButtonQueue input{buttons, false};
+
+    static Client get(sensors::IControllerProvider& provider, const android::sp<Token>& token) {
+        auto result = provider.getStreamingClient(token);
+        if (!result.isOk()) _exit(104);
+        return result;
+    }
+
+    // Enter the factory server stub via its real v74 transaction numbers.
+    static bool command(const Client& client, uint32_t code, sensors::ControllerAddr address) {
+        using namespace android::hardware;
+        auto binder = getOrCreateCachedBinder(client.get());
+        if (!binder || !binder->localBinder() || !binder->checkSubclass(sensors::IBase::descriptor))
+            return false;
+        auto& server = *static_cast<android::hidl::base::V1_0::BnHwBase*>(binder.get());
+        Parcel request, response;
+        size_t handle;
+        if (request.writeInterfaceToken("vendor.oculus.hardware.sensors@1.0::IControllerStreamingClient") ||
+            request.writeBuffer(&address, sizeof(address), &handle)) return false;
+        request.setDataPosition(0);
+        // enable/disable write Status directly at 0xe1d60 and 0xe1eb0.
+        // Only callback-based methods call the transaction callback.
+        if (server.onTransact(code, request, &response, 0, nullptr)) return false;
+        response.setDataPosition(0);
+        Status status;
+        return !readFromParcel(&status, response) && status.isOk();
+    }
+
+    int open(sensors::IControllerProvider& provider) {
+        auto ok = [](sensors::Return<sensors::Result> result) {
+            return result.isOk() && sensors::Result(result) == sensors::Result::success;
+        };
+        if (get(provider, nullptr)) return 105;
+        second->die_on_link = true;
+        if (get(provider, second)) return 106;
+        second->die_on_link = false;
+        FmqConfig config{};
+        config.event_handle.setTo(page(94), true);
+        config.write_notification = state_mask;
+        if (!ok(provider.prepareStateStream(state, first, config))) return 107;
+        one = get(provider, first);
+        two = get(provider, second);
+        if (!one || !two || one == two || get(provider, first) != one) return 108;
+        config.write_notification = imu_mask;
+        if (!ok(provider.prepareImuStream(motion, first, config))) return 109;
+        config.write_notification = mask;
+        if (!ok(provider.prepareInputStream(buttons, first, config))) return 110;
+        auto bad = provider.prepareInputStream(buttons, first, {});
+        if (!bad.isOk() || sensors::Result(bad) != sensors::Result::invalid_request) return 111;
+        if (!command(one, 3, {123}) || !command(one, 3, right) || !one->enable(right).isOk() ||
+            !two->enable(right).isOk() || !two->enable(left).isOk()) return 112;
+        unsigned missing = 0;
+        if (!one->getCalibrationData(right, 1, [&](const CalibrationData& data) {
+                if (!data.payload.size()) ++missing;
+            }).isOk() || missing != 1) return 113;
+        return 0;
+    }
+
+    int deliver(NordicSession& owner, unsigned channel, const VrxHandFrame& frame, bool initial) {
+        VrxPairedControllerInfo info{};
+        if (initial && (!status.read(&info) || !info.connected || info.controller_id != frame.controller_id))
+            return 114;
+        if (status.availableToRead()) return 127;
+        HandImuData record{};
+        record.controller_id = frame.controller_id;
+        record.capture = record.capture_in_processing_clock = frame.observation.receiver_ns;
+        ButtonMetadata meta{};
+        StreamSample packet{frame.generation, frame.observation.receiver_ns, &meta, &record};
+        Dispatch report{};
+        --packet.receiver_ns;
+        if (owner.publish(channel, frame, packet, report) != kStaleInput) return 115;
+        ++packet.receiver_ns;
+        if (owner.publish(channel, frame, packet, report) || report.subscribers != (channel ? 2u : 1u) ||
+            report.imu != channel || report.input != (channel && !initial) ||
+            report.invalid != (channel && initial) || report.full) return 116;
+        if (channel) {
+            VrxButtonData read{};
+            HandImuData measured{};
+            if ((!initial && (!input.read(&read) || read.controller_id != right.value)) || !imu.read(&measured) ||
+                memcmp(&measured, &record, sizeof(measured))) return 117;
+            if (initial) return input.availableToRead() || imu.availableToRead() ? 128 : 0;
+            if (owner.publish(channel, frame, packet, report) || report.duplicate != 2) return 118;
+            if (!command(two, 4, right) || owner.publish(channel, frame, packet, report) ||
+                report.subscribers != 1 || report.duplicate != 2) return 119;
+        }
+        return input.availableToRead() || imu.availableToRead() ? 120 : 0;
+    }
+
+    bool rightActive(NordicSession& owner) {
+        ControllerBinding binding;
+        if (!owner.catalog()->resolve(right.value, binding)) return false;
+        unsigned active = 0;
+        owner.clients.visitEnabled(binding, [&](uint64_t, ControllerStreams&) { ++active; });
+        return active == 1;
+    }
+
+    int retire(sensors::IControllerProvider& provider, NordicSession& owner) {
+        const auto old = first->death;
+        const auto id = first->cookie;
+        if (!one->dispose().isOk() || first->death || !command(one, 3, left) || owner.clients.owns(id)) return 121;
+        auto replacement = get(provider, first);
+        if (!replacement || replacement == one || first->cookie == id) return 122;
+        old->serviceDied(id, {});
+        if (!replacement->enable(right).isOk() || !two->enable(left).isOk()) return 123;
+        second->die();
+        if (!command(two, 3, right) || owner.clients.owns(second->cookie) ||
+            !replacement->enable(right).isOk()) return 124;
+        one = replacement;
+        return 0;
+    }
+};
+
+// The system clock calls, wait and two radio rings are supplied at the
+// guest syscall boundary. This encoder is only a transport test, never
+// a substitute for measured timing, axes and thermal calibration.
+struct LoopProbe final : ReceiverEncoder {
+    Subscriptions& queues;
+    uint64_t previous_id = 0, previous_time = 0;
+    uint64_t generation[2]{};
+    unsigned seen = 0, changed = 0;
+    bool ok = true;
+    explicit LoopProbe(Subscriptions& q) : queues(q) {}
+
+    bool drain() {
+        if (!previous_id) return true;
+        VrxButtonData buttons{};
+        HandImuData imu{};
+        if (!queues.input.read(&buttons) || !queues.imu.read(&imu) ||
+            buttons.controller_id != previous_id || imu.controller_id != previous_id ||
+            uint64_t(imu.capture) != previous_time ||
+            memcmp(buttons.metadata, &previous_time, sizeof(previous_time)) ||
+            queues.input.availableToRead() || queues.imu.availableToRead()) return false;
+        previous_id = 0;
+        return true;
+    }
+
+    void encode(unsigned c, const VrxHandFrame& frame, ReceiverPayload& out) override {
+        if (!drain() || frame.control_status != kOk) ok = false;
+        if (generation[c] && generation[c] != frame.generation) changed |= 1u << c;
+        generation[c] = frame.generation;
+        previous_id = frame.controller_id;
+        previous_time = frame.observation.receiver_ns;
+        ++seen;
+        out.have_imu = out.have_buttons = true;
+        memcpy(out.buttons.bytes, &previous_time, sizeof(previous_time));
+        out.imu.controller_id = previous_id;
+        out.imu.capture = out.imu.capture_in_processing_clock = previous_time;
+        memcpy(out.imu.angular_rate, frame.observation.gyro, sizeof(out.imu.angular_rate));
+        memcpy(out.imu.acceleration, frame.observation.accel, sizeof(out.imu.acceleration));
+    }
+
+    int run(unsigned mode, NordicSession& owner, sensors::IControllerProvider& provider) {
+        if (write(89, &mode, sizeof(mode)) != sizeof(mode)) return 130;
+        if (mode) {
+            queues.one = Subscriptions::get(provider, queues.first);
+            if (!queues.one || !Subscriptions::command(queues.one, 3, queues.right) ||
+                (mode != 3 && !Subscriptions::command(queues.one, 3, queues.left))) return 131;
+            FmqConfig config{};
+            config.event_handle.setTo(page(94), true);
+            config.write_notification = imu_mask;
+            auto motion = provider.prepareImuStream(queues.motion, queues.first, config);
+            config.write_notification = mask;
+            auto input = provider.prepareInputStream(queues.buttons, queues.first, config);
+            if (!motion.isOk() || !input.isOk() || sensors::Result(motion) != sensors::Result::success ||
+                sensors::Result(input) != sensors::Result::success) return 132;
+        }
+        const auto result = runReceiver(owner, 89, 1000000, *this);
+        using End = ReceiverReport::End;
+        if (!mode) return !seen && !result.stopped && result.end == End::cancelled ? 0 : 133;
+        if (!queues.one->dispose().isOk() || !ok || !drain() || owner.stream(0) || owner.stream(1) ||
+            result.start != NordicSession::Result::ok || !result.stopped || !result.notifications_drained)
+            return 134;
+        if (result.end != (mode == 2 ? End::clock_error : End::cancelled)) return 135;
+        const auto& left = result.hands[0];
+        const auto& right = result.hands[1];
+        if (mode == 1 && (changed != 1 || left.opened != 2 || left.detached != 1 || left.early != 1 ||
+            right.opened != 1 || right.deferred != 1 || result.backlog_batches != 1 || result.batches != 6))
+            return 136;
+        if (mode == 2 && (right.error != kClockRange && left.error != kClockRange)) return 137;
+        if (mode == 3 && (left.opened || right.opened != 1)) return 138;
+        for (unsigned c = 0; c < 2; ++c) {
+            const auto& h = result.hands[c];
+            const uint64_t expected = mode == 1 ? (c ? 37 : 2) : c;
+            if (h.samples != expected || h.inputs != expected || h.inertial != expected ||
+                h.queue_full || h.invalid || h.invalid_state || h.missing_buttons || h.missing_imu ||
+                (h.error && mode != 2)) return 139 + c;
+        }
+        return 0;
+    }
+};
+
+int receiver_lifecycle() {
+    using R = IdentityPort::Result;
+    using S = NordicSession::Result;
+    static unsigned starts = 0, stops = 0;
+    static int hint = 17;
+    NordicApi api{
+        [](int* fd, int* size) { *fd = dup(90); *size = kVrxNordicBytes; },
+        []() { ++starts; return hint; },
+        []() { ++stops; return 0; },
+    };
+    auto endpoints = std::make_shared<OfflineEndpoints>();
+    std::shared_ptr<NordicSession> owner = NordicSession::create(api);
+    if (createControllerProvider(owner, endpoints)) return 96;
+    if (!owner || owner->resume() != S::no_inventory || starts ||
+        owner->discover(3, 0, 1, 100) != R::waiting || owner->resume() != S::busy) return 80;
+    for (unsigned i = 2; i <= 5; ++i)
+        if (owner->poll(i) != R::waiting) return 81;
+    if (owner->poll(6) != R::complete || owner->resume() != S::ok ||
+        owner->resume() != S::busy || owner->discover(3, 0, 7, 100) != R::busy || starts != 1)
+        return 82;
+    auto provider = createControllerProvider(owner, endpoints);
+    if (!provider || createControllerProvider(owner, nullptr) || !provider_contract(*provider)) return 97;
+    auto binder = android::hardware::getOrCreateCachedBinder(provider.get());
+    if (!binder || !binder->localBinder() || !binder->checkSubclass(sensors::IBase::descriptor)) return 98;
+    auto& server = *static_cast<android::hidl::base::V1_0::BnHwBase*>(binder.get());
+    Subscriptions subscriptions;
+    if (int failure = subscriptions.open(*provider)) return failure;
+    unsigned bound = 3;
+    auto connected = [&] {
+        unsigned bits = 0, seen = 0, calls = 0;
+        auto status = provider->getPairedControllers([&](const ControllerCatalog::List& list) {
+            ++calls;
+            if (list.size() != unsigned(__builtin_popcount(bound)) || !paired_parcel(server, list)) {
+                bits = 4u;
+                return;
+            }
+            for (const auto& item : list) {
+                unsigned hand = item.serial[0] == 'L' ? 1 : 2;
+                seen |= hand;
+                if (item.connected) bits |= hand;
+            }
+        });
+        return status.isOk() && calls == 1 && seen == bound ? bits : 4u;
+    };
+    VrxReceiverClock before{1, 1, 1}, after{2000000000, 2000000000, 2000000000};
+    VrxHandFrame frame{};
+    Delivery state{};
+    if (owner->startHand(0, before) || owner->startHand(1, before) ||
+        owner->read(0, before, frame, state) != kNoSample || connected()) return 83;
+    // Advance one physical ring at a time through the original S1154 stores.
+    for (unsigned c : {1u, 0u}) {
+        if (write(98, &c, sizeof(c)) != sizeof(c) ||
+            owner->read(c, after, frame, state) || state != Delivery::delivered ||
+            frame.controller_id != (c ? 0x020000000004ULL : 0x020000000002ULL) ||
+            connected() != (c ? 2u : 3u)) return 84;
+        if (int failure = subscriptions.deliver(*owner, c, frame, true)) return failure;
+        if (c) {
+            if (write(98, &c, sizeof(c)) != sizeof(c) || owner->read(c, after, frame, state) ||
+                state != Delivery::unchanged) return 129;
+            if (int failure = subscriptions.deliver(*owner, c, frame, false)) return failure;
+        }
+        if (owner->read(c, after, frame, state) != kNoSample) return 84;
+    }
+    if (int failure = subscriptions.retire(*provider, *owner)) return failure;
+    const auto prior = owner->stream(0)->cursor.session;
+    VrxEdges cancel[2]{};
+    if (owner->retireHand(0, prior, cancel[0]) || connected() != 2 || stops ||
+        !owner->stream(1) || owner->startHand(0, after) ||
+        owner->retireHand(0, prior, cancel[0]) != kOldSession || !owner->stream(0) ||
+        owner->read(0, after, frame, state) != kNoSample || connected() != 2) return 89;
+    if (owner->pause(cancel) != S::ok || stops != 1 || connected() || owner->stream(0) ||
+        owner->read(1, after, frame, state) != kOldSession) return 85;
+    auto rediscover = [&](uint64_t now) {
+        if (owner->resume() != S::no_inventory || owner->discover(1, 0, now, 100) != R::invalid ||
+            owner->discover(3, 0, now, 100) != R::waiting) return false;
+        for (unsigned i = 1; i <= 4; ++i)
+            if (owner->poll(now + i) != R::waiting) return false;
+        return owner->poll(now + 5) == R::complete;
+    };
+    if (!rediscover(20) || !subscriptions.rightActive(*owner) || owner->resume() != S::ok || owner->startHand(0, after) ||
+        owner->stream(0)->cursor.session <= prior || owner->read(0, after, frame, state) != kNoSample ||
+        connected() || owner->pause(cancel) != S::ok) return 86;
+    hint = 1;
+    if (!rediscover(40) || owner->resume() != S::binding_mismatch || owner->startHand(0, after) != kOldSession ||
+        owner->discover(3, 0, 10, 100) != R::busy || connected()) return 87;
+    if (owner->pause(cancel) != S::ok || owner->resume() != S::no_inventory) return 90;
+    uint64_t tick = 200;
+    for (unsigned c : {0u, 1u}) {
+        bound = 1u << c;
+        hint = c ? 16 : 1;
+        if (owner->discover(3, c, ++tick, 100) != R::waiting ||
+            owner->poll(++tick) != R::waiting || owner->poll(++tick) != R::waiting ||
+            owner->poll(++tick) != R::complete || owner->resume() != S::ok ||
+            owner->startHand(c ^ 1, after) != kUnconfirmedBinding ||
+            owner->startHand(c, after) || connected()) return 91;
+        // Left-only discovery retired the previous right-hand identity.
+        // The same right address returning is a different binding.
+        if (c && (subscriptions.rightActive(*owner) || !subscriptions.one->enable(subscriptions.right).isOk() ||
+                  !subscriptions.rightActive(*owner))) return 125;
+        if (write(98, &c, sizeof(c)) != sizeof(c)) return 92;
+        after = {after.after_ns + 2000000000, after.boot_ns + 2000000000, after.after_ns + 2000000000};
+        if (owner->read(c, after, frame, state) || state != Delivery::delivered ||
+            connected() != (1u << c) || owner->pause(cancel) != S::ok || connected()) return 93;
+    }
+    bound = 0;
+    if (owner->discover(3, 0, ++tick, 100) != R::waiting || owner->poll(++tick) != R::complete ||
+        owner->resume() != S::unbound || connected()) return 94;
+    if (!subscriptions.one->enable(subscriptions.right).isOk() || subscriptions.rightActive(*owner) ||
+        !subscriptions.one->dispose().isOk())
+        return 126;
+    for (unsigned mode = 0; mode <= 3; ++mode) {
+        hint = mode == 3 ? 16 : 17;
+        if (mode == 1 || mode == 2) {
+            tick += 20;
+            if (!rediscover(tick)) return 141;
+        } else if (mode == 3) {
+            tick += 20;
+            if (owner->discover(3, 1, tick, 100) != R::waiting ||
+                owner->poll(tick + 1) != R::waiting || owner->poll(tick + 2) != R::waiting ||
+                owner->poll(tick + 3) != R::complete) return 142;
+        }
+        LoopProbe probe(subscriptions);
+        if (int failure = probe.run(mode, *owner, *provider)) return failure;
+        if (!mode && owner->pause(cancel) != S::ok) return 143;
+    }
+    owner.reset();
+    return starts == 8 && stops == 8 ? 0 : 88;
+}
+
+int catalog_transitions(const Sample& left, const Sample& right) {
+    VrxDiscovery owner{};
+    if (ControllerCatalog::open(owner)) return 50;
+    owner.receiver = left.receiver;
+    const auto initial = owner;
+    auto catalog = ControllerCatalog::open(owner);
+    if (!catalog) return 51;
+    auto list_matches = [&](unsigned paired, unsigned online) {
+        unsigned calls = 0;
+        bool match = true;
+        catalog->getPairedControllers([&](const ControllerCatalog::List& list) {
+            ++calls;
+            // Guest captures both the real HIDL header and its referenced
+            // payload while the callback owns the array. No filesystem I/O.
+            if (write(97, &list, sizeof(list)) != sizeof(list)) match = false;
+            unsigned i = 0;
+            for (unsigned c = 0; c < 2; ++c) {
+                if (!(paired & (1u << c))) continue;
+                const auto& sample = c ? right : left;
+                VrxPairedControllerInfo expected{};
+                const auto req = sample.stream.controls.hand.binding_request;
+                if (vrx_paired_identity(&sample.receiver, c, req, &expected)) match = false;
+                expected.connected = (online >> c) & 1;
+                if (expected.connected) expected.battery_percent = float(sample.frame.observation.battery * 10);
+                if (i >= list.size() || std::memcmp(&list[i], &expected, sizeof(expected))) match = false;
+                ++i;
+            }
+            if (i != list.size()) match = false;
+        });
+        return calls == 1 && match;
+    };
+    auto post = [&](const Sample& s) {
+        return catalog->sample(s.stream, s.frame, s.receiver, 17);
+    };
+    if (!list_matches(3, 0) || post(right) != Delivery::delivered || !list_matches(3, 2) ||
+        post(left) != Delivery::delivered || !list_matches(3, 3)) return 52;
+    VrxIdentityRequest next{};
+    if (vrx_discover(&owner, 1, 0, &next) || catalog->reconcile(owner) != kUnconfirmedBinding ||
+        post(left) != Delivery::bad_sample || !list_matches(3, 3)) return 53;
+    const auto pending = owner;
+    auto answer = [&](const char* message) {
+        return vrx_discover_reply(&owner, next.request, kFreshReply, reinterpret_cast<const uint8_t*>(message),
+                                  std::strlen(message), &next);
+    };
+    if (answer("left/right joyStick bond state:0:1") || next.request ||
+        catalog->reconcile(owner) != kBusy || catalog->reconcile(pending) != kStaleInput ||
+        post(left) != Delivery::bad_sample || !list_matches(3, 3)) return 54;
+    // The owner may coalesce updates and publish only the final response.
+    auto direct = ControllerCatalog::open(initial);
+    if (!direct || direct->sample(left.stream, left.frame, left.receiver, 17) != Delivery::delivered ||
+        direct->reconcile(owner) != kBusy || direct->reconcile(initial) != kStaleInput ||
+        direct->sample(left.stream, left.frame, left.receiver, 17) != Delivery::bad_sample ||
+        direct->sample(right.stream, right.frame, right.receiver, 17) != Delivery::delivered) return 58;
+    if (catalog->disconnect(0, left.frame.generation) != Delivery::delivered ||
+        catalog->reconcile(owner) || catalog->reconcile(pending) != kStaleInput ||
+        !list_matches(2, 2) || catalog->reconcile(initial) != kStaleInput ||
+        post(left) != Delivery::bad_sample || !list_matches(2, 2)) return 55;
+    if (catalog->disconnect(1, right.frame.generation) != Delivery::delivered || !list_matches(2, 0) ||
+        post(right) != Delivery::out_of_order || vrx_discover(&owner, 2, 1, &next) ||
+        answer("left/right joyStick bond state:0:0") || catalog->reconcile(owner) ||
+        !list_matches(0, 0)) return 56;
+    catalog = ControllerCatalog::open(owner);
+    return catalog && list_matches(0, 0) ? 0 : 57;
+}
+
+// Use the wrapper's two actual config fields and a temporary native
+// handle. The transport releases its copy before the first queue write.
+template<class Writer, class QueueDescriptor>
+bool prepare(ControllerStreams& streams, std::unique_ptr<Writer> ControllerStreams::* slot,
+             const QueueDescriptor& descriptor) {
+    FmqConfig config{};
+    uint32_t bits[2];
+    auto* h = native_handle_create(1, 0);
+    if (!h) return false;
+    h->data[0] = dup(4);
+    config.event_handle.setTo(h, true);
+    if (read(8, bits, sizeof(bits)) != sizeof(bits)) return false;
+    config.read_notification = bits[0];
+    if (Writer::attach(descriptor, config)) return false;
+    config.write_notification = bits[1];
+    if (!streams.prepare(slot, descriptor, config)) return false;
+    const auto* installed = (streams.*slot).get();
+    config.write_notification = 0;
+    return installed && !streams.prepare(slot, descriptor, config) && (streams.*slot).get() == installed;
+}
+
+int state_transitions(Sample left, Sample right, uint32_t* flags, ControllerStreams& streams) {
+    auto* h = native_handle_create(1, 0);
+    if (!h) return 20;
+    h->data[0] = 6;
+    StateDescriptor descriptor(2 * sizeof(VrxPairedControllerInfo), h, sizeof(VrxPairedControllerInfo), false);
+    StateQueue reader(descriptor, false);
+    if (!prepare(streams, &ControllerStreams::state, descriptor)) return 21;
+    auto& writer = streams.state;
+    if (!reader.isValid() || !writer || reader.getQuantumCount() != 2) return 21;
+    auto take_flag = [&]() { return __atomic_exchange_n(flags, 0, __ATOMIC_ACQ_REL) == state_mask; };
+    auto post = [&](const Sample& s, unsigned bits) {
+        return writer->sample(s.stream, s.frame, s.receiver, bits);
+    };
+    auto drain = [&](const Sample& s, bool online) {
+        VrxPairedControllerInfo info{}, expected{};
+        auto channel = s.stream.cursor.channel;
+        if (vrx_paired_identity(&s.receiver, channel, s.stream.controls.hand.binding_request, &expected))
+            return false;
+        expected.connected = online;
+        if (online) expected.battery_percent = float(s.frame.observation.battery * 10);
+        return reader.read(&info) && !std::memcmp(&info, &expected, sizeof(info));
+    };
+    const uint64_t gen = right.frame.generation;
+    if (post(right, 1) != Delivery::bad_sample || *flags ||
+        post(right, 16) != Delivery::notification_pending || !streams.flush() || !take_flag()) return 22;
+    if (post(left, 17) != Delivery::delivered || !take_flag()) return 23;
+    // A missed disconnect would leave a phantom right controller in CMS.
+    if (writer->disconnect(1, gen) != Delivery::queue_full || streams.flush() || *flags ||
+        !drain(right, true) || !streams.flush() || !take_flag()) return 24;
+    if (post(right, 17) != Delivery::out_of_order ||
+        writer->disconnect(1, gen) != Delivery::unchanged || *flags ||
+        !drain(left, true) || !drain(right, false)) return 25;
+    auto advance = [](Sample& s) {
+        auto tick = ++s.stream.cursor.last_tick - s.stream.cursor.offset_ns;
+        s.frame.observation.receiver_ns = s.stream.controls.hand.sample_ns = tick;
+    };
+    advance(left);
+    if (post(left, 1) != Delivery::unchanged || *flags) return 26;
+    advance(left);
+    left.frame.observation.battery = 7;
+    if (post(left, 1) != Delivery::delivered || !take_flag() || !drain(left, true)) return 27;
+    right.frame.generation = right.stream.cursor.session = right.stream.controls.hand.generation = gen+1;
+    if (post(right, 17) != Delivery::delivered || !take_flag() ||
+        writer->disconnect(1, gen) != Delivery::out_of_order ||
+        writer->disconnect(1, gen+1) != Delivery::delivered || !take_flag() ||
+        !drain(right, true) || !drain(right, false)) return 28;
+    if (writer->disconnect(0, left.frame.generation) != Delivery::delivered || !take_flag() ||
+        !drain(left, false) || reader.availableToRead()) return 29;
+    // A fast reconnect during backpressure cannot overwrite a pending
+    // disconnect. No explicit resubmission or subsequent sample is needed.
+    auto reconnect = [](Sample& s) {
+        ++s.frame.generation;
+        s.stream.cursor.session = s.stream.controls.hand.generation = s.frame.generation;
+    };
+    reconnect(left);
+    reconnect(right);
+    if (post(left, 17) != Delivery::delivered || !take_flag() ||
+        post(right, 17) != Delivery::delivered || !take_flag()) return 66;
+    auto old = right;
+    if (writer->disconnect(1, old.frame.generation) != Delivery::queue_full) return 67;
+    reconnect(right);
+    right.frame.observation.battery = 5;
+    if (post(right, 17) != Delivery::queue_full || post(old, 17) != Delivery::out_of_order ||
+        writer->disconnect(1, old.frame.generation) != Delivery::out_of_order || *flags ||
+        !drain(left, true) || streams.flush() || !take_flag() || !drain(old, true) ||
+        !streams.flush() || !take_flag() || !drain(old, false) || !drain(right, true)) return 68;
+    // Both hands are caught up. Leave the last battery change pending,
+    // then return to the already announced level before there is space.
+    advance(left);
+    left.frame.observation.battery = 4;
+    if (post(left, 1) != Delivery::delivered || !take_flag()) return 69;
+    advance(right);
+    right.frame.observation.battery = 3;
+    if (post(right, 16) != Delivery::delivered || !take_flag()) return 70;
+    auto changed = left;
+    advance(changed);
+    changed.frame.observation.battery = 1;
+    if (post(changed, 1) != Delivery::queue_full) return 71;
+    advance(changed);
+    changed.frame.observation.battery = 4;
+    if (post(changed, 1) != Delivery::unchanged || !drain(left, true) || !drain(right, true) ||
+        !streams.flush() || reader.availableToRead() || *flags) return 72;
+    return 0;
+}
+
+Delivery send(ButtonWriter& writer, const Sample& sample) {
+    ButtonMetadata metadata;
+    std::memcpy(metadata.bytes, sample.expected.metadata, sizeof(metadata.bytes));
+    return writer.send(sample.stream, sample.frame, sample.receiver, metadata);
+}
+}
+
+int main() {
+    // Resolve the actual S1154 client symbols. No kernel Binder or device IO.
+    const auto factory = NordicApi::load();
+    if (!factory.memory || !factory.start || !factory.stop) return 95;
+    for (unsigned side : {0u, 1u}) {
+        struct { uint32_t length, channel; uint64_t address; } header;
+        if (read(95, &header, sizeof(header)) != sizeof(header) ||
+            header.length || header.channel != side || !header.address) return 99;
+        char text[16384];
+        encode(side, header.address, text, sizeof(text));
+    }
+    if (int status = read_inventory()) return status;
+    if (int status = receiver_lifecycle()) return status;
+    auto* h = native_handle_create(1, 0);
+    if (!h) return 1;
+    h->data[0] = 3;
+    ButtonDescriptor descriptor(2 * sizeof(VrxButtonData), h, sizeof(VrxButtonData), false);
+    ButtonQueue reader(descriptor, false);
+    auto* flags = static_cast<uint32_t*>(mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, 4, 0));
+    if (flags == MAP_FAILED || !reader.isValid() || reader.getQuantumCount() != 2) return 2;
+    if (ButtonWriter::attach(descriptor, FmqConfig{})) return 3;
+    ControllerClients clients;
+    if (clients.prepareInputStream(descriptor, nullptr, FmqConfig{}) != ControllerClients::Status::bad_client)
+        return 42;
+    bool visited = false;
+    clients.visit([&](uint64_t, ControllerStreams&) { visited = true; });
+    if (visited) return 43;
+    ControllerStreams streams;
+    if (!prepare(streams, &ControllerStreams::input, descriptor)) return 4;
+    auto& writer = streams.input;
+    if (!writer) return 4;
+
+    // Leave both hands queued. Force a full-queue retry before every later
+    // sample, keeping the previous record for the other hand intact.
+    auto* imu_handle = native_handle_create(1, 0);
+    if (!imu_handle) return 30;
+    imu_handle->data[0] = 7;
+    HandImuDescriptor imu_descriptor(2 * sizeof(HandImuData), imu_handle, sizeof(HandImuData), false);
+    HandImuQueue imu_reader(imu_descriptor, false);
+    if (!prepare(streams, &ControllerStreams::imu, imu_descriptor)) return 31;
+    auto& imu = streams.imu;
+    if (!imu || !imu_reader.isValid() || imu_reader.getQuantumCount() != 2) return 31;
+    HandImuData last_imu[2]{};
+    auto drain_imu = [&](unsigned index) {
+        HandImuData actual{};
+        return imu_reader.read(&actual) && !std::memcmp(&actual, &last_imu[index % 2], sizeof(actual)) &&
+               write(1, &actual, sizeof(actual)) == sizeof(actual);
+    };
+
+    Sample left{};
+    VrxButtonData previous[2]{};
+    unsigned count = 0;
+    auto drain = [&]() {
+        VrxButtonData actual{};
+        return reader.read(&actual) &&
+               !std::memcmp(&actual, &previous[count % 2], sizeof(actual));
+    };
+    for (;;) {
+        Sample s{};
+        const auto n = read(5, &s, sizeof(s));
+        if (n == 0) break;
+        if (n != sizeof(s) || s.stream.cursor.channel != count % 2) return 5;
+        if (count < 2) {
+            // Corrupt one provenance field at a time before the first write.
+            // None may advance a queue, claim a connection or raise an event.
+            auto rejected = [&](const Sample& sample) {
+                VrxPairedControllerInfo link{};
+                HandImuData data{};
+                data.controller_id = sample.frame.controller_id;
+                data.capture = data.capture_in_processing_clock = 1;
+                const auto buttons_before = reader.availableToRead();
+                const auto imu_before = imu_reader.availableToRead();
+                return send(*writer, sample) == Delivery::bad_sample &&
+                       vrx_paired_live(&sample.receiver, &sample.stream, &sample.frame, 17, &link) != kOk &&
+                       imu->send(sample.stream, sample.frame, sample.receiver, sample.frame.generation,
+                                 sample.frame.observation.receiver_ns, data) == Delivery::bad_sample &&
+                       !*flags && reader.availableToRead() == buttons_before &&
+                       imu_reader.availableToRead() == imu_before;
+            };
+            Sample bad = s;
+            bad.stream.controls.hand.retired = 1;
+            if (!rejected(bad)) return 60;
+            bad = s;
+            ++bad.stream.controls.hand.generation;
+            if (!rejected(bad)) return 61;
+            bad = s;
+            bad.stream.controls.hand.address[5] ^= 1;
+            if (!rejected(bad)) return 62;
+            bad = s;
+            bad.stream.controls.owner = count ? kLeft : kRight;
+            if (!rejected(bad)) return 63;
+            bad = s;
+            ++bad.stream.cursor.last_tick;
+            if (!rejected(bad)) return 64;
+            bad = s;
+            bad.receiver.serial[count][0] = 0;
+            if (!rejected(bad)) return 65;
+        }
+        if (!count) left = s;
+        if (count == 1) {
+            const int catalog_rc = catalog_transitions(left, s);
+            if (catalog_rc) return catalog_rc;
+            const int rc = state_transitions(left, s, flags, streams);
+            if (rc) return rc;
+        }
+        if (count >= 2) {
+            if (send(*writer, s) != Delivery::queue_full || *flags || !drain()) return 6;
+        }
+        const auto status = send(*writer, s);
+        if (!count) {
+            // Both the initial wake and its immediate retry are interrupted.
+            if (status != Delivery::notification_pending || *flags != mask ||
+                send(*writer, s) != Delivery::out_of_order || !writer->notify()) return 11;
+        } else if (status != Delivery::delivered) return 12;
+        if (__atomic_exchange_n(flags, 0, __ATOMIC_ACQ_REL) != mask) return 7;
+        if (send(*writer, s) != Delivery::out_of_order || !writer->notify() || *flags) return 8;
+        // Exercise the transport only. Marker clocks and temperature do not
+        // model the controller and must never be used by the hardware provider.
+        const auto tick = s.frame.observation.receiver_ns;
+        const auto generation = s.frame.generation;
+        HandImuData input{};
+        input.controller_id = s.frame.controller_id;
+        input.capture = 1000 + count / 2;
+        input.capture_in_processing_clock = 2000 + count / 2;
+        input.temperature = 12.25f;
+        input.metadata[0] = count;
+        input.tail[11] = 0x5a;
+        std::memcpy(input.acceleration, s.frame.observation.accel, sizeof(input.acceleration));
+        std::memcpy(input.angular_rate, s.frame.observation.gyro, sizeof(input.angular_rate));
+        if (!count) {
+            s.frame.control_status = kMalformedSample;
+            s.stream.controls.hand.active = 0;
+        }
+        auto post_imu = [&](const HandImuData& value) {
+            return imu->send(s.stream, s.frame, s.receiver, generation, tick, value);
+        };
+        auto bad = input;
+        bad.controller_id ^= 1;
+        if (post_imu(bad) != Delivery::bad_sample ||
+            imu->send(s.stream, s.frame, s.receiver, generation + 1, tick, input) != Delivery::bad_sample ||
+            imu->send(s.stream, s.frame, s.receiver, generation, tick - 1, input) != Delivery::bad_sample)
+            return 32;
+        bad = input;
+        bad.angular_rate[2] = __builtin_nanf("");
+        if (post_imu(bad) != Delivery::bad_sample) return 33;
+        bad = input;
+        bad.capture_in_processing_clock = tick + 1;
+        if (post_imu(bad) != Delivery::bad_sample || *flags) return 34;
+        if (count >= 2) {
+            bad = input;
+            --bad.capture;
+            if (post_imu(bad) != Delivery::out_of_order) return 35;
+            bad = input;
+            --bad.capture_in_processing_clock;
+            if (post_imu(bad) != Delivery::out_of_order) return 36;
+            if (post_imu(input) != Delivery::queue_full || *flags || !drain_imu(count)) return 37;
+        }
+        const auto sent = post_imu(input);
+        if (!count) {
+            if (sent != Delivery::notification_pending || *flags != imu_mask ||
+                post_imu(input) != Delivery::out_of_order || !imu->notify()) return 38;
+        } else if (sent != Delivery::delivered) return 39;
+        if (__atomic_exchange_n(flags, 0, __ATOMIC_ACQ_REL) != imu_mask ||
+            post_imu(input) != Delivery::out_of_order || *flags) return 40;
+        last_imu[count % 2] = input;
+        previous[count++ % 2] = s.expected;
+    }
+    if (!drain_imu(count) || !drain_imu(count + 1) || imu_reader.availableToRead()) return 41;
+    if (count < 4 || count % 2 || !drain()) return 9;
+    ++count;
+    if (!drain() || reader.availableToRead()) return 10;
+    munmap(flags, 4096);
+    return 0;
+}

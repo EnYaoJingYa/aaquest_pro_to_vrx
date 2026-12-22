@@ -2,7 +2,7 @@
 
 [系统分层](README.md) · [板级与启动](06-startup.md) · [追踪采集](02-tracking.md) · [手柄](03-controllers.md) · [显示](04-display.md) · [空间交互](05-guardian.md)
 
-以下各图描述同一套 VRX 固件。Quest Pro v74 提供系统和应用接口。VRX 机型定义决定实际能力，机型适配层实现 Quest 调用的接口，VRX BSP 控制硬件。箭头表示控制或数据依赖，图中的活动不要求各自建立进程。
+以下各图描述同一套 VRX 固件的目标行为。Quest Pro v74 提供系统和应用接口。VRX 机型定义决定实际能力，机型适配层实现 Quest 调用的接口，VRX BSP 控制硬件。箭头表示控制或数据依赖，图中的活动不要求各自建立进程。联想手柄保持现有固件，配对、激活与追踪流程都不包含手柄升级。实际开发状态见[离线构建](01-build.md)。
 
 ## 1. 上电、首次设置和日常启动
 
@@ -16,7 +16,7 @@ flowchart TD
     normal --> libs["挂载系统与 VNDK 30，核对接口"]
     libs --> profile["加载机型能力、标定与调度策略"]
     profile --> panel["VRX 显示就绪后启动硬件合成与 SurfaceFlinger"]
-    profile --> sensors["注册传感器接口和接收器，逐手读取绑定"]
+    profile --> sensors["注册传感器接口和接收器，共享一次双手状态查询，逐手核实身份"]
     profile --> network["联网、时间和账号服务"]
     panel --> setup{"原厂首次设置已完成？"}
     setup -->|否| wizard["联想手柄首配与激活"]
@@ -56,14 +56,32 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    query["Quest 控制器管理读取该手绑定"] --> result{"VRX 接收器返回"}
+    query["接收器串行查询双手绑定状态"] --> result{"指定手别的状态"}
+    result -->|绑定位置位| identity{"核对本侧地址"}
+    identity -->|失败、重复或手别不符| err
+    identity -->|身份变化| change["取消旧操作，丢弃该手旧队列"]
+    change --> ready
+    identity -->|身份确认| ready{"该手状态"}
     result -->|查询失败| err["显示读取异常，保留绑定"]
-    err -->|重新查询| query
+    err --> slot{"应答槽已确认空闲？"}
+    slot -->|是，可重新查询| query
+    slot -->|超时未清| late["隔离并丢弃匹配的迟到应答，不更新身份"]
+    late -->|核实已清空| slot
     result -->|确认未绑定| pair["Quest 首配或设置展示 VRX 组合键"]
     pair -->|接收器确认绑定后复读| query
-    result -->|已绑定且休眠| wake["提示按一下任意键激活"]
-    wake -->|该手首个新输入| live
-    result -->|已绑定且在线| live["上报按键、电量和 IMU，接收震动请求"]
+    ready -->|休眠| wake["提示按一下任意键激活"]
+    wake -->|该手首个新输入| serial
+    ready -->|在线| serial{"本侧序列号读回有效？"}
+    serial -->|否| err
+    serial -->|是| paired["JEDI 绑定记录，标明左右手和头显光学追踪"]
+    paired --> link{"该侧连接位有效且本次会话收到新包？"}
+    link -->|否| idle["保留绑定，等待本侧连接或新包"]
+    idle -->|状态变化| ready
+    link -->|是| online["按地址更新在线状态和电量"]
+    online --> stream{"原厂服务已为该身份开流？"}
+    stream -->|否| waitStream["记录开流错误，保留绑定"]
+    waitStream -->|状态变化| ready
+    stream -->|是| live["上报按键和 IMU，接收震动请求"]
     live --> pose{"Quest 报告的位置有效且新鲜？"}
     pose -->|是| active["该手参与教学、指向和交互"]
     pose -->|否| partial["保留连接，按原厂标志报告追踪状态"]
@@ -87,8 +105,12 @@ flowchart TD
     camera --> frames["灰度与 RGB 的实际帧和曝光起止"]
     radio --> samples["手柄 IMU、无线状态和亮灯依据"]
     frames --> align["关联时钟、标定、会话和帧号"]
-    samples --> align
-    imu["头显 IMU 原始样本"] --> align
+    samples --> timebase["保留原始启动时钟，按会话换算至单调时钟"]
+    timebase -->|偏移区间相交且包在本会话内| align
+    timebase -->|休眠导致偏移跳变| stopHand["取消旧输入，结束旧会话，新会话重新采时"]
+    imu["S1154 SSC 加速度、角速度与温度"] --> pair["按陀螺仪时刻配对，检查采样缺口"]
+    pair --> fmq["IImu/default，追踪与校准独立队列"]
+    fmq --> align
     align --> quality{"各流观测是否有效？"}
     quality -->|按流有效| publish["交给对应消费者"]
     quality -->|缺失或过期| invalid["该流报告异常，保留其他有效流"]
@@ -102,14 +124,14 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    headData["环境曝光与头显 IMU"] --> head["Quest 头部融合与地图"]
-    ring["短曝光、手柄 IMU 和 14 灯标定"] --> pose["选定的带环手柄解算组件"]
+    headData["环境曝光与头显 IMU"] --> head["Quest 2 头部融合与地图"]
+    ring["短曝光、手柄 IMU 和 14 灯标定"] --> pose["Quest 2 JEDI 带环解算"]
     head -->|同一地图与观测时刻| pose
     head --> room["房间与地面有效性"]
     room --> guardian["原厂 Guardian"]
     pose -->|有效位置和射线| guardian
     pose --> ui["大厅与应用"]
-    rgb["同步双 RGB 与灰度"] --> mr["选定的双目 MR 服务"]
+    rgb["同步双 RGB 与灰度"] --> mr["Pro MR 服务，双彩摄能力待测"]
     head --> mr
     head --> xr["Quest 预测与合成"]
     ui --> xr
@@ -119,7 +141,7 @@ flowchart TD
     display -->|实际呈现时间| xr
 ```
 
-手柄优先验证 JEDI，双目 MR 优先验证 Pro。替换决策在构建前完成，见[手柄选型](03-controllers.md)和[透视选型](05-guardian.md)。显示接口不叠加头姿。逐个确认合成、追踪和 MR 线程实际执行的调度策略。
+追踪只启动 Quest 2 v74 的服务。其手柄提供者必须在原厂构造函数查询时可用。未绑定时仍需能查询每只手的真实状态。Pro MR 共享同一地图与采集端。见[手柄输入](03-controllers.md)和[透视接口](05-guardian.md)。显示接口不叠加头姿。逐个确认合成、追踪和 MR 线程实际执行的调度策略。
 
 ## 4. 大厅、应用和空间交互
 
@@ -163,7 +185,10 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    idle["待机"] -->|佩戴或唤醒| begin["读取设备状态，建立新会话"]
+    prox["VRX 唤醒型接近传感器"] -->|有效样本| wear["IPowerstate 佩戴通知"]
+    wear --> policy["Quest 电源与佩戴策略"]
+    idle["待机"] --> policy
+    policy -->|确认唤醒或开始佩戴| begin["读取设备状态，建立新会话"]
     begin --> view["恢复基础画面"]
     begin --> sample["同步传感器，重新定位"]
     view -->|刷新事件有效| predict["按实测时序合成"]

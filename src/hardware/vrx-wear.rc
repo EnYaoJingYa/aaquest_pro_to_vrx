@@ -1,0 +1,6 @@
+service vrx-wear /system_ext/bin/vrx-wear
+    class late_start
+    user system
+    group system
+    interface vendor.oculus.hardware.sensors_java@1.0::IPowerstate default
+    oneshot

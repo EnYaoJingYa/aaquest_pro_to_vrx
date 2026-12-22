@@ -1,0 +1,154 @@
+"""Check interaction between the five unsigned B development filesystems without mounting them."""
+from __future__ import annotations
+
+from contextlib import ExitStack
+from pathlib import Path
+import json
+import re
+
+from ext4 import Volume
+from vrx_inspect import manifest_entries
+from vrx_vintf import inspect_vintf
+from vrx_charger import inspect_charger
+from vrx_abi import Imports, inspect_composer, inspect_services
+from vrx_services import sensor_consumers, tracking_comparison
+import vrx_tracking
+import vrx_camera_modes
+from vrx_radio import radio_inventory
+from vrx_policy import compile_policy, inspect_mappings
+from vrx_schedule import inspect_schedule
+from vrx_sources import Sources, factory
+
+
+class Assembled:
+    """Read back the generated filesystems, refusing mixed targets and stale reports."""
+
+    def __init__(self, base: Path, stack: ExitStack, sources: Sources, config: dict):
+        self.volumes = {}
+        self.snapshots = {}
+        self.images = {}
+        for part in factory.raw.DYNAMIC:
+            target = part + "_b"
+            folder = base / target
+            path = folder / (target + ".img")
+            receipt = folder / "report.json"
+            factory.stamp(receipt)
+            report = json.loads(receipt.read_bytes(), object_pairs_hook=factory.unique_fields)
+            if (report["target"] != target or report["board"] != config["target"]
+                    or report["e2fsck"] != 0 or report["stage"] != "ext4_only"):
+                raise ValueError("Incorrect development report: " + target)
+            for name, pin in report["source_sha256"].items():
+                if sources.pins[name]["sha256"] != pin:
+                    raise ValueError("Stale source lock: " + name)
+            self.snapshots[path] = factory.verify_file(path, report)
+            self.volumes[part] = Volume(stack.enter_context(path.open("rb")))
+            self.images[target] = {"bytes": report["bytes"], "sha256": report["sha256"]}
+
+    def volume(self, system: str, partition: str) -> Volume:
+        return self.volumes[partition]
+
+    def read(self, system: str, partition: str, path: str) -> bytes:
+        with self.volumes[partition].inode_at(path).open() as stream:
+            return stream.read()
+
+    def finish(self):
+        for path, stamp in self.snapshots.items():
+            if factory.stamp(path) != stamp:
+                raise ValueError("Image changed while reading " + path.name)
+
+
+def audit_policy(base: Path, config: dict) -> dict:
+    """Run the additional assertions with no changes to init or to any image."""
+    with ExitStack() as stack, Sources() as sources:
+        fs = Assembled(base, stack, sources, config)
+        policy = inspect_mappings(fs, sources)
+        policy.update(compile_policy(fs, sources, audit=True))
+        fs.finish()
+        return {"images": fs.images, "selinux": policy, "flash_ready": False,
+                "device_access": False, **sources.report()}
+
+
+def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
+    """Check actual cross-partition values and report constraints separately from build success."""
+    with ExitStack() as stack, Sources() as sources:
+        fs = Assembled(base, stack, sources, config)
+        with sources.source(factory.SUPER).open("rb") as stream:
+            layout = factory.raw.read_layout(stream, 1, sources.pins[factory.SUPER]["bytes"])
+        group = "qti_dynamic_partitions_b"
+        maximum = layout["groups"][group]
+        for name, item in fs.images.items():
+            factory_entry = layout["partitions"][name]
+            if factory_entry["group"] != group:
+                raise ValueError("Unexpected board partition group")
+            item["factory_bytes"] = factory_entry["bytes"]
+            item["excess_bytes"] = max(0, item["bytes"] - item["factory_bytes"])
+        plain_size = sum(info["bytes"] for info in fs.images.values())
+        if plain_size > maximum:
+            raise ValueError("Unsigned filesystems exceed the entire factory B group")
+
+        props = {}
+        for part, path in (("system", "/system/build.prop"), ("system_ext", "/etc/build.prop"),
+                           ("vendor", "/default.prop"), ("vendor", "/build.prop"),
+                           ("odm", "/etc/build.prop"), ("product", "/etc/build.prop")):
+            for line in fs.read("", part, path).decode().splitlines():
+                key, sep, value = line.partition("=")
+                if sep and not line.startswith("#"):
+                    props.setdefault(key, []).append([part + path, value])
+        controller = config["controller"]["mode_candidate"]
+        panel = config["display"]
+        requirements = {
+            "persist.sys.usb.config": [["system/system/build.prop", "adb"]],
+            "persist.vendor.usb.config": [["vendor/default.prop", "adb"]],
+            "ro.ovr.timewarpViewportWidth": [["product/etc/build.prop", str(panel["eyes"] * panel["eye_width"])]],
+            "ro.device.feature.tracking.default_controller_type": [["odm/etc/build.prop", controller]],
+        }
+        for key, expected in requirements.items():
+            if props.get(key) != expected:
+                raise ValueError("Inconsistent cross-partition default: " + key)
+        if {v for _, v in props.get("ro.adb.secure", [])} != {"1"}:
+            raise ValueError("USB authentication setting mismatch")
+        if fs.read("", "system", "/adb_keys") != public_key:
+            raise ValueError("Unexpected ADB key")
+        profile = fs.read("", "system", "/system/etc/trackingservice.cfg")
+        actual = re.findall(rb'(?m)^nice_constellation\s*=\s*"(\w+)"$', profile.split(b"[", 1)[0])
+        if actual != [controller.lower().encode()]:
+            raise ValueError("Controller profile mismatch")
+        requirements["ro.adb.secure"] = props["ro.adb.secure"]
+        entries = manifest_entries(fs, "", "vendor")
+        vintf = inspect_vintf(fs)
+        imports = Imports(fs)
+        charger = inspect_charger(fs, sources, props, imports)
+        services = inspect_services(fs, imports)
+        composer = inspect_composer(fs, sources, services)
+        from vrx_head_imu import LIB, PROGRAM
+        sensors = sensor_consumers(fs, sources, config)
+        for path in (PROGRAM, LIB):
+            row = imports.inspect(fs.read("", "vendor", path), vendor=True)
+            if row["missing_libraries"] or row["unresolved"] or row["name_only"]:
+                raise ValueError("Incomplete IMU dependencies for " + path)
+            services["/vendor" + path] = row
+        wear = imports.inspect(fs.read("", "system_ext", "/bin/vrx-wear"))
+        if wear["missing_libraries"] or wear["unresolved"] or wear["name_only"]:
+            raise ValueError("Wear service platform dependencies incomplete")
+        services["/system_ext/bin/vrx-wear"] = wear
+        tracking = tracking_comparison(fs, sources, imports)
+        tracker = vrx_tracking.inspect(fs, sources, config, imports)
+        camera_requests = vrx_camera_modes.inspect(fs, sources, config)
+        receiver = radio_inventory(fs, entries)
+        policy = inspect_mappings(fs, sources)
+        schedule = inspect_schedule(fs)
+        policy.update(compile_policy(fs, sources, audit=False))
+        fs.finish()
+        return {
+            "flash_ready": False, "device_access": False, "images": fs.images,
+            "scope": "unsigned ext4 vs S1154 slot 1, excluding COW, AVB and alignment overhead",
+            "total_filesystem_bytes": plain_size, "group_limit_bytes": maximum,
+            "exceeds_factory_partition": [name for name, item in fs.images.items() if item["excess_bytes"]],
+            "static_properties": requirements, "controller_mode": controller, "receiver": receiver,
+            "selinux": policy, "xr_scheduling": schedule,
+            "vintf": vintf, "charger": charger, "direct_imports": services, "composer": composer,
+            "sensors": sensors, "tracking_clients": tracking, "tracking": tracker, "sources": sources.report(),
+            "camera_requests": camera_requests,
+            "full_vintf_checked": False, "root_verified": False, "camera_timing_verified": False,
+            "factory_super_sha256": sources.report()["source_sha256"][factory.SUPER],
+        }

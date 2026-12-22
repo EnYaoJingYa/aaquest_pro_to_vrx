@@ -1,0 +1,152 @@
+#include "vrx_receiver_loop.h"
+#include "vrx_receiver_clock.h"
+
+#include <errno.h>
+#include <poll.h>
+
+namespace vrx {
+namespace {
+using End = ReceiverReport::End;
+
+// Limit both cancellation latency and the time spent on one clock anchor.
+// Give both hands one turn before draining a second sample from either.
+constexpr unsigned rounds = 32;
+
+int waitForStop(int fd, uint64_t ns) {
+    pollfd stop{fd, POLLIN, 0};
+    timespec delay{static_cast<time_t>(ns / 1000000000), static_cast<long>(ns % 1000000000)};
+    const int rc = ppoll(&stop, 1, &delay, nullptr);
+    if (rc < 0 && errno == EINTR) return 0;
+    if (rc <= 0) return rc;
+    return (stop.revents & (POLLIN | POLLHUP)) ? 1 : -1;
+}
+
+void retire(NordicSession& owner, unsigned c, HandReport& stats, int error) {
+    stats.error = error;
+    if (const auto* stream = owner.stream(c)) {
+        VrxEdges edges{};
+        owner.retireHand(c, stream->cursor.session, edges);
+        if (edges.cancel) ++stats.cancelled;
+    }
+}
+
+// Returns true only if another record can be checked with this anchor.
+bool consume(NordicSession& owner, unsigned c, const VrxReceiverClock& clock,
+             ReceiverEncoder& encoder, HandReport& stats) {
+    if (!owner.stream(c)) {
+        const int result = owner.startHand(c, clock);
+        if (result == kBusy) ++stats.deferred;
+        else if (result == kOk) ++stats.opened;
+        else stats.error = result;
+        return false;
+    }
+
+    VrxHandFrame frame{};
+    Delivery state{};
+    const int result = owner.read(c, clock, frame, state);
+    if (frame.controls.edges.cancel) ++stats.cancelled;
+    if (result == kNoSample) return false;
+    if (result == kBeforeStart) { ++stats.early; return true; }
+    if (result == kBusy) { ++stats.deferred; return false; }
+    if (result == kOldSession && !owner.stream(c)) {
+        // A signed -1 in one ring closes that hand. Re-arm the empty
+        // cursor while the radio is still listening, before its next IRQ.
+        ++stats.detached;
+        const int open = owner.startHand(c, clock);
+        if (open == kOk) ++stats.opened;
+        else if (open == kBusy) ++stats.deferred;
+        else stats.error = open;
+        return false;
+    }
+    if (result != kOk) {
+        retire(owner, c, stats, result);
+        return false;
+    }
+    ++stats.samples;
+    if (state != Delivery::delivered && state != Delivery::unchanged) ++stats.invalid_state;
+    ReceiverPayload payload{};
+    encoder.encode(c, frame, payload);
+    if (!payload.have_buttons) ++stats.missing_buttons;
+    if (!payload.have_imu) ++stats.missing_imu;
+    if (!payload.have_buttons && !payload.have_imu) return true;
+
+    const StreamSample sample{frame.generation, frame.observation.receiver_ns,
+                              payload.have_buttons ? &payload.buttons : nullptr,
+                              payload.have_imu ? &payload.imu : nullptr};
+    Dispatch sent{};
+    const int rc = owner.publish(c, frame, sample, sent);
+    if (rc != kOk) {
+        retire(owner, c, stats, rc);
+        return false;
+    }
+    stats.inputs += sent.input;
+    stats.inertial += sent.imu;
+    stats.invalid += sent.invalid;
+    stats.queue_full += sent.full;
+    stats.wake_pending += sent.pending;
+    return true;
+}
+}  // namespace
+
+ReceiverReport runReceiver(NordicSession& owner, int stop_fd, uint64_t interval_ns, ReceiverEncoder& encoder) {
+    ReceiverReport report;
+    if (stop_fd < 0 || !interval_ns) return report;
+    const int initial = waitForStop(stop_fd, 0);
+    if (initial != 0) {
+        report.end = initial > 0 ? End::cancelled : End::wait_error;
+        return report;
+    }
+    report.start = owner.resume();
+    if (report.start != NordicSession::Result::ok) {
+        report.end = End::start_failed;
+        // Only these failures can have started the S1154 worker. Do not
+        // stop a session belonging to an earlier caller on a busy result.
+        if (report.start != NordicSession::Result::binding_mismatch &&
+            report.start != NordicSession::Result::driver_error) return report;
+    } else {
+        unsigned active = 0;
+        for (unsigned c = 0; c < 2; ++c)
+            if (owner.receiver().hands[c].last_confirmed == kBound) active |= 1u << c;
+        unsigned first = 0;
+        while (active) {
+            VrxReceiverClock clock{};
+            if (!vrx_sample_receiver_clock(clock)) { report.end = End::clock_error; break; }
+            ++report.batches;
+            unsigned pending = active;
+            for (unsigned i = 0; pending && i < rounds; ++i) {
+                for (unsigned order = 0; order < 2; ++order) {
+                    const auto c = first ^ order;
+                    if (!(pending & (1u << c))) continue;
+                    auto& hand = report.hands[c];
+                    if (!consume(owner, c, clock, encoder, hand)) pending &= ~(1u << c);
+                    if (hand.error == kClockRange) {
+                        report.end = End::clock_error;
+                        active = pending = 0;
+                        break;
+                    }
+                    if (hand.error != kOk) active &= ~(1u << c);
+                }
+            }
+            first ^= 1;
+            if (!owner.clients.flush()) ++report.pending_flushes;
+            if (!active) {
+                if (report.end != End::clock_error) report.end = End::channels_failed;
+                break;
+            }
+            if (pending) ++report.backlog_batches;
+            const int stop = waitForStop(stop_fd, pending ? 0 : interval_ns);
+            if (stop != 0) {
+                report.end = stop > 0 ? End::cancelled : End::wait_error;
+                break;
+            }
+        }
+    }
+    VrxEdges edges[2]{};
+    report.stop = owner.pause(edges);
+    report.stopped = report.stop == NordicSession::Result::ok;
+    for (unsigned c = 0; c < 2; ++c)
+        if (edges[c].cancel) ++report.hands[c].cancelled;
+    report.notifications_drained = owner.clients.flush();
+    return report;
+}
+}  // namespace vrx

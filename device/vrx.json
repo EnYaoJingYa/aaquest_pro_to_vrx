@@ -1,0 +1,21 @@
+{
+  "target": "thinkreality_vrx",
+  "platform": "quest_pro_v74",
+  "board": "vrx_1154",
+  "tracking": {"client": "quest2_v74", "mixed_reality": "quest_pro_v74"},
+  "slot": "b",
+  "display": {"eye_width": 2280, "eye_height": 2280, "eyes": 2},
+  "unsupported_features": ["oculus.hardware.vr.eyetracking", "oculus.hardware.vr.facetracking"],
+  "controller": {
+    "firmware": "lenovo_existing_only",
+    "sides": {"imu0": "Right", "imu1": "Left"},
+    "led_count": 14,
+    "mode_candidate": "JEDI"
+  },
+  "cameras": {
+    "tracking": [1, 5],
+    "ctrl-tracking": [0, 4],
+    "rgb": [2, 3]
+  },
+  "usb": {"authentication": true, "transport": "usb", "shell_target": "root"}
+}

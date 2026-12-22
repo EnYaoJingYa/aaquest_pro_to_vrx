@@ -1,0 +1,523 @@
+"""Exercise the board writer with the pinned Android FMQ implementation in memory."""
+from __future__ import annotations
+
+import ctypes
+import errno
+import hashlib
+import io
+import os
+from pathlib import Path
+import struct
+import subprocess
+import zipfile
+
+from ext4 import Volume
+from vrx_discovery import stock_requests
+from vrx_android_libs import bionic
+from vrx_guest import File, Guest, PAGE
+from vrx_hidl import check_dispatch, headers
+from vrx_native import CLIENT, NORDIC_ABI, PRODUCER, SOURCE, ndk, stock_imu_reference
+from vrx_sources import BOARD, PRO, Sources, factory
+
+# Linux arm64 flags, independent of the Windows host.
+O_CLOEXEC, O_NOFOLLOW = 0o2000000, 0o100000
+PROGRAM = "/vendor/bin/vrx-button-probe"
+
+TRANSPORT = "vendor.oculus.hardware.sensors@1.0.so"
+# BnHwControllerProvider virtual loads in the pinned Quest v74 transport.
+PROVIDER_METHODS = (
+    ("getPairedControllers", 0xc63c8),
+    ("setWirelessFreqBlocklist", 0xc6530),
+    ("getWirelessFreqBlocklist", 0xc66ec),
+    ("clearWirelessFreqBlocklist", 0xc682c),
+    ("setWirelessFreqBlocklists", 0xc69d0),
+    ("getWirelessFreqBlocklists", 0xc6b8c),
+    ("clearWirelessFreqBlocklists", 0xc6ccc),
+    ("setMaxHostTxPower", 0xc6e4c),
+    ("getHostInfo", 0xc700c),
+    ("allowDevice", 0xc7174),
+    ("getManagementClient", 0xc72e0),
+    ("getStreamingClient", 0xc757c),
+    ("prepareStateStream", 0xc794c),
+    ("prepareCurlStream", 0xc7c40),
+    ("prepareImuStream", 0xc7f34),
+    ("prepareInputStream", 0xc8228),
+    ("preparePrecisionPadStream", 0xc851c),
+    ("prepareMultiTouchStream", 0xc8810),
+    ("prepareStylusStream", 0xc8b04),
+    ("prepareStatsStream", 0xc8df8),
+    ("preparePoseStream", 0xc90ec),
+    ("prepareInputADCStream", 0xc93e0),
+    ("prepareCollisionEventStream", 0xc96d4),
+    ("prepareAlertsStream", 0xc99c8),
+    ("prepareHidInputStream", 0xc9cbc),
+)
+
+# Inherited IDisposable, followed by IControllerStreamingClient.
+STREAMING_METHODS = (
+    ("dispose", 0xeafdc),
+    ("getCalibrationData", 0xe1bc8),
+    ("enable", 0xe1d18),
+    ("disable", 0xe1e68),
+    ("controlInputADCStreaming", 0xe1fd4),
+    ("setLedOntime", 0xe2184),
+    ("setLedConfig", 0xe2314),
+    ("getLedConfig", 0xe24f8),
+    ("setTransmitPowerBoost", 0xe2658),
+    ("setSimpleHaptics", 0xe2808),
+    ("setMultiSimpleHaptics", 0xe29c0),
+    ("setBufferedHaptics", 0xe2bf4),
+    ("appendBufferedHaptics", 0xe2df8),
+    ("appendPCMHaptics", 0xe2fe0),
+    ("setForceFeedbackProfile", 0xe31ac),
+    ("setThumbstickMaxADCRange", 0xe3364),
+    ("getThumbstickMaxADCRange", 0xe3548),
+    ("resetThumbstickMaxADCRange", 0xe36b4),
+    ("setThumbstickDeadzone", 0xe3864),
+    ("getThumbstickDeadzone", 0xe3a48),
+    ("resetThumbstickDeadzone", 0xe3bb4),
+    ("sleepController", 0xe3d44),
+    ("wakeController", 0xe3ed4),
+)
+
+
+def stream_configs(sources: Sources) -> tuple[bytes, dict]:
+    """Run the pinned v74 wrapper from preparation through virtual dispatch."""
+    from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
+    from unicorn.arm64_const import (UC_ARM64_REG_X0, UC_ARM64_REG_X29, UC_ARM64_REG_SP,
+                                     UC_ARM64_REG_PC, UC_ARM64_REG_TPIDR_EL0)
+    from vrx_sensor_start import called_import, imports
+    from vrx_sources import Q2
+
+    wrapper = "/lib64/libvrsensors-hidlwrapper.so"
+    code = sources.read(PRO, "system_ext", wrapper)
+    if code != sources.read(Q2, "system_ext", wrapper):
+        raise ValueError("Review Quest 2 controller stream preparation")
+    symbols = dict(imports(code))
+    hal = sources.read(PRO, "odm", "/lib64/vendor.oculus.hardware.sensors@1.0.so")
+    cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    cpu.mem_map(0x6e000, 0x6000)
+    cpu.mem_write(0x6e000, code[0x6e000:0x74000])
+    obj, fn, service, table, stack = 0x100000, 0x100200, 0x100300, 0x100400, 0x100800
+    cpu.mem_map(obj, 4096)
+    cpu.reg_write(UC_ARM64_REG_TPIDR_EL0, obj+0x900)
+
+    def run(start, end):
+        cpu.emu_start(start, end, count=40)
+        if cpu.reg_read(UC_ARM64_REG_PC) != end:
+            raise ValueError(f"Unexpected v74 stream path at {start:#x}")
+
+    def reg(i):
+        return cpu.reg_read(UC_ARM64_REG_X0+i)
+
+    def ptr(address, value):
+        cpu.mem_write(address, struct.pack("<Q", value))
+
+    wire = bytearray()
+    slots = {}
+    # Distinct marker masks, in the order the guest opens its three streams.
+    for name, start, invoke, member, wake, server, mask in (
+            ("input", 0x733fc, 0x7326c, 0x3dc30, 0x736a8, 0xc8228, 4),
+            ("imu", 0x713f4, 0x71264, 0x3db60, 0x716d8, 0xc7f34, 16),
+            ("state", 0x6e66c, 0x6e4dc, 0x3dc00, 0x6e924, 0xc794c, 8)):
+        opcode, = struct.unpack_from("<I", hal, server)
+        slot = ((opcode >> 10) & 4095)*8
+        if (opcode & 0xffc003ff != 0xf9400109 or struct.unpack_from("<2Q", code, member) != (slot, 1)
+                or "hidl_handleC1" not in called_import(code, symbols, start+0x4c)
+                or "EventFlag4wake" not in called_import(code, symbols, wake)):
+            raise ValueError("Unexpected v74 client/server dispatch: " + name)
+        cpu.mem_write(obj, bytes(4096))
+        cpu.reg_write(UC_ARM64_REG_SP, stack)
+        cpu.reg_write(UC_ARM64_REG_X29, stack+0x50)
+        for i, value in enumerate((obj, obj+0x500, obj+0x600, mask << 8, mask)):
+            cpu.reg_write(UC_ARM64_REG_X0+i, value)
+        ptr(obj+0x40, fn)
+        ptr(obj+0x80, obj+0x700)
+        ptr(fn, fn+0x40)
+        ptr(fn+0x70, invoke)
+        ptr(fn+8, service)
+        cpu.mem_write(fn+16, code[member:member+16])
+        ptr(service, table)
+        ptr(table+slot, obj+0xa00)
+        run(start+0x18, start+0x4c)
+        if (reg(0), reg(1)) != (stack+0x30, obj+0x500):
+            raise ValueError("Unexpected event handle source")
+        # Native handle copying happens inside the Android guest. Here only
+        # execute the config stores and forwarding of the four arguments.
+        run(start+0x50, obj+0xa00)
+        if [reg(i) for i in (0, 1, 2, 3, 8)] != [service, obj+0x700, obj+0xb8, stack+0x30, stack]:
+            raise ValueError("Unexpected FMQ preparation arguments")
+        fields = bytes(cpu.mem_read(reg(3)+16, 8))
+        cpu.reg_write(UC_ARM64_REG_X0+20, obj)
+        run(wake-8, wake)
+        if reg(0) != obj+0x600 or struct.unpack("<II", fields) != (reg(1), mask) or reg(1) != mask << 8:
+            raise ValueError("Unexpected client wake field")
+        slots[name] = slot
+        wire += fields
+    return bytes(wire), slots
+
+
+class QueueGuest(Guest):
+    """Share separate state, input and notification pages between guest descriptors."""
+
+    def __init__(self, files: dict[str, bytes], samples: bytes, replies: tuple, command: bytes, producer: bytes):
+        super().__init__(files, PROGRAM)
+        self.port = command[0x159d:command.index(0, 0x159d)].decode("ascii")
+        self.locked = None
+        self.requests = 0
+        words = stock_requests(command)
+        states, empty, (_, left, right), serials = replies
+        # Interleave reads and the exact command words produced by the original
+        # library. The final write is intentionally short and never repeated.
+        self.transactions = [
+            states[0], empty, words[1], empty, states[3], words[4], right, words[16],
+            serials[1], words[2], left, words[8], serials[0],
+            empty, words[1], states[3], words[2], empty, right, left,
+            empty, words[1], states[2], empty, words[1], states[0],
+        ]
+        both = [empty, words[1], states[3], words[2], left, words[8],
+                serials[0], words[4], right, words[16], serials[1]]
+        self.transactions.extend(both * 3)  # creation and two resumes
+        for side, address in enumerate((left, right)):
+            self.transactions.extend([empty, words[1], states[1 << side], words[2 << side],
+                                      address, words[8 << side], serials[side]])
+        self.transactions.extend([empty, words[1], states[0]])
+        self.transactions.extend(both * 2)
+        self.transactions.extend([empty, words[1], states[2], words[4], right, words[16], serials[1]])
+        self.loop_posts = []
+        self.loop_mode = None
+        self.fd[90] = File("/dev/nordic-ring", struct.pack("<ii", -1, -1) + bytes(512000))
+        self.binder_initialized = False
+        self.radio_base = None
+        self.ring_updates = []
+        self.store_packet = stock_imu_reference(producer)[1]
+        self.pages = []
+        self.wakes = 0
+        self.state_wakes = 0
+        self.imu_wakes = 0
+        self.catalog = []
+        self.calibrations = []
+        for fd, name in ((3, "queue"), (4, "notification"), (6, "state"), (7, "imu"),
+                         (91, "stream-input"), (92, "stream-imu"), (93, "stream-state"),
+                         (94, "stream-event")):
+            file = File("/dev/" + name, bytearray(PAGE), flags=2)
+            self.fd[fd] = file
+            self.pages.append((file, ctypes.create_string_buffer(2 * PAGE)))
+        self.fd[5] = File("/samples", samples)
+
+    def mmap(self, addr, length, prot, flags, fd, offset):
+        for file, page in self.pages:
+            if self.fd.get(fd) is file:
+                if addr or offset or not 0 < length <= PAGE or flags != 1 or prot & ~3:
+                    raise ValueError("Unexpected FMQ mapping")
+                self.cursor -= 2 * PAGE
+                ptr = (ctypes.addressof(page) + PAGE - 1) & -PAGE
+                self.u.mem_map_ptr(self.cursor, PAGE, prot, ptr)
+                self.maps[self.cursor] = (PAGE, file.path, 0)
+                return self.cursor
+        mapped = super().mmap(addr, length, prot, flags, fd, offset)
+        if self.fd.get(fd) is self.fd[90]:
+            if prot != 1 or flags != 1 or offset or length != 512008 or self.radio_base is not None:
+                raise ValueError("Unexpected Nordic ring mapping")
+            self.radio_base = mapped
+        return mapped
+
+    def poll_receiver(self, pollfd, timeout):
+        """Advance the two factory rings only at the loop's wait boundary."""
+        fd, events, _ = struct.unpack("<iHH", self.u.mem_read(pollfd, 8))
+        sec, ns = struct.unpack("<qq", self.u.mem_read(timeout, 16))
+        step = self.loop_step
+        mode = self.loop_mode
+        immediate = step == 0 or (mode == 1 and step == 4)
+        if fd != 89 or events != 1 or sec or ns != (0 if immediate else 1000000):
+            raise ValueError(f"Unexpected receiver wait {mode}/{step}: {fd}, {events}, {sec}, {ns}")
+        self.loop_step += 1
+
+        def post(channel, ms):
+            packet = bytearray(26)
+            packet[0] = 0 if channel else 255
+            packet[20:] = bytes((0x12, 0x95, 0x60, 0x0c, 0x40, 0x15))
+            stamp = self.loop_epoch + ms * 1000000
+            old = bytes(self.u.mem_read(self.radio_base, 512008))
+            ring, _ = self.store_packet(bytes(packet), stamp, old)
+            self.u.mem_write(self.radio_base, ring)
+            self.loop_posts[mode][channel] += 1
+
+        if step == 0 and mode:
+            return 0
+        if mode == 1:
+            if step == 1:
+                post(0, -1)  # buffered before the receiver started
+                post(0, 2)
+                post(1, 1)
+                self.loop_now += 3000000
+                return 0
+            if step == 2:
+                self.u.mem_write(self.radio_base, struct.pack("<i", -1))
+                post(1, 4)
+                self.loop_now += 2000000
+                return 0
+            if step == 3:
+                post(0, 6)
+                for ms in range(6, 41):
+                    post(1, ms)
+                self.loop_now += 34000000
+                return 0
+            if step == 4:
+                # Backlog drain reaches one packet newer than the clock.
+                return 0
+            if step == 5:
+                self.loop_now += 2000000
+                return 0
+        elif mode == 2:
+            if step == 1:
+                post(1, 2)
+                self.loop_now += 3000000
+                return 0
+            if step == 2:
+                self.suspend_ns = 90000000000
+                return 0
+            raise ValueError("Receiver consumed a batch across a suspend")
+        elif mode == 3 and step == 1:
+            post(1, 1)
+            self.loop_now += 2000000
+            return 0
+        self.u.mem_write(pollfd+6, struct.pack("<H", 1))
+        return 1
+
+    def syscall(self, number, a, b, c, d, e, f):
+        if number == 64 and a == 89 and c == 4:
+            mode, = struct.unpack("<I", self.u.mem_read(b, 4))
+            if mode != len(self.loop_posts) or mode > 3:
+                raise ValueError("Unexpected receiver scenario")
+            self.loop_posts.append([0, 0])
+            self.loop_step, self.loop_mode = 0, mode
+            self.loop_epoch = self.loop_now = (10 + mode) * 1000000000
+            self.suspend_ns = 0
+            return c
+        if self.loop_mode is not None and number == 73 and b == 1:
+            return self.poll_receiver(a, c)
+        if self.loop_mode is not None and number == 113 and a in (1, 7):
+            current = self.loop_now + (self.suspend_ns if a == 7 else 0)
+            self.u.mem_write(b, struct.pack("<QQ", *divmod(current, 10**9)))
+            return 0
+        # libhidlbase opens its driver even for a local BnHwBase. Model
+        # process initialization only. No transaction can leave the guest.
+        if number == 56 and self.path(a, b) == "/dev/hwbinder":
+            fd = next(i for i in range(9, 97) if i not in self.fd)
+            self.fd[fd] = File("/dev/hwbinder", b"", flags=c, mode=0o20666)
+            return fd
+        if number == 29 and a in self.fd and self.fd[a].path == "/dev/hwbinder":
+            if b == 0xc0046209:  # BINDER_VERSION, 64-bit
+                self.u.mem_write(c, struct.pack("<i", 8))
+                self.binder_initialized = True
+                return 0
+            if b == 0x40046205:  # BINDER_SET_MAX_THREADS
+                return 0
+            if b == 0xc0306201:  # BINDER_WRITE_READ
+                raise ValueError("Unexpected remote Binder transaction in local probe")
+            return -errno.ENOTTY
+        if number == 64 and a == 98 and c == 4:
+            channel, = struct.unpack("<I", self.u.mem_read(b, 4))
+            if self.radio_base is None or channel not in (0, 1):
+                raise ValueError("Nordic ring not ready")
+            packet = bytearray(26)
+            packet[0] = 0 if channel else 255
+            packet[20:] = bytes((0x12, 0x95, 0x60, (channel << 5) | 0x0c, 0x52 + channel*2, 0x1b))
+            # The initial right-hand fixture has an out-of-range trigger
+            # (13). Follow it with a real released value (10), not a clamp.
+            if len(self.ring_updates) == 1:
+                packet[25] = 0x15
+            stamp = (1000, 1500, 1000, 3000, 5000)[len(self.ring_updates)] * 1_000_000
+            ring, _ = self.store_packet(bytes(packet), stamp, bytes(self.u.mem_read(self.radio_base, 512008)))
+            self.u.mem_write(self.radio_base, ring)
+            self.ring_updates.append(channel)
+            return c
+        if number == 56 and self.path(a, b) == self.port:
+            if c & 3 != 2 or not c & O_CLOEXEC or not c & O_NOFOLLOW:
+                raise ValueError("Unexpected identity port open flags")
+            fd = next(i for i in range(9, 97) if i not in self.fd)
+            self.fd[fd] = File(self.port, b"", flags=c)
+            return fd
+        if number in (32, 57, 62, 63, 64) and a in self.fd and self.fd[a].path == self.port:
+            if number == 32:
+                if b != 6 or self.locked is not None:
+                    return -errno.EWOULDBLOCK
+                self.locked = a
+                return 0
+            if number == 57:
+                if self.locked == a:
+                    self.locked = None
+                return super().syscall(number, a, b, c, d, e, f)
+            if self.locked != a:
+                raise ValueError("Unowned identity request")
+            if number == 62:
+                return super().syscall(number, a, b, c, d, e, f)
+            if self.fd[a].pos or not self.transactions:
+                raise ValueError("Missing seek or duplicate receiver IO")
+            value = self.transactions.pop(0)
+            self.fd[a].pos = len(value)
+            if number == 63 and c == 40 and len(value) != 9:
+                self.u.mem_write(b, value)
+                return len(value)
+            if number == 64 and c == 9 and self.u.mem_read(b, c) == value:
+                self.requests += 1
+                return c - 1 if self.requests == 9 else c
+            raise ValueError("Receiver request or reply out of sequence")
+        if number == 64 and a == 96:
+            if not 24 <= c < 16384 or len(self.calibrations) >= 2:
+                raise ValueError("Unexpected calibration reply")
+            self.calibrations.append(bytes(self.u.mem_read(b, c)))
+            return c
+        if number == 64 and a == 97:
+            if c != 16:
+                raise ValueError("Unexpected HIDL vector size")
+            header = bytes(self.u.mem_read(b, c))
+            address, count = struct.unpack_from("<QI", header)
+            if count > 2 or (count and not address):
+                raise ValueError("Invalid paired controller vector")
+            self.catalog.append((header, bytes(self.u.mem_read(address, count*784)) if count else b""))
+            return c
+        if number == 98 and b == 10 and f == 16 and self.maps.get(a, (0, ""))[1] == "/dev/notification":
+            self.imu_wakes += 1
+            if self.imu_wakes <= 2:
+                return -errno.EINTR
+        if number == 98 and b == 10 and f == 8 and self.maps.get(a, (0, ""))[1] == "/dev/notification":
+            self.state_wakes += 1
+            if self.state_wakes <= 2:
+                return -errno.EINTR
+        if number == 98 and b == 10 and f == 4 and self.maps.get(a, (0, ""))[1] == "/dev/notification":
+            self.wakes += 1
+            if self.wakes <= 2:
+                return -errno.EINTR
+        if number == 23:  # dup
+            return super().syscall(25, a, 0, 0, 0, 0, 0)
+        return super().syscall(number, a, b, c, d, e, f)
+
+
+def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
+                   replies: tuple, command: bytes, calibration_inputs: bytes) -> tuple[dict, bytes, list[bytes]]:
+    includes = headers(sources, work)
+    files = {"/system/lib64/" + core.name: core.read_bytes()}
+    with zipfile.ZipFile(sources.source(factory.APEX)) as apex:
+        with io.BufferedReader(io.BytesIO(apex.read("apex_payload.img"))) as image:
+            vndk = Volume(image)
+            for name in ("libhidlbase", "libutils", "libcutils", "libc++", "libfmq", "libbase",
+                         "libprocessgroup", "libhardware", "android.hardware.graphics.common@1.0"):
+                with vndk.inode_at("/lib64/" + name + ".so").open() as stream:
+                    files["/system/lib64/" + name + ".so"] = stream.read()
+    for name in ("liblog", "libvndksupport", "libcgrouprc"):
+        path = "/system/lib64/" + name + ".so"
+        files[path] = sources.read(PRO, "system", path)
+    # Guest LD_LIBRARY_PATH is flat. This validates dependencies and export
+    # resolution, not the device's runtime linker namespace or service policy.
+    nordic_libs = [CLIENT, "/lib64/vendor.shadowcreator.hardware.nordic@1.0.so", "/lib64/libhidltransport.so"]
+    for path in nordic_libs:
+        files["/system" + path] = sources.read(BOARD, "vendor", path)
+    transport = sources.read(PRO, "odm", "/lib64/" + TRANSPORT)
+    files["/system/lib64/" + TRANSPORT] = transport
+    for path, digest in NORDIC_ABI.items():
+        if hashlib.sha256(sources.read(BOARD, "vendor", path)).hexdigest() != digest:
+            raise ValueError("Unsupported S1154 controller ABI: " + path)
+    for path, data in files.items():
+        (work / Path(path).name).write_bytes(data)
+    files.update(bionic(sources))
+
+    binary = work / Path(PROGRAM).name
+    tools = ndk.SDK / ndk.LLVM / "bin"
+    args = [tools / "clang++.exe", "--target=aarch64-linux-android30", "-std=c++20", "-O2",
+            "-Wall", "-Wextra", "-Werror", "-fno-rtti", "-nostdinc++", "-nostdlib++",
+            "-D_LIBCPP_SUPPORT_XLOCALE_POSIX_L_FALLBACK_H",
+            "-Wl,--no-undefined,-z,relro,-z,now,--pack-dyn-relocs=none", *includes, "-L.", "-I", SOURCE]
+    objects = [SOURCE / "vrx_queue_signal.cpp", SOURCE / "vrx_state_queue.cpp",
+               SOURCE / "vrx_controller_catalog.cpp", SOURCE / "vrx_controller_clients.cpp",
+               SOURCE / "vrx_hand_imu_queue.cpp", SOURCE / "vrx_identity_port.cpp",
+               SOURCE / "vrx_button_queue.cpp", SOURCE / "vrx_nordic_session.cpp",
+               SOURCE / "vrx_controller_provider.cpp", SOURCE / "vrx_controller_calibration.cpp",
+               SOURCE / "vrx_calibration_reply.cpp", SOURCE / "vrx_receiver_loop.cpp"]
+    links = ["-l:" + core.name, "-l:" + TRANSPORT, "-lfmq", "-lhidlbase", "-lutils", "-lcutils", "-lbase",
+             "-l:libc++.so", "-llog", "-ldl", "-lm"]
+    library = core.with_name("libvrx_controller.so")
+    for output, inputs in (
+        (library, ["-fPIC", "-shared", "-Wl,-soname," + library.name, *objects]),
+        (binary, ["-fPIE", "-pie", Path(__file__).with_name("vrx_button_probe.cpp"), library]),
+    ):
+        subprocess.run([*args, *inputs, *links, "-o", output], cwd=work, check=True, timeout=300,
+                       env=dict(os.environ, TMP=str(work), TEMP=str(work)))
+    provider_slots = check_dispatch(tools, library, transport, "ControllerProvider", PROVIDER_METHODS)
+    streaming_slots = check_dispatch(tools, library, transport, "ControllerStreamingClient", STREAMING_METHODS)
+    files["/system/lib64/" + library.name] = library.read_bytes()
+    files[PROGRAM] = binary.read_bytes()
+    hands = [[state + raw for channel, raw, _, state in fixtures if channel == side] for side in (0, 1)]
+    samples = b"".join(left + right for left, right in zip(*hands, strict=True))
+    configs, slots = stream_configs(sources)
+    guest = QueueGuest(files, samples, replies, command, sources.read(BOARD, "vendor", PRODUCER))
+    guest.fd[95] = File("/calibration-inputs", calibration_inputs)
+    guest.fd[8] = File("/stream-configs", configs)
+    try:
+        status = guest.run([])
+        if guest.fd[95].pos != len(calibration_inputs) or len(guest.calibrations) != 2:
+            raise ValueError(f"Incomplete calibration responses, status {status}")
+        if not guest.binder_initialized:
+            raise ValueError(f"v74 Binder initialization failed, status {status}")
+        if "/system/lib64/" + TRANSPORT not in guest.opened:
+            raise ValueError(f"Missing v74 controller transport, status {status}")
+        if any("/system" + path not in guest.opened for path in nordic_libs):
+            raise ValueError(f"Factory Nordic dependencies not loaded, status {status}")
+        if (guest.locked is not None or guest.transactions or guest.requests != 44 or
+                guest.loop_posts != [[0, 0], [3, 37], [0, 1], [0, 1]] or
+                guest.ring_updates != [1, 1, 0, 0, 1]):
+            raise ValueError(f"Receiver discovery failed at step {status}, requests {guest.requests}, loop {guest.loop_posts}")
+        if guest.wakes != len(fixtures) + 2 or guest.state_wakes != 15 or guest.imu_wakes != len(fixtures) + 2:
+            raise ValueError(f"Wakes {guest.wakes}/{guest.state_wakes}/{guest.imu_wakes}, probe status {status}")
+        if guest.fd[8].pos != len(configs):
+            raise ValueError("Incomplete v74 stream setup")
+        if status or guest.fd[5].pos != len(samples) or "/system/lib64/libfmq.so" not in guest.opened:
+            raise ValueError(f"Queue probe failed at step {status}")
+    except Exception:
+        print(list(guest.trace), guest.stderr[-600:])
+        raise
+    from vrx_discovery import verify_lists
+
+    catalog = verify_lists(sources, guest.catalog)
+    imu_wire = bytes(guest.fd[1].data)
+    if len(imu_wire) != 96 * len(fixtures):
+        raise ValueError("Incomplete hand IMU readback")
+    return {"records": len(fixtures), "interleaved_hands": True, "queue_depth": 2,
+            "interrupted_wakes": 2, "wake_calls": guest.wakes,
+            "receiver_loop": {"posts": guest.loop_posts, "accepted": [[2, 37], [0, 1], [0, 1]],
+                              "stop_before_resume": True, "disconnect_left_only": True,
+                              "pre_wake_skipped": 1, "future_deferred": 1, "bounded_drain": True,
+                              "suspend_ends_session": True, "hardware_clock": False, "calibrated": False},
+            "streaming": {"dispatch": streaming_slots, "local_transactions": [3, 4],
+                          "invalid_trigger_preserves_imu": True, "simulated_tokens": 2,
+                          "activation_by_address": True, "state_before_enable": True,
+                          "same_binding_resume": True, "rebind_requires_enable": True,
+                          "stale_death_ignored": True, "death_during_attach": True,
+                          "kernel_ipc": False, "radio_activation_verified": False},
+            "provider": {"dispatch": provider_slots, "local_calls": True, "binder_registered": False,
+                         "local_parcel": True, "kernel_ipc": False,
+                         "catalog_sizes": [2, 1, 0], "null_client_rejected": ["state", "imu", "input"]},
+            "prepare_dispatch": slots, "client_read_flag_preserved": True,
+            "shared_client_queues": 3, "invalid_replacement_preserves_writer": True,
+            "invalid_origin_cases": 12, "remote_death_verified": False,
+            "imu": {"records": len(fixtures), "wire_bytes": 96, "full_retries": len(fixtures) - 2,
+                    "interrupted_wakes": 2, "wake_calls": guest.imu_wakes, "synthetic_timing": True,
+                    "calibrated": False, "physical_device": False},
+            "session": {"factory_client_loaded": True, "client_functions_resolved": ["get_memory", "start", "close"],
+                        "receiver_order": guest.ring_updates, "history_skipped_after_resume": True,
+                        "full_rediscovery_after_pause": True,
+                        "bound_masks": [17, 1, 16, 0], "single_hand_retirement": True,
+                        "mismatched_start_rejected": True, "simulated_hal": True,
+                        "library_sha256": hashlib.sha256(library.read_bytes()).hexdigest()},
+            "identity_port": {"guest_requests": guest.requests, "stock_path": guest.port,
+                              "stale_ack_rejected": True, "short_write_not_repeated": True,
+                              "targeted_refresh": True, "hardware_io": False},
+            "catalog": {**catalog, "unknown_start_rejected": True,
+                        "stale_snapshot_rejected": True, "binder_registered": False},
+            "state": {"records": 13, "right_first": True, "full_disconnect_retries": 2,
+                      "idle_disconnect_flushed": True, "reconnect_after_disconnect": True,
+                      "coalesced_battery_change": True,
+                      "interrupted_wakes": 2, "wake_calls": guest.state_wakes},
+            "full_retries": len(fixtures) - 2, "duplicate_rejections": len(fixtures),
+            "runtime": PRO, "library": "VNDK30 libfmq", "physical_device": False}, imu_wire, guest.calibrations

@@ -1,0 +1,20 @@
+# Framework init mounts the hierarchies during init. Both consumers are late_start.
+# Use the board's current parent mask until on-device timing and thermal data exist.
+on early-boot
+    mkdir /dev/cpuctl/xr
+    chown system system /dev/cpuctl/xr/tasks
+    chown system system /dev/cpuctl/xr/cgroup.procs
+    chmod 0664 /dev/cpuctl/xr/tasks
+    chmod 0664 /dev/cpuctl/xr/cgroup.procs
+
+    mkdir /dev/cpuset/tracking 0755 system system
+    copy /dev/cpuset/mems /dev/cpuset/tracking/mems
+    copy /dev/cpuset/cpus /dev/cpuset/tracking/cpus
+    chown system system /dev/cpuset/tracking/tasks
+    chmod 0664 /dev/cpuset/tracking/tasks
+
+    mkdir /dev/cpuset/mrsystem 0750 root system
+    copy /dev/cpuset/mems /dev/cpuset/mrsystem/mems
+    copy /dev/cpuset/cpus /dev/cpuset/mrsystem/cpus
+    chown system system /dev/cpuset/mrsystem/tasks
+    chmod 0664 /dev/cpuset/mrsystem/tasks

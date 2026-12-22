@@ -1,0 +1,6 @@
+service vrx-imu /vendor/bin/hw/vrx-imu
+    class hal
+    user system
+    group system
+    interface vendor.oculus.hardware.sensors@1.0::IImu default
+    oneshot
