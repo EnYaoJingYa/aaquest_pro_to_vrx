@@ -188,10 +188,30 @@ def inspect_wear(fs, sources, framework, interfaces) -> dict:
             "events_verified": False, "service_registration_verified": False}
 
 
+SENSOR_MANIFEST = "/etc/vintf/manifest/vrx-sensors.xml"
+
+
+def sensor_manifest(sources) -> bytes:
+    """Keep one v1.0 HAL declaration across separate board processes."""
+    root = ET.fromstring(sources.read(PRO, "odm", "/etc/vintf/manifest/" + SENSORS + "@1.0-service.xml"))
+    hal, = root.findall("hal")
+    expected = {"IImu", "IControllerProvider"}
+    for interface in hal.findall("interface"):
+        if interface.findtext("name") not in expected:
+            hal.remove(interface)
+    names = [i.findtext("name") for i in hal.findall("interface")]
+    if (hal.findtext("name") != SENSORS or hal.findtext("transport") != "hwbinder"
+            or hal.findtext("version") != "1.0" or sorted(names) != sorted(expected) or hal.findall("fqname")
+            or any([n.text for n in i.findall("instance")] != ["default"] for i in hal.findall("interface"))):
+        raise ValueError("Review Pro sensor manifest")
+    ET.indent(root)
+    return ET.tostring(root) + b"\n"
+
+
 def inspect_imu(fs, sources, config, board, interfaces) -> dict:
     """Check the installed producer, consumer declarations and device-specific data together."""
-    from vrx_head_imu import (CONTEXTS, LIB, MANIFEST, NAME, PACKAGE, PROFILE, PROGRAM, RC, SOURCE,
-                              attrs, calibration, manifest)
+    from vrx_head_imu import (CONTEXTS, LIB, NAME, PACKAGE, PROFILE, PROGRAM, RC, SOURCE,
+                              attrs, calibration)
 
     def read(path):
         return fs.read("", "vendor", path)
@@ -208,7 +228,7 @@ def inspect_imu(fs, sources, config, board, interfaces) -> dict:
             or row["interfaces"] != [endpoint] or row["program"] != "/vendor" + PROGRAM
             or row["user"] != ["system"] or row["class"] != ["hal"] or row["args"]
             or row["disabled"] or row["onrestart"] or not row.get("oneshot")
-            or read(RC) != (SOURCE / "vrx-imu.rc").read_bytes() or read(MANIFEST) != manifest(sources)
+            or read(RC) != (SOURCE / "vrx-imu.rc").read_bytes() or read(SENSOR_MANIFEST) != sensor_manifest(sources)
             or read(LIB) != sources.read(PRO, "odm", LIB) or read(PROFILE) != calibration(sources, config)):
         raise ValueError("IMU service binding or factory profile mismatch")
     volume = fs.volume("", "vendor")

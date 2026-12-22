@@ -21,12 +21,12 @@
 | --- | --- |
 | `verify-inputs` | 对照三个 Quest OTA 和 S1154 原始 super 重算 20 张动态分区，核对本地分区文件、S1154 配套分区、persist 和已批准的 VNDK 30 |
 | `inspect` | 从锁定原件读出板级配置、boot 与 DTBO 的接收器接线候选、相机模式、手柄几何、原厂灯珠解析与部分 VINTF 声明，写入 `out/engineering/board.json` |
-| `native` | 编译 ARM64 采集库 `libvrx_observation.so`、手柄库 `libvrx_controller.so`、Quest 管理客户端 `libvrx_pair_client.so` 和手柄服务程序 `vrx-controller`，核对 S1154 内核绑定应答、换绑隔离、原厂事件读取、摇杆与扳机量程、Quest 2 原厂按键转换、手柄接口 25 处调用位置与原厂配对列表打包、Android 共享队列读写与唤醒重试、定位观测和[两手灯阵标定](03-controllers.md)。标定回放将手柄库返回的两手灯表分别交给 Quest 2 原厂 JEDI 解析器，并与 S1154 原厂光学模型逐灯对照，尚未验证实物位置。结果在 `out/engineering/native/`。三份库和一个服务程序从源码构建，尚未部署到头显。前台客户端不链接设备侧的两个库 |
+| `native` | 编译 ARM64 采集库 `libvrx_observation.so`、手柄库 `libvrx_controller.so`、Quest 管理客户端 `libvrx_pair_client.so` 和手柄服务程序 `vrx-controller`，核对 S1154 内核绑定应答、换绑隔离、原厂事件读取、摇杆与扳机量程、Quest 2 原厂按键转换、手柄接口 25 处调用位置、原厂配对列表打包与无 Touch 身份应答、Android 共享队列读写与唤醒重试、定位观测和[两手灯阵标定](03-controllers.md)。标定回放将手柄库返回的两手灯表分别交给 Quest 2 原厂 JEDI 解析器，并与 S1154 原厂光学模型逐灯对照，尚未验证实物位置。结果在 `out/engineering/native/`。三份库和一个服务程序从源码构建，尚未部署到头显。前台客户端不链接设备侧的两个库 |
 | `build` | 生成五张未签名的 ext4 文件系统。也可用 `.\vrx.ps1 build -Image system_b,odm_b` 选择分区。各自保留最新成功输出 `out/engineering/<分区>/<分区>.img` 和 `report.json` |
 | `assembly` | 重新读取五张镜像，计算 B 槽物理区间，检查跨分区属性、充电、USB、手柄、相机模式、追踪与透视来源、调度组、双向接口声明及直接依赖，复现 Pro 启动参数下的策略编译，写入 `out/engineering/assembly.json` |
 | `policy` | 单独运行更严格的策略断言，写入 `out/engineering/policy.json`。有冲突时返回非零，保留规则位置和编译器输出。编译耗时数分钟，避免同时重建分区 |
 
-**这些镜像不能直接刷写。** 开发装配覆盖 Pro 框架与 VNDK、USB 认证默认配置、基础显示服务选择、[头显惯性服务、佩戴服务和 QVR 启动分工](02-tracking.md)、4560 视口、两份硬件声明移除、JEDI 模式、移除旧安卓手柄服务与 KineticsXR 分支、[手柄配对服务](03-controllers.md#p0-接收器和-p1-首配)、[手柄接收器只读诊断](03-controllers.md#只读测量接收器)和原厂 XR APEX 文件。尚未验证 AVB、运行时链接、开机、Root 或 XR 功能。未提供联想手柄固件更新。
+**这些镜像不能直接刷写。** 开发装配覆盖 Pro 框架与 VNDK、USB 认证默认配置、基础显示服务选择、[头显惯性服务、佩戴服务和 QVR 启动分工](02-tracking.md)、4560 视口、两份硬件声明移除、JEDI 模式、移除旧安卓手柄服务与 KineticsXR 分支、[手柄清单与配对服务](03-controllers.md#p0-接收器和-p1-首配)、[手柄接收器只读诊断](03-controllers.md#只读测量接收器)和原厂 XR APEX 文件。尚未验证 AVB、运行时链接、开机、Root 或 XR 功能。未提供联想手柄固件更新。
 
 [追踪配方](../../tools/vrx_tracking.py)将 Quest 2 的 trackingservice-net.rc 安装到原有 trackingservice.rc 位置，避免重复声明。移除 Pro 专用传感器代理、启动规则和两个眼脸实现库。装配检查读取镜像内的实际文件，核对追踪与 MR 的来源，以及七个 ELF 的直接导入。两套原件的 HIDL 通信库、封装库、校准服务和相机模式服务相同。服务注册、动态加载和真实图像仍须单独验证。
 

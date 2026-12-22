@@ -150,6 +150,8 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
     install_profiles(fs, sources)
     from vrx_wear import install_manifest
     install_manifest(fs, sources)
+    from vrx_services import SENSOR_MANIFEST, sensor_manifest
+    fs.write(SENSOR_MANIFEST, sensor_manifest(sources), attrs(fs.volume.inode_at("/etc/vintf/manifest/power.xml")))
     from vrx_head_imu import install as install_imu
     imu = install_imu(fs, sources, config)
     from vrx_controller import install as install_controller

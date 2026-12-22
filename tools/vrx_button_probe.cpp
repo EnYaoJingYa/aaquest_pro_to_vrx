@@ -176,12 +176,6 @@ int read_inventory() {
 
 // Keep transport substitutes inside this offline executable. The camera,
 // radio, HIDL services and device filesystem are never accessed here.
-struct OfflineEndpoints final : ControllerEndpoints {
-    const sensors::SecureHostInfo& hostInfo() const override { __builtin_trap(); }
-    bool calibration(const ControllerBinding&, uint8_t, VrxControllerCalibration&,
-                     CalibrationSource&) override { return false; }
-};
-
 constexpr char name[] = "vendor.oculus.hardware.sensors@1.0::IControllerProvider";
 
 // Execute v74 BnHwControllerProvider in process. Read the embedded buffer
@@ -208,6 +202,28 @@ bool paired_parcel(android::hidl::base::V1_0::BnHwBase& server, const Controller
                                               list.size() * sizeof(VrxPairedControllerInfo));
     });
     return result == 0 && replies == 1 && equal;
+}
+
+// Read the real v74 BnHw reply without querying any host or controller.
+bool unsupported_host(android::hidl::base::V1_0::BnHwBase& server) {
+    using namespace android::hardware;
+    Parcel request, response;
+    if (request.writeInterfaceToken(name)) return false;
+    request.setDataPosition(0);
+    unsigned calls = 0;
+    bool empty = false;
+    auto status = server.onTransact(9, request, &response, 0, [&](Parcel& reply) {
+        ++calls;
+        reply.setDataPosition(0);
+        Status result;
+        size_t parent;
+        const void* buffer = nullptr;
+        const sensors::SecureHostInfo unavailable{};
+        empty = !readFromParcel(&result, reply) && result.isOk() &&
+                !reply.readBuffer(sizeof(unavailable), &parent, &buffer) && buffer &&
+                !std::memcmp(buffer, &unavailable, sizeof(unavailable));
+    });
+    return status == 0 && calls == 1 && empty;
 }
 
 bool provider_contract(sensors::IControllerProvider& provider) {
@@ -1026,7 +1042,7 @@ int receiver_lifecycle() {
         } else if (check.ready() || check.stopped || check.inventory != R::timed_out ||
                    first->catalog() || pairing::createService(new pairing::Channel(first))) return 239;
     }
-    auto endpoints = std::make_shared<OfflineEndpoints>();
+    auto endpoints = std::make_shared<ControllerEndpoints>();
     std::shared_ptr<NordicSession> owner = NordicSession::create(api);
     if (createControllerProvider(owner, endpoints) ||
         pairing::createService(new pairing::Channel(owner))) return 96;
@@ -1048,6 +1064,7 @@ int receiver_lifecycle() {
     auto binder = android::hardware::getOrCreateCachedBinder(provider.get());
     if (!binder || !binder->localBinder() || !binder->checkSubclass(sensors::IBase::descriptor)) return 98;
     auto& server = *static_cast<android::hidl::base::V1_0::BnHwBase*>(binder.get());
+    if (!unsupported_host(server)) return 240;
     Subscriptions subscriptions;
     if (int failure = subscriptions.open(*provider)) return failure;
     unsigned bound = 3;

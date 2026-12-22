@@ -15,7 +15,9 @@ struct ControllerInputADCData;
 struct ControllerCollisionEvent;
 struct ControllerAlerts;
 struct HidInput;
-struct SecureHostInfo;
+// v74 has no status field in this reply. Never supply a Touch identity.
+struct SecureHostInfo { uint32_t id; uint8_t opaque[16]; };
+static_assert(sizeof(SecureHostInfo) == 20);
 struct SecureDeviceInfo;
 struct ControllerWirelessFreqBlocklist { uint32_t mask; };
 struct ControllerWirelessFreqBlocklists { hidl_vec<ControllerWirelessFreqBlocklist> lists; };
@@ -24,6 +26,8 @@ static_assert(sizeof(ControllerWirelessFreqBlocklists) == 16);
 
 
 struct IControllerProvider : IBase {
+    static sp<IControllerProvider> tryGetService(const std::string& name, bool stub);
+    ::android::status_t registerAsService(const std::string& name);
     using BlocklistCallback = std::function<void(const ControllerWirelessFreqBlocklist&, bool)>;
     using BlocklistsCallback = std::function<void(const ControllerWirelessFreqBlocklists&, bool)>;
     using HostCallback = std::function<void(const SecureHostInfo&)>;
@@ -81,14 +85,13 @@ struct IControllerProvider : IBase {
 namespace vrx {
 namespace sensors = ::vendor::oculus::hardware::sensors::V1_0;
 
-// The provider still needs a real board identity and factory calibration.
+// No measured per-controller calibration is available from the bond inventory.
 struct ControllerEndpoints {
     virtual ~ControllerEndpoints() = default;
-    virtual const sensors::SecureHostInfo& hostInfo() const = 0;
     // The board supplies measured data only. The stream handler validates
     // binding and cache policy again after this potentially slow call.
-    virtual bool calibration(const ControllerBinding&, uint8_t policy, VrxControllerCalibration&,
-                             CalibrationSource&) = 0;
+    virtual bool calibration(const ControllerBinding&, uint8_t, VrxControllerCalibration&,
+                             CalibrationSource&) { return false; }
 };
 
 // Local control thread only, between beginPair/forget and the first poll.

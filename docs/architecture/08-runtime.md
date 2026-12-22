@@ -56,12 +56,16 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    bootRadio["late_start 启动 vrx-controller"] --> wiring{"接线、锁和共享内存通过？"}
+    bootRadio["hal 阶段启动 vrx-controller"] --> wiring{"接线、锁和共享内存通过？"}
     wiring -->|是| inventory{"双手清单读取完整？"}
     wiring -->|否| stopRadio["停止启动，保留绑定，不自动重启"]
     inventory -->|超时或错误| stopRadio
-    inventory -->|有效，允许未绑定| publish["注册 IPairing/default"]
-    publish --> lookup
+    inventory -->|有效，允许未绑定| provide{"IControllerProvider/default 注册成功？"}
+    provide -->|否| stopRadio
+    provide -->|是| publish{"IPairing/default 注册成功？"}
+    publish -->|否| stopRadio
+    publish -->|是| lookup
+    publish -->|是| trackingClient["追踪服务查询同一份手柄清单"]
     ui["Quest 首次设置或系统设置"] --> cms["Quest 控制器管理服务"]
     cms --> lookup{"VRX 配对服务可用且调用方身份通过？"}
     lookup -->|否| unavailable["显示服务不可用，保留绑定，不发无线命令"]

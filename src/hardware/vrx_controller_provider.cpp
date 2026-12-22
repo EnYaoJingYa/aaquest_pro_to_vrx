@@ -190,7 +190,9 @@ public:
     Return<bool> clearWirelessFreqBlocklists() override { return false; }
     Return<bool> setMaxHostTxPower(int8_t) override { return false; }
     Return<void> getHostInfo(HostCallback reply) override {
-        reply(endpoints->hostInfo());
+        // Same empty record as the Quest 2 radio read with no data
+        // (0x9dce4..0x9def0). Never authorize a Touch device on this path.
+        reply({});
         return {};
     }
     Return<bool> allowDevice(const SecureDeviceInfo&) override { return false; }

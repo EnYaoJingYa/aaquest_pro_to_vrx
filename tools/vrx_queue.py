@@ -708,7 +708,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
         subprocess.run([*args, *inputs, *links, "-o", output], cwd=work, check=True, timeout=300,
                        env=dict(os.environ, TMP=str(work), TEMP=str(work)))
     service_deps = needed(service.read_bytes())
-    if library.name not in service_deps or client.name in service_deps or wrapper in service_deps:
+    if not {library.name, TRANSPORT}.issubset(service_deps) or client.name in service_deps or wrapper in service_deps:
         raise ValueError(f"Unexpected controller service dependencies: {service_deps}")
     provider_slots = check_dispatch(tools, library, transport, "ControllerProvider", PROVIDER_METHODS)
     management_slots = check_dispatch(tools, library, transport, "ControllerManagementClient", MANAGEMENT_METHODS)
@@ -844,7 +844,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                         "controller_firmware_changed": False, "hardware_io": False},
             "controller_service": {"binary": service.name, "dependencies": service_deps,
                                    "sha256": hashlib.sha256(service.read_bytes()).hexdigest(),
-                                   "startup_inventory_reads": 5, "stop_before_discovery": True,
+                                   "empty_host_reply_bytes": 20, "startup_inventory_reads": 5, "stop_before_discovery": True,
                                    "invalid_stop_rejected": True, "empty_inventory_accepted": True,
                                    "stop_during_scan_drained": True, "expired_query_rejected": True,
                                    "launched_on_device": False},

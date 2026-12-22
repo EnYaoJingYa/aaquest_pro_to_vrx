@@ -22,7 +22,7 @@ P0 在没有空间位姿时也要能读出每手的绑定状态。对已在线�
 
 ### S1154 接收器输入
 
-开发镜像从 S1154 的 `vendor` 底板移除 `ControllerBridge` 与 `ScHandShankService` 两个 APK、配套 ODEX/VDEX、对应应用标签和后者的默认授权。后者 APK 自带 SCTRL 解算库。原厂资料保持原样，头显端 Nordic HAL、驱动和接收器协议仍保留。Pro 的 `system_ext` 也不另加联想 OpenXR 插件。开发镜像提供独立配对接口，Quest 的 `IControllerProvider` 尚未注册。不能依靠旧应用完成配对或解算。
+开发镜像从 S1154 的 `vendor` 底板移除 `ControllerBridge` 与 `ScHandShankService` 两个 APK、配套 ODEX/VDEX、对应应用标签和后者的默认授权。后者 APK 自带 SCTRL 解算库。原厂资料保持原样，头显端 Nordic HAL、驱动和接收器协议仍保留。Pro 的 `system_ext` 也不另加联想 OpenXR 插件。开发镜像由同一个进程提供独立配对接口和 Quest 的 `IControllerProvider`。不能依靠旧应用完成配对或解算。
 
 [接收器配方](../../tools/vrx_radio.py)保留原厂 `hal_nordic_client.so` 依赖的 Shadowcreator 服务、`libnordic_command.so` 和共享数据通道。S1154 的另一个服务 KineticsXR 使用不同的 JNI 入口，启动文件只有通用标签，所需的 `libkxcontroller.so` 在检查的 64 位目录中未找到。保留的客户端没有发现对该接口的直接依赖。开发镜像移除 KineticsXR 启动项、清单、独立服务标签、服务程序和两种位数的接口、实现与 JNI 库。保留两种板型的原厂 SPI 节点配置，实际运行时的加载与注册仍待确认。
 
@@ -146,7 +146,7 @@ Quest 2 追踪引擎 `0x1fb1730` 比较最近的手柄和头显时间戳。两�
 
 [Quest 手柄接口](../../src/hardware/vrx_controller_provider.cpp)在联想接收器完成两手身份查询后才可创建，允许只绑定一手或没有绑定。原厂 `getPairedControllers` 读取同一份清单，不能根据连接掩码临时拼地址。三个 `prepare` 请求将描述符、客户端令牌与通知参数原样交给对应写入端。没有数据源的队列返回无效请求，不以合成位姿冒充光学解算。无线频段和功率写入请求返回不支持。
 
-[ARM64 核对](../../tools/vrx_queue.py)从原厂通信库的 25 处提供方、7 处管理客户端和 23 处流客户端分发指令读取虚表偏移，与手柄库编译后的每个函数地址逐项比较。在离线进程内调用原厂接口名称、继承链和哈希链，验证三种开流请求均拒绝空令牌。另由 v74 原厂 `BnHwControllerProvider` 执行第 1 号请求，核对同进程内返回的列表和每条 784 字节记录。驱动仅在回放环境完成初始化，未进行内核跨进程通信。主机身份、前台请求的来源核验和实测标定来源还需板端实现。未完成前不注册服务，也不把接口位置匹配计作配对或追踪成功。
+[ARM64 核对](../../tools/vrx_queue.py)从原厂通信库的 25 处提供方、7 处管理客户端和 23 处流客户端分发指令读取虚表偏移，与手柄库编译后的每个函数地址逐项比较。在离线进程内调用原厂接口名称、继承链和哈希链，验证三种开流请求均拒绝空令牌。另由 v74 原厂 `BnHwControllerProvider` 执行第 1 号请求，核对同进程内返回的列表和每条 784 字节记录。驱动仅在回放环境完成初始化，未进行内核跨进程通信。第 9 号请求由同一个原厂存根返回 20 字节空记录。Quest 2 原厂服务在 `0xda80c` 调用无线层，在 `0x9dce4` 清空返回区，底层没有写入时在 `0x9de78` 原样交回。VRX 没有 Touch 无线身份，`allowDevice` 始终拒绝。实际绑定只走联想协议。没有逐只手柄的实测标定时，标定查询返回空数据。
 
 [订阅管理](../../src/hardware/vrx_controller_clients.cpp)按原厂 `getStreamingClient` 和三种开流调用共用的客户端令牌组织队列。一次只替换指定队列，失败时保留上一条。注册死亡通知前先预留条目，通知注册成功才发布。客户端退出按订阅编号释放，不按手别清空。Android 离线回放验证同一个订阅容纳三条队列、错误配置不替换、空客户端被拒，尚未实测远端退出或重新连接。
 
@@ -275,9 +275,9 @@ Quest 2 的 FirstTimeNuxHollywood 和 Pro 的 FirstTimeNuxSeacliff 都由 `Contr
 
 **进程分工。** [前台客户端](../../src/hardware/vrx_pair_client.cpp)单独编译为 `libvrx_pair_client.so`，使用 Pro 的 system_ext 传感器通信接口和 system 运行库。客户端依赖清单由编译后的 ELF 动态段读取，不允许引入接收器、光学观测库或联想 Nordic 库。设备侧 `libvrx_controller.so` 保留唯一的接收器实例。原厂引导和设置通过控制器管理服务提交操作，不直接持有驱动。
 
-**镜像装配。** [vendor 配方](../../tools/vrx_controller.py)重新编译并安装 `/vendor/bin/hw/vrx-controller`、`libvrx_controller.so` 和 `libvrx_observation.so`。不从上一次输出复制，不把前台客户端或离线模拟程序放进 vendor。配对服务按 [init 规则](../../src/hardware/vrx-controller.rc)以 system 用户在 `late_start` 阶段启动一次，失败后不自动重启。[VINTF](../../src/hardware/vrx-controller.xml)只声明配对实例。
+**镜像装配。** [vendor 配方](../../tools/vrx_controller.py)重新编译并安装 `/vendor/bin/hw/vrx-controller`、`libvrx_controller.so` 和 `libvrx_observation.so`。不从上一次输出复制，不把前台客户端或离线模拟程序放进 vendor。[手柄进程](../../src/hardware/vrx-controller.rc)与 S1154 Nordic 服务同属 `hal`，早于 `late_start` 的追踪服务。原厂客户端通过 `INordic::getService` 取得接收端。进程以 system 用户启动一次，失败后不自动重启。[配对声明](../../src/hardware/vrx-controller.xml)与[原厂传感器声明](../../tools/vrx_services.py)分开装配。后者只保留 `IImu` 和 `IControllerProvider`，由两个进程分别提供。
 
-[访问策略](../../src/hardware/vrx_controller.cil)将接收器客户端限定在独立域，允许只读核对设备树，命令端口可读写和加锁。取消原厂普通系统应用共用的 Nordic 访问授权。Quest 管理服务通过配对接口请求操作，不能借此直接打开 SPI 端口。运行时还需验证接收器原厂进程是否已就绪、内核是否允许访问及实际 IPC 调用者身份。
+[访问策略](../../src/hardware/vrx_controller.cil)将接收器客户端限定在独立域，允许只读核对设备树，命令端口可读写和加锁。取消原厂普通系统应用共用的 Nordic 访问授权。追踪进程只能查询标准手柄接口。Quest 管理服务还可以通过专用配对接口请求操作，不能借此直接打开 SPI 端口。运行时还需验证接收器原厂进程是否已就绪、内核是否允许访问及实际 IPC 调用者身份。
 
 **启动顺序。** [手柄服务程序](../../src/hardware/vrx_controller_service.cpp)在建立通信线程前屏蔽终止信号，以 `signalfd` 通知接收线程。主线程独占接收器，加载 S1154 客户端，核对接线和映射大小后再查双手身份。空清单允许发布首配入口，已绑定的手需要读齐地址和序列号。中途收到停止信号时完成已开始的身份读取并退出，不注册服务。身份查询超时、端口占用和驱动错误均终止启动，不重新配对或自动重启。
 
@@ -362,7 +362,7 @@ Quest 2 的 FirstTimeNuxHollywood 和 Pro 的 FirstTimeNuxSeacliff 都由 `Contr
 
 [原厂程序核对](../../tools/vrx_native.py)读取 S1154 系统分区内插件 DEX 的指令和数值常量。独立 ARM64 组件按两手分别核对摇杆全部 16 档、握把与扳机全部 11 档。首次接通或换会话时已经按住的开关与压力轴须分别松开才恢复操作，避免唤醒动作直接触发选择。超出已知范围时拒绝输入，原始值仍可在只读测量中查看。
 
-[手柄库](../../src/hardware/vrx_nordic_session.cpp)已接通读取、会话管理和配对清单状态。逐手请求、状态、按键和手柄 IMU 三条队列已在同一库联调。正式接收循环还须接入真实按键时间字段和已标定的 IMU 数据。尚未注册 `IControllerProvider`，也未在设备上接入真实时钟和无线控制端。应用点击、透明手动画、手柄震动和首次配对仍需验证。
+[手柄库](../../src/hardware/vrx_nordic_session.cpp)已接通读取、会话管理和配对清单状态。逐手请求、状态、按键和手柄 IMU 三条队列已在同一库联调。正式接收循环还须接入真实按键时间字段和已标定的 IMU 数据。已接入 `IControllerProvider` 注册路径，启动时拒绝替换已有实例。当前主线程只处理身份查询和配对命令，未启动持续收包。实机注册、无线在线和首样本仍待核验。应用点击、透明手动画、手柄震动和首次配对仍需验证。
 
 原始模拟行程、按下与松开事件、触摸能力、透明手食指关节分开记录。悬停无误点，一次扣放只触发一次点击，按到底时，关节姿态应随行程变化。不得用伪造触摸代替扳机。另验侧握、摇杆、AB/XY、菜单、震动及停止。
 

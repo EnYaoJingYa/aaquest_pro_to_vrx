@@ -37,10 +37,18 @@ int serve(int stop_fd) {
     if (scan.stopped && scan.inventory == IdentityPort::Result::invalid) return 0;
     if (scan.inventory != IdentityPort::Result::complete) return fail(4, "inventory", int(scan.inventory));
     if (scan.stopped) return 0;
+    // Both interfaces must see the very same inventory, including first
+    // boot with zero bonds. Never replace another live provider.
+    using Provider = sensors::IControllerProvider;
+    if (Provider::tryGetService("default", false)) return fail(5, "provider already running", -1);
+    auto provider = createControllerProvider(owner, std::make_shared<ControllerEndpoints>());
+    if (!provider) return fail(5, "controller inventory", -1);
+    auto registration = provider->registerAsService("default");
+    if (registration != android::OK) return fail(5, "IControllerProvider", registration);
     android::sp<Channel> channel = new Channel(owner);
     const auto status = registerService(channel);
-    if (status != android::OK) return fail(5, "IPairing", status);
-    __android_log_print(ANDROID_LOG_INFO, tag, "IPairing registered, inventory confirmed");
+    if (status != android::OK) return fail(6, "IPairing", status);
+    __android_log_print(ANDROID_LOG_INFO, tag, "IControllerProvider and IPairing registered, inventory confirmed");
 
     using End = ControlReport::End;
     auto report = channel->runIdle(stop_fd, poll_ns, command_ns);
@@ -50,7 +58,7 @@ int serve(int stop_fd) {
         // reopen the radio to clear an untagged acknowledgment.
         report = channel->runIdle(stop_fd, poll_ns, command_ns);
     }
-    return report.end == End::stopped ? 0 : fail(6, "receiver shutdown", int(report.end));
+    return report.end == End::stopped ? 0 : fail(7, "receiver shutdown", int(report.end));
 }
 }  // namespace
 

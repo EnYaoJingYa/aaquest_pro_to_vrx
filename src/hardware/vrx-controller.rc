@@ -1,6 +1,7 @@
 service vrx-controller /vendor/bin/hw/vrx-controller
-    class late_start
+    class hal
     user system
     group system
+    interface vendor.oculus.hardware.sensors@1.0::IControllerProvider default
     interface vendor.vrx.hardware.controller@1.0::IPairing default
     oneshot

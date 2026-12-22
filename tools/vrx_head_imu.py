@@ -104,27 +104,11 @@ def calibration(sources: Sources, config: dict) -> bytes:
     return json.dumps(document, allow_nan=False, separators=(",", ":")).encode()
 
 
-MANIFEST = "/etc/vintf/manifest/vrx-imu.xml"
 RC = "/etc/init/vrx-imu.rc"
 CONTEXTS = {
     "file": [(b"/vendor/bin/hw/vrx-imu", b"vrx_imu_exec"), (rb"/vendor/etc/vrx-imu\.json", b"vrx_imu_profile")],
     "hwservice": [(PACKAGE.encode() + b"::IImu", b"vrx_imu_hwservice")],
 }
-
-
-def manifest(sources: Sources) -> bytes:
-    """Keep only the instance actually served by this process."""
-    root = ET.fromstring(sources.read(PRO, "odm", "/etc/vintf/manifest/" + PACKAGE + "@1.0-service.xml"))
-    hal, = root.findall("hal")
-    for interface in hal.findall("interface"):
-        if interface.findtext("name") != "IImu":
-            hal.remove(interface)
-    imu, = hal.findall("interface")
-    if (hal.findtext("transport") != "hwbinder" or hal.findtext("version") != "1.0"
-            or imu.findtext("instance") != "default" or hal.findall("fqname")):
-        raise ValueError("Review Pro sensor manifest")
-    ET.indent(root)
-    return ET.tostring(root) + b"\n"
 
 
 def install(fs, sources: Sources, config: dict) -> dict:
@@ -133,7 +117,6 @@ def install(fs, sources: Sources, config: dict) -> dict:
     fs.write(PROGRAM, data, (0, 2000, 0o100755, b"u:object_r:vrx_imu_exec:s0\0"))
     fs.write(PROFILE, calibration(sources, config), (0, 1000, 0o100440, b"u:object_r:vrx_imu_profile:s0\0"))
     fs.write(LIB, sources.read(PRO, "odm", LIB), attrs(fs.volume.inode_at("/lib64/libssc.so")))
-    fs.write(MANIFEST, manifest(sources), attrs(fs.volume.inode_at("/etc/vintf/manifest/power.xml")))
     fs.write(RC, (SOURCE / "vrx-imu.rc").read_bytes(), attrs(fs.volume.inode_at("/etc/init/qvrd_vndr.rc")))
     return {"v74_dispatch_slots": slots, "provider": PROGRAM, "transport": LIB, "sensor_data_verified": False,
             "registration_verified": False, "axis_convention_verified_on_device": False}
