@@ -462,7 +462,9 @@ class Guest:
 
     def run(self, args: list[str]) -> int:
         self.start([self.program, *args])
-        self.u.emu_start(self.u.reg_read(cpu.UC_ARM64_REG_PC), 0, timeout=900_000_000)
+        # Full strict secilc emulation can exceed 15 minutes on a loaded host.
+        # The timeout only bounds a stuck emulator; it never weakens the policy.
+        self.u.emu_start(self.u.reg_read(cpu.UC_ARM64_REG_PC), 0, timeout=1_800_000_000)
         if self.status is None:
             raise TimeoutError(self.program + " did not exit")
         return self.status
