@@ -129,7 +129,6 @@ int read_inventory() {
 // radio, HIDL services and device filesystem are never accessed here.
 struct OfflineEndpoints final : ControllerEndpoints {
     const sensors::SecureHostInfo& hostInfo() const override { __builtin_trap(); }
-    android::sp<sensors::IControllerManagementClient> management() override { __builtin_trap(); }
     bool calibration(const ControllerBinding&, uint8_t, VrxControllerCalibration&,
                      CalibrationSource&) override { return false; }
 };
@@ -450,14 +449,82 @@ struct LoopProbe final : ReceiverEncoder {
     }
 };
 
-int pairing_lifecycle(NordicSession& owner) {
+using Manager = android::sp<sensors::IControllerManagementClient>;
+using Response = sensors::ManagementResult;
+constexpr char managementName[] = "vendor.oculus.hardware.sensors@1.0::IControllerManagementClient";
+
+Manager manager(sensors::IControllerProvider& provider) {
+    auto value = provider.getManagementClient();
+    if (!value.isOk()) _exit(161);
+    return value;
+}
+
+// Exercise the v74 generated server with the same descriptor and transaction
+// numbers as the headset wrapper. No remote IPC or hardware is involved.
+bool managementCommand(const Manager& client, unsigned code, uint64_t key, Response expected) {
+    using namespace android::hardware;
+    auto binder = getOrCreateCachedBinder(client.get());
+    if (!binder || !binder->localBinder()) return false;
+    auto& server = *static_cast<android::hidl::base::V1_0::BnHwBase*>(binder.get());
+    Parcel request, reply;
+    size_t handle;
+    sensors::ControllerAddr address{key};
+    if (request.writeInterfaceToken(managementName) ||
+        request.writeBuffer(&address, sizeof(address), &handle)) return false;
+    request.setDataPosition(0);
+    // Unlike the one-way streaming methods, v74 requires a transaction
+    // callback even for a scalar management result (0xbb7d0..0xbb7e4).
+    unsigned calls = 0;
+    bool ok = false;
+    auto rc = server.onTransact(code, request, &reply, 0, [&](Parcel& parcel) {
+        ++calls;
+        parcel.setDataPosition(0);
+        Status status;
+        int32_t result = -1;
+        ok = !readFromParcel(&status, parcel) && status.isOk() &&
+             !parcel.readInt32(&result) && result == int32_t(expected);
+    });
+    return !rc && calls == 1 && ok;
+}
+
+bool advertising(const Manager& client, uint64_t key = 0) {
+    using namespace android::hardware;
+    using Vector = sensors::IControllerManagementClient::Advertising;
+    auto binder = getOrCreateCachedBinder(client.get());
+    if (!binder || !binder->localBinder()) return false;
+    auto& server = *static_cast<android::hidl::base::V1_0::BnHwBase*>(binder.get());
+    Parcel request, response;
+    if (request.writeInterfaceToken(managementName)) return false;
+    request.setDataPosition(0);
+    unsigned calls = 0;
+    bool ok = false;
+    auto rc = server.onTransact(2, request, &response, 0, [&](Parcel& reply) {
+        ++calls;
+        reply.setDataPosition(0);
+        Status status;
+        size_t parent, child;
+        const void* buffer = nullptr;
+        if (readFromParcel(&status, reply) || !status.isOk() ||
+            reply.readBuffer(sizeof(Vector), &parent, &buffer) || !buffer) return;
+        const auto& list = *static_cast<const Vector*>(buffer);
+        if (readEmbeddedFromParcel(list, reply, parent, 0, &child)) return;
+        if (!key) { ok = list.size() == 0; return; }
+        if (list.size() != 1 || list[0].address.value != key) return;
+        ok = write(87, list.data(), sizeof(list[0])) == sizeof(list[0]);
+    });
+    return !rc && calls == 1 && ok;
+}
+
+int pairing_lifecycle(NordicSession& owner, sensors::IControllerProvider& provider) {
     using P = NordicSession::PairResult;
     using Slot = NordicSession::QuestSlot;
-    VrxPairedControllerInfo record{};
     using R = IdentityPort::Result;
     using S = NordicSession::Result;
     constexpr uint64_t budget = 2'000'000'000;
-    uint64_t now = 1000, token = 0;
+    uint64_t now = 14'000'000'000, token = 0;
+    auto clock = [&] { return write(86, &now, sizeof(now)) == sizeof(now); };
+    Manager previous = manager(provider);
+    if (!advertising(previous)) return 162;
     auto tick = [&](bool cancel = false) { return owner.pollPair(token, ++now, cancel); };
     auto steps = [&](unsigned n, P last) {
         while (--n) if (tick() != P::waiting) return false;
@@ -479,6 +546,9 @@ int pairing_lifecycle(NordicSession& owner) {
             owner.pollPair(token - 1, now, true) != P::stale || owner.poll(now) != R::busy ||
             owner.discover(3, 0, now, budget) != R::busy || owner.resume() != S::busy ||
             owner.beginPair(Slot::left, token + 1, now, budget) != P::busy) return 151;
+        if (!clock()) return 163;
+        auto client = manager(provider);
+        if (!advertising(client)) return 164;
         // Open, ACK, interval, unbound, then read back address and serial.
         if (!steps(3, P::waiting) || id(c) || !scan() || tick() != P::waiting || id(c) ||
             !scan() || !steps(3, P::waiting) || !id(c)) return 152;
@@ -486,29 +556,45 @@ int pairing_lifecycle(NordicSession& owner) {
         // Successful pairing closes the window and confirms the same identity again.
         if (!steps(4, P::paired) || owner.pairing() || id(c) != address ||
             tick() != P::stale || owner.beginPair(slot, token, now, budget) != P::stale) return 153;
-        if (owner.takePairing(token-1, now, record) || !owner.takePairing(token, now, record) ||
-            record.controller_id != address || record.connected ||
-            write(87, &record, sizeof(record)) != sizeof(record) ||
-            owner.takePairing(token, now, record) || record.controller_id) return 160;
+        if (!clock() || !advertising(previous) || !advertising(manager(provider)) ||
+            !managementCommand(client, 5, address, Response::error) ||
+            !advertising(client, address) ||
+            !managementCommand(client, 3, address, Response::error) ||
+            !managementCommand(client, 4, address, Response::error) ||
+            !managementCommand(client, 6, address, Response::error) ||
+            !managementCommand(client, 5, address ^ (1ULL<<48), Response::error) ||
+            !managementCommand(client, 5, address, Response::success) ||
+            !managementCommand(client, 5, address, Response::error) ||
+            !advertising(client)) return 160;
+        previous = client;
         if (owner.beginPair(slot, ++token, now, budget) != P::waiting || !steps(3, P::wake) ||
-            owner.takePairing(token, now, record) ||
+            !advertising(manager(provider)) ||
             owner.receiver().hands[c ^ 1].request != other || id(c) != address) return 154;
     }
     for (auto slot : {Slot::left, Slot::right}) {
         const unsigned c = slot == Slot::right ? 1 : 0;
-        const auto other = id(c ^ 1);
+        const auto other = id(c ^ 1), address = id(c);
         if (owner.forget(slot, id(c) + 1, token + 1, now, budget) != P::changed ||
             owner.forget(slot, id(c), ++token, now, budget) != P::waiting ||
             !steps(4, P::waiting) || !id(c) || !scan() || tick() != P::forgotten ||
-            id(c) || id(c ^ 1) != other) return 155;
+            id(c) || id(c ^ 1) != other || !clock()) return 155;
+        auto client = manager(provider);
+        if (!advertising(client) || !managementCommand(client, 5, address, Response::error) ||
+            !managementCommand(client, 6, address + 1, Response::error) ||
+            !managementCommand(client, 6, address, Response::success) ||
+            !managementCommand(client, 6, address, Response::error)) return 165;
     }
 
     // Cancel during preflight, then with an open command still in flight.
-    if (owner.beginPair(Slot::right, ++token, now, budget) != P::waiting || tick(true) != P::cancelled ||
+    if (owner.beginPair(Slot::right, ++token, now, budget) != P::waiting || !clock() ||
+        !manager(provider)->dispose().isOk() || tick() != P::cancelled ||
         owner.beginPair(Slot::right, ++token, now, budget) != P::waiting || tick() != P::waiting ||
-        tick(true) != P::waiting || !steps(3, P::cancelled) || owner.takePairing(token, now, record) || id(1)) return 156;
+        tick(true) != P::waiting || !steps(3, P::cancelled) || !advertising(manager(provider)) || id(1)) return 156;
     if (owner.beginPair(Slot::left, ++token, now, budget) != P::waiting || !steps(2, P::waiting)) return 157;
+    if (!clock()) return 166;
+    auto timed = manager(provider);
     now += 120'000'000'000;
+    if (!clock() || !managementCommand(timed, 5, 1, Response::timeout)) return 167;
     if (!steps(3, P::timed_out) || owner.pairing() || owner.resume() != S::no_inventory) return 158;
 
     // An unrelated ACK must not release the slot or become success on late drain.
@@ -648,7 +734,7 @@ int receiver_lifecycle() {
         if (int failure = probe.run(mode, *owner, *provider)) return failure;
         if (!mode && owner->pause(cancel) != S::ok) return 143;
     }
-    if (int failure = pairing_lifecycle(*owner)) return failure;
+    if (int failure = pairing_lifecycle(*owner, *provider)) return failure;
     owner.reset();
     return starts == 8 && stops == 8 ? 0 : 88;
 }

@@ -7,7 +7,6 @@ using ResultCode = NordicSession::PairResult;
 
 // S1154 JoystickInterfaceManager.handleBind and handleUnbind.
 constexpr uint64_t kPollNs = 500'000'000;
-constexpr uint64_t kWindowNs = 120'000'000'000;
 
 struct Command {
     const char* word[2];
@@ -53,12 +52,13 @@ NordicSession::PairResult NordicSession::forget(QuestSlot slot, uint64_t id, uin
 
 NordicSession::PairResult NordicSession::prepare(unsigned c, uint64_t expected, uint64_t token,
                                                   uint64_t now, uint64_t query_ns) {
-    if (c > 1 || !token || !query_ns || query_ns > kWindowNs) return PairResult::invalid;
+    if (c > 1 || !token || !query_ns || query_ns > kPairWindowNs) return PairResult::invalid;
     if (started || pairing() || port->occupied()) return PairResult::busy;
     if (token <= pair.token) return PairResult::stale;
     if (!verified) return PairResult::no_inventory;
     const auto& r = receiver();
     if (expected && vrx_controller_id(c, &r.hands[c]) != expected) return PairResult::changed;
+    management.begin(token, now, expected);
     pair = {};
     pair.channel = c;
     pair.token = token;
@@ -72,23 +72,27 @@ NordicSession::PairResult NordicSession::prepare(unsigned c, uint64_t expected, 
 }
 
 NordicSession::PairResult NordicSession::finishPair(PairResult result) {
-    pair.available = result == PairResult::paired;
+    if (result == PairResult::paired) {
+        const auto& r = receiver();
+        const auto c = pair.channel;
+        VrxPairedControllerInfo record{};
+        if (vrx_paired_identity(&r, c, r.hands[c].request, &record) != kOk ||
+            record.controller_id != pair.expected ||
+            __builtin_memcmp(r.serial[c], pair.serial, sizeof(pair.serial))) {
+            result = PairResult::changed;
+            management.clear();
+        } else {
+            management.publish(record, pair.last);
+        }
+    } else if (result == PairResult::forgotten) {
+        management.removed(pair.last);
+    } else {
+        management.clear();
+    }
     pair.step = PairStep::idle;
     verified = result == PairResult::paired || result == PairResult::wake ||
                result == PairResult::forgotten || result == PairResult::cancelled;
     return result;
-}
-
-bool NordicSession::takePairing(uint64_t token, uint64_t now, VrxPairedControllerInfo& record) {
-    record = {};
-    if (!pair.available || token != pair.token || now < pair.last) return false;
-    pair.available = false;
-    const auto& r = receiver();
-    const auto c = pair.channel;
-    if (!verified || now - pair.started >= kWindowNs ||
-        vrx_controller_id(c, &r.hands[c]) != pair.expected ||
-        __builtin_memcmp(r.serial[c], pair.serial, sizeof(pair.serial))) return false;
-    return vrx_paired_identity(&r, c, r.hands[c].request, &record) == kOk;
 }
 
 NordicSession::PairResult NordicSession::scanPair(PairStep step) {
@@ -121,8 +125,8 @@ NordicSession::PairResult NordicSession::pollPair(uint64_t token, uint64_t now, 
     const auto step = pair.step;
     const bool removing = pair.forgetting;
     if (pair.outcome == PairResult::waiting || pair.outcome == PairResult::paired) {
-        if (now - pair.started >= kWindowNs) pair.outcome = PairResult::timed_out;
-        else if (cancel && (!removing || step == PairStep::preflight))
+        if (now - pair.started >= kPairWindowNs) pair.outcome = PairResult::timed_out;
+        else if ((cancel || management.cancelled()) && (!removing || step == PairStep::preflight))
             pair.outcome = PairResult::cancelled;
     }
     const auto pending = PairResult::waiting;

@@ -112,6 +112,51 @@ public:
     Return<bool> wakeController(const ControllerAddr&) override { return false; }
 };
 
+class ControllerManagementClient final : public IControllerManagementClient {
+    std::weak_ptr<vrx::NordicSession> owner;
+    const uint64_t token;
+
+    void release() {
+        if (auto session = owner.lock()) session->management.dispose(token);
+    }
+    ManagementResult consume(const ControllerAddr& addr, bool remove) {
+        auto session = owner.lock();
+        if (!session) return ManagementResult::error;
+        return session->management.confirm(token, addr.value, remove);
+    }
+
+public:
+    explicit ControllerManagementClient(const std::shared_ptr<vrx::NordicSession>& session)
+        : owner(session), token(session->management.claim()) {}
+    ~ControllerManagementClient() override { release(); }
+    Return<void> dispose() override { release(); return {}; }
+    Return<void> getAdvertisingControllers(Callback reply) override {
+        auto session = owner.lock();
+        AdvertisingControllerInfo record{};
+        Advertising list;
+        if (session && session->management.scan(token, record)) {
+            list.resize(1);
+            list[0] = record;
+        }
+        // Never hold the window mutex across a Binder callback.
+        reply(list);
+        return {};
+    }
+    Return<ManagementResult> pairController(const ControllerAddr& addr) override {
+        return consume(addr, false);
+    }
+    Return<ManagementResult> unpairController(const ControllerAddr& addr) override {
+        return consume(addr, true);
+    }
+    // The Lenovo controller is outside Meta's device maintenance protocol.
+    Return<ManagementResult> enterDMM(const ControllerAddr&) override { return ManagementResult::error; }
+    Return<ManagementResult> exitDMM(const ControllerAddr&) override { return ManagementResult::error; }
+    Return<ManagementResult> updateFirmware(const ControllerAddr&, ControllerType,
+                                             const FWUpdateCallbackConfig&) override {
+        return ManagementResult::error;
+    }
+};
+
 class ControllerProvider final : public IControllerProvider {
     std::shared_ptr<vrx::NordicSession> session;
     std::shared_ptr<vrx::ControllerEndpoints> endpoints;
@@ -150,7 +195,7 @@ public:
     }
     Return<bool> allowDevice(const SecureDeviceInfo&) override { return false; }
     Return<sp<IControllerManagementClient>> getManagementClient() override {
-        return endpoints->management();
+        return sp<IControllerManagementClient>(new ControllerManagementClient(session));
     }
     Return<sp<IControllerStreamingClient>> getStreamingClient(const sp<ISensorClient>& token) override {
         return session->clients.streamingClient(token, [&](uint64_t cookie) {

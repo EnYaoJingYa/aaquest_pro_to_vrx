@@ -21,7 +21,7 @@ struct ControllerWirelessFreqBlocklist { uint32_t mask; };
 struct ControllerWirelessFreqBlocklists { hidl_vec<ControllerWirelessFreqBlocklist> lists; };
 static_assert(sizeof(ControllerWirelessFreqBlocklist) == 4);
 static_assert(sizeof(ControllerWirelessFreqBlocklists) == 16);
-struct IControllerManagementClient : IDisposable {};
+
 
 struct IControllerProvider : IBase {
     using BlocklistCallback = std::function<void(const ControllerWirelessFreqBlocklist&, bool)>;
@@ -81,12 +81,10 @@ struct IControllerProvider : IBase {
 namespace vrx {
 namespace sensors = ::vendor::oculus::hardware::sensors::V1_0;
 
-// A provider needs a real owner for the board host identity and the
-// management client. Do not invent a host or publish a partial service.
+// The provider still needs a real board identity and factory calibration.
 struct ControllerEndpoints {
     virtual ~ControllerEndpoints() = default;
     virtual const sensors::SecureHostInfo& hostInfo() const = 0;
-    virtual android::sp<sensors::IControllerManagementClient> management() = 0;
     // The board supplies measured data only. The stream handler validates
     // binding and cache policy again after this potentially slow call.
     virtual bool calibration(const ControllerBinding&, uint8_t policy, VrxControllerCalibration&,

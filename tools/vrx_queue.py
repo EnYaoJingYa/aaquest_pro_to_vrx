@@ -53,6 +53,16 @@ PROVIDER_METHODS = (
     ("prepareHidInputStream", 0xc9cbc),
 )
 
+MANAGEMENT_METHODS = (
+    ("dispose", 0xeafdc),
+    ("getAdvertisingControllers", 0xbb2d4),
+    ("enterDMM", 0xbb43c),
+    ("exitDMM", 0xbb5c8),
+    ("pairController", 0xbb754),
+    ("unpairController", 0xbb8e0),
+    ("updateFirmware", 0xbbc04),
+)
+
 # Inherited IDisposable, followed by IControllerStreamingClient.
 STREAMING_METHODS = (
     ("dispose", 0xeafdc),
@@ -390,8 +400,14 @@ class QueueGuest(Guest):
                 self.requests += 1
                 return c - 1 if self.requests == 9 else c
             raise ValueError("Receiver request or reply out of sequence")
+        if number == 64 and a == 86 and c == 8:
+            current, = struct.unpack("<Q", self.u.mem_read(b, c))
+            if current < self.loop_now:
+                raise ValueError("Pairing clock moved backwards")
+            self.loop_now = current
+            return c
         if number == 64 and a == 87:
-            if c != 784 or len(self.pair_receipts) >= 2:
+            if c != 48 or len(self.pair_receipts) >= 2:
                 raise ValueError("Unexpected pairing receipt")
             self.pair_receipts.append(bytes(self.u.mem_read(b, c)))
             return c
@@ -463,6 +479,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
     objects = [SOURCE / "vrx_queue_signal.cpp", SOURCE / "vrx_state_queue.cpp",
                SOURCE / "vrx_controller_catalog.cpp", SOURCE / "vrx_controller_clients.cpp",
                SOURCE / "vrx_hand_imu_queue.cpp", SOURCE / "vrx_identity_port.cpp", SOURCE / "vrx_pairing.cpp",
+               SOURCE / "vrx_management.cpp",
                SOURCE / "vrx_button_queue.cpp", SOURCE / "vrx_nordic_session.cpp",
                SOURCE / "vrx_controller_provider.cpp", SOURCE / "vrx_controller_calibration.cpp",
                SOURCE / "vrx_calibration_reply.cpp", SOURCE / "vrx_receiver_loop.cpp"]
@@ -476,6 +493,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
         subprocess.run([*args, *inputs, *links, "-o", output], cwd=work, check=True, timeout=300,
                        env=dict(os.environ, TMP=str(work), TEMP=str(work)))
     provider_slots = check_dispatch(tools, library, transport, "ControllerProvider", PROVIDER_METHODS)
+    management_slots = check_dispatch(tools, library, transport, "ControllerManagementClient", MANAGEMENT_METHODS)
     streaming_slots = check_dispatch(tools, library, transport, "ControllerStreamingClient", STREAMING_METHODS)
     files["/system/lib64/" + library.name] = library.read_bytes()
     files[PROGRAM] = binary.read_bytes()
@@ -544,6 +562,10 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                         "bound_masks": [17, 1, 16, 0], "single_hand_retirement": True,
                         "mismatched_start_rejected": True, "simulated_hal": True,
                         "library_sha256": hashlib.sha256(library.read_bytes()).hexdigest()},
+            "management": {"dispatch": management_slots, "local_transactions": [2, 3, 4, 5, 6],
+                           "receipt_consumed_once": True, "client_disposal_cancels": True,
+                           "timeout_status": 1, "maintenance_rejected": True,
+                           "remote_binder": False, "firmware_transfer": False},
             "pair_filter": inspect_pair_filter(sources, guest.pair_receipts),
             "pairing": {"first_pair_order": [1, 0], "confirmed_forget_order": [0, 1],
                         "wake_without_binding": True, "cancel_before_and_after_write": True,

@@ -1,6 +1,7 @@
 #pragma once
 #include "vrx_controller_clients.h"
 #include "vrx_identity_port.h"
+#include "vrx_management.h"
 
 namespace vrx {
 // Private to the control thread. Never accept addresses, function pointers
@@ -40,6 +41,7 @@ public:
     ControllerCatalog* catalog() const { return port->catalog(); }
     const VrxReceiver& receiver() const { return port->receiver(); }
     ControllerClients clients;
+    ManagementWindow management;
 
     // Sole receiver owner, monotonic nanoseconds. Only the explicit Settings
     // action may supply a nonzero identity to forget. A wake never calls it.
@@ -54,8 +56,6 @@ public:
     PairResult forget(QuestSlot slot, uint64_t controller_id, uint64_t token,
                       uint64_t now, uint64_t query_ns);
     PairResult pollPair(uint64_t token, uint64_t now, bool cancel = false);
-    // Called on the same control thread after paired, before any rescan.
-    bool takePairing(uint64_t token, uint64_t now, VrxPairedControllerInfo& record);
     bool pairing() const { return pair.step != PairStep::idle; }
 
     // Start the one physical receiver. The return mask is NOT evidence of
@@ -80,7 +80,6 @@ private:
         uint64_t token = 0, last = 0, started = 0, sent = 0, budget = 0;
         uint64_t expected = 0;
         bool forgetting = false;
-        bool available = false;
         char serial[14]{};
         PairResult outcome = PairResult::waiting;
     } pair;
