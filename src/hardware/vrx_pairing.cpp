@@ -39,31 +39,40 @@ ResultCode failure(IO result) {
 }
 }  // namespace
 
-NordicSession::PairResult NordicSession::beginPair(QuestSlot slot, uint64_t token, uint64_t now,
-                                                    uint64_t query_ns) {
-    return prepare(channel(slot), 0, token, now, query_ns);
+NordicSession::PairResult NordicSession::beginPair(const PairRequest& request, uint64_t token,
+                                                   uint64_t now, uint64_t query_ns) {
+    // S1154 selects only a channel. An address/serial-restricted scan
+    // must not turn into a physical bind to whichever device replies first.
+    if (request.timeout_ms <= 0 || request.timeout_ms > INT32_MAX ||
+        request.address != -1 || request.serial_bytes ||
+        (request.model != -1 && request.model != 1)) return PairResult::invalid;
+    const uint64_t requested = uint64_t(request.timeout_ms) * 1'000'000;
+    return prepare(channel(request.slot), 0, token, now, query_ns,
+                   requested < kPairWindowNs ? requested : kPairWindowNs);
 }
 
 NordicSession::PairResult NordicSession::forget(QuestSlot slot, uint64_t id, uint64_t token,
                                                  uint64_t now, uint64_t query_ns) {
     if (!id) return PairResult::invalid;
-    return prepare(channel(slot), id, token, now, query_ns);
+    return prepare(channel(slot), id, token, now, query_ns, kPairWindowNs);
 }
 
 NordicSession::PairResult NordicSession::prepare(unsigned c, uint64_t expected, uint64_t token,
-                                                  uint64_t now, uint64_t query_ns) {
+                                                  uint64_t now, uint64_t query_ns,
+                                                  uint64_t window_ns) {
     if (c > 1 || !token || !query_ns || query_ns > kPairWindowNs) return PairResult::invalid;
     if (started || pairing() || port->occupied()) return PairResult::busy;
     if (token <= pair.token) return PairResult::stale;
     if (!verified) return PairResult::no_inventory;
     const auto& r = receiver();
     if (expected && vrx_controller_id(c, &r.hands[c]) != expected) return PairResult::changed;
-    management.begin(token, now, expected);
+    if (!management.begin(token, now, expected, window_ns)) return PairResult::busy;
     pair = {};
     pair.channel = c;
     pair.token = token;
     pair.last = pair.started = now;
     pair.budget = query_ns;
+    pair.window = window_ns;
     pair.expected = expected;
     pair.forgetting = expected != 0;
     if (expected) __builtin_memcpy(pair.serial, r.serial[c], sizeof(pair.serial));
@@ -125,7 +134,7 @@ NordicSession::PairResult NordicSession::pollPair(uint64_t token, uint64_t now, 
     const auto step = pair.step;
     const bool removing = pair.forgetting;
     if (pair.outcome == PairResult::waiting || pair.outcome == PairResult::paired) {
-        if (now - pair.started >= kPairWindowNs) pair.outcome = PairResult::timed_out;
+        if (now - pair.started >= pair.window) pair.outcome = PairResult::timed_out;
         else if ((cancel || management.cancelled()) && (!removing || step == PairStep::preflight))
             pair.outcome = PairResult::cancelled;
     }

@@ -52,7 +52,16 @@ public:
     // CMS slots are the opposite of S1154 channels. An unspecified slot
     // cannot open a receiver window. Never use an address as a side index.
     enum class QuestSlot : int32_t { right = 0, left = 1 };
-    PairResult beginPair(QuestSlot slot, uint64_t token, uint64_t now, uint64_t query_ns);
+    // Snapshot after Quest validates the request. No pointers or ABI-dependent
+    // std::string objects cross the boundary to the receiver owner.
+    struct PairRequest {
+        QuestSlot slot = QuestSlot(-1);
+        int32_t model = -1;
+        int64_t address = -1;
+        uint64_t serial_bytes = 0;
+        int64_t timeout_ms = 0;
+    };
+    PairResult beginPair(const PairRequest& request, uint64_t token, uint64_t now, uint64_t query_ns);
     PairResult forget(QuestSlot slot, uint64_t controller_id, uint64_t token,
                       uint64_t now, uint64_t query_ns);
     PairResult pollPair(uint64_t token, uint64_t now, bool cancel = false);
@@ -77,13 +86,14 @@ private:
     struct PairState {
         PairStep step = PairStep::idle;
         unsigned channel = 0;
-        uint64_t token = 0, last = 0, started = 0, sent = 0, budget = 0;
+        uint64_t token = 0, last = 0, started = 0, sent = 0, budget = 0, window = 0;
         uint64_t expected = 0;
         bool forgetting = false;
         char serial[14]{};
         PairResult outcome = PairResult::waiting;
     } pair;
-    PairResult prepare(unsigned, uint64_t expected, uint64_t token, uint64_t now, uint64_t query_ns);
+    PairResult prepare(unsigned, uint64_t expected, uint64_t token, uint64_t now,
+                       uint64_t query_ns, uint64_t window_ns);
     PairResult sendPair(PairStep step);
     PairResult scanPair(PairStep step);
     PairResult finishPair(PairResult result);

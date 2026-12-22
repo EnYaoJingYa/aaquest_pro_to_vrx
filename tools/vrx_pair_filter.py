@@ -4,6 +4,95 @@ from __future__ import annotations
 import struct
 
 
+def stock_pair_requests(sources) -> tuple[bytes, dict]:
+    """Recover foreground arguments, then run the v74 RemoteService constructor.
+
+    No UI, Binder permissions or live device are simulated here. The final
+    handoff uses plain values so no pointer from a stock process is reused.
+    """
+    import io
+    import zipfile
+    from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
+    from unicorn.arm64_const import UC_ARM64_REG_X0, UC_ARM64_REG_X29, UC_ARM64_REG_PC, UC_ARM64_REG_SP
+    from vrx_sources import PRO, Q2
+
+    def dex(system, path):
+        with zipfile.ZipFile(io.BytesIO(sources.read(system, "system_ext", path))) as archive:
+            return archive.read("classes.dex")
+
+    def string(data, index):
+        table, = struct.unpack_from("<I", data, 60)
+        pos, = struct.unpack_from("<I", data, table + 4*index)
+        # Both names are short ASCII constants with single-byte lengths.
+        return data[pos+1:pos+1+data[pos]]
+
+    def nux(system, suffix):
+        name = "FirstTimeNux" + suffix
+        d = dex(system, f"/app/{name}/{name}.apk")
+        init, call = 0xc9d68, 0x1090c2
+        # ControllerModule.<clinit>: SECONDS.toMillis -> static A04.
+        # A00 selects a const/4 in v1, loads A04 into v0 and calls (v2,v1,v0).
+        if (not d.startswith(bytes.fromhex("6202441f16003c006e30843e02010b0184106700be1d0e00"), init) or
+                not d.startswith(bytes.fromhex("1a00003a6e20873c06000a00380004001201280b1a00aa3b"
+                                               "6e20873c06000a0012213800030012116000be1d6e30f53a1200"), call) or
+                (string(d, 0x3a00), string(d, 0x3baa)) != (b"primary", b"secondary")):
+            raise ValueError("Review v74 controller setup on " + suffix)
+        return [d[call+i] >> 4 for i in (17, 39, 33)], struct.unpack_from("<h", d, init+6)[0]*1000
+
+    slots, timeout = nux(PRO, "Seacliff")
+    if (slots, timeout) != nux(Q2, "Hollywood") or slots != [0, 1, 2]:
+        raise ValueError("Review first-time pairing slots")
+    platform = dex(PRO, "/framework/com.oculus.os.platform.jar")
+    if not platform.startswith(bytes.fromhex("12006e10c10503000a0138010d00543197027230fd1941050a04"), 0x37240):
+        raise ValueError("Review Controllers.scanAndPairDevice argument order")
+    companion = dex(PRO, "/priv-app/CompanionServer/CompanionServer.apk")
+    if (not companion.startswith(bytes.fromhex("1301983a01402202df1270100f9302005920232c71205a64"), 0x23d62e)
+            or not companion.startswith(bytes.fromhex("6e10df6f01000a03380307006e10db6f01000a0328031303983a"),
+                                        0x23d71c)):
+        raise ValueError("Review CompanionServer pairing defaults")
+    default, = struct.unpack_from("<h", companion, 0x23d734)
+    remote = sources.read(PRO, "system_ext", "/lib64/libremoteservice.so")
+    if remote != sources.read(Q2, "system_ext", "/lib64/libremoteservice.so"):
+        raise ValueError("Review RemoteService v74 scan ABI")
+    cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    cpu.mem_map(0x10000, 0x2000)
+    cpu.mem_write(0x10000, remote[0x10000:0x12000])
+    cpu.mem_map(0x21000, 0x2000)
+    stack, glue, table = 0x22000, 0x22100, 0x22200
+    cpu.mem_write(glue, struct.pack("<Q", table))
+    cpu.mem_write(table+0x68, struct.pack("<Q", 0x123456))
+    cpu.reg_write(UC_ARM64_REG_SP, stack)
+
+    cpu.reg_write(UC_ARM64_REG_X29, stack+0x40)
+
+    def execute(pc, end, **registers):
+        for key, value in registers.items():
+            cpu.reg_write(UC_ARM64_REG_X0+int(key[1:]), value)
+        cpu.emu_start(pc, end, count=32)
+        if cpu.reg_read(UC_ARM64_REG_PC) != end:
+            raise ValueError(f"Unexpected RemoteService dispatch at {pc:#x}")
+
+    def request(slot, ms):
+        # Run scanAndPairDevice up to the filtered call. Also verify the
+        # final virtual dispatch after the stock validity and busy checks.
+        cpu.mem_write(stack, bytes([0xff])*64)
+        execute(0x10ecc, 0x10f0c, x1=slot, x2=ms)
+        execute(0x10b5c, 0x10b70, x21=stack, x25=glue, x26=ms)
+        if [cpu.reg_read(UC_ARM64_REG_X0+i) for i in (0, 1, 2, 8)] != [glue, stack, ms, 0x123456]:
+            raise ValueError("Unexpected v74 scan argument order")
+        hand, address, serial, model = struct.unpack("<i4xq24si", cpu.mem_read(stack+8, 44))
+        if (hand, address, serial, model) != (slot, -1, bytes(24), -1):
+            raise ValueError("Unexpected first-time filter")
+        return struct.pack("<iiqQq", hand, model, address, 0, ms)
+
+    samples = b"".join(request(slot, timeout) for slot in slots)
+    # Companion uses the filtered transaction directly. Exercise its default
+    # duration with a left-side request without any optional restrictions.
+    samples += struct.pack("<iiqQq", 1, -1, -1, 0, default)
+    return samples, {"nux_slots": slots, "nux_timeout_ms": timeout, "companion_default_ms": default,
+                     "remote_dispatch_slot": 0x68, "live_frontend": False}
+
+
 def inspect_pair_filter(sources, receipts: list[bytes]) -> dict:
     from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
     from unicorn.arm64_const import UC_ARM64_REG_X0, UC_ARM64_REG_X29, UC_ARM64_REG_PC, UC_ARM64_REG_SP

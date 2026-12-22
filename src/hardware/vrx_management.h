@@ -67,7 +67,7 @@ public:
 
 private:
     friend class NordicSession;
-    void begin(uint64_t token, uint64_t now, uint64_t removal);
+    bool begin(uint64_t token, uint64_t now, uint64_t removal, uint64_t duration);
     void clear();
     void publish(const VrxPairedControllerInfo& hand, uint64_t now);
     void removed(uint64_t now);
@@ -76,7 +76,7 @@ private:
     bool expired() const;
 
     std::mutex lock;
-    uint64_t operation = 0, started = 0, completed = 0, target = 0;
+    uint64_t operation = 0, started = 0, completed = 0, target = 0, window = 0;
     bool claimed = false, disposed = false, scanned = false, consumed = false;
     Candidate candidate{};
 };

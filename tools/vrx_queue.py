@@ -17,6 +17,7 @@ from vrx_android_libs import bionic
 from vrx_guest import File, Guest, PAGE
 from vrx_hidl import check_dispatch, headers
 from vrx_native import CLIENT, NORDIC_ABI, PRODUCER, SOURCE, ndk, stock_imu_reference
+from vrx_pair_filter import inspect_pair_filter, stock_pair_requests
 from vrx_sources import BOARD, PRO, Sources, factory
 
 # Linux arm64 flags, independent of the Windows host.
@@ -501,10 +502,14 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
     samples = b"".join(left + right for left, right in zip(*hands, strict=True))
     configs, slots = stream_configs(sources)
     guest = QueueGuest(files, samples, replies, command, sources.read(BOARD, "vendor", PRODUCER))
+    requests, foreground = stock_pair_requests(sources)
+    guest.fd[85] = File("/pair-requests", requests)
     guest.fd[95] = File("/calibration-inputs", calibration_inputs)
     guest.fd[8] = File("/stream-configs", configs)
     try:
         status = guest.run([])
+        if guest.fd[85].pos != len(requests):
+            raise ValueError(f"Missing foreground pairing requests, status {status}")
         if guest.fd[95].pos != len(calibration_inputs) or len(guest.calibrations) != 2:
             raise ValueError(f"Incomplete calibration responses, status {status}")
         if not guest.binder_initialized:
@@ -527,7 +532,6 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
         print(list(guest.trace), guest.stderr[-600:])
         raise
     from vrx_discovery import verify_lists
-    from vrx_pair_filter import inspect_pair_filter
 
     catalog = verify_lists(sources, guest.catalog)
     imu_wire = bytes(guest.fd[1].data)
@@ -566,10 +570,11 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                            "receipt_consumed_once": True, "client_disposal_cancels": True,
                            "timeout_status": 1, "maintenance_rejected": True,
                            "remote_binder": False, "firmware_transfer": False},
+            "foreground_pairing": foreground,
             "pair_filter": inspect_pair_filter(sources, guest.pair_receipts),
             "pairing": {"first_pair_order": [1, 0], "confirmed_forget_order": [0, 1],
                         "wake_without_binding": True, "cancel_before_and_after_write": True,
-                        "wrong_ack_blocked": True, "window_timeout_ns": 120_000_000_000,
+                        "wrong_ack_blocked": True, "max_window_ns": 120_000_000_000,
                         "controller_firmware_changed": False, "hardware_io": False},
             "identity_port": {"guest_requests": guest.requests, "stock_path": guest.port,
                               "stale_ack_rejected": True, "short_write_not_repeated": True,

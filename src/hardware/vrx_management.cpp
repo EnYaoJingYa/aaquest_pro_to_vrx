@@ -2,18 +2,23 @@
 #include <time.h>
 
 namespace vrx {
-void ManagementWindow::begin(uint64_t token, uint64_t now, uint64_t removal) {
+bool ManagementWindow::begin(uint64_t token, uint64_t now, uint64_t removal, uint64_t duration) {
     std::lock_guard guard(lock);
+    // Polling may finish before the stock client asks for its receipt.
+    if (token && operation && !disposed && !consumed && (now < started || now - started < window))
+        return false;
+    window = duration;
     operation = token;
     started = now;
     completed = 0;
     target = removal;
     candidate = {};
     claimed = disposed = scanned = consumed = false;
+    return true;
 }
 
 void ManagementWindow::clear() {
-    begin(0, 0, 0);
+    begin(0, 0, 0, 0);
 }
 
 bool ManagementWindow::cancelled() {
@@ -49,7 +54,7 @@ bool ManagementWindow::expired() const {
     timespec time{};
     if (clock_gettime(CLOCK_MONOTONIC, &time) != 0 || time.tv_sec < 0) return true;
     const uint64_t now = uint64_t(time.tv_sec) * 1'000'000'000 + time.tv_nsec;
-    return now < started || now < completed || now - started >= kPairWindowNs;
+    return now < started || now < completed || now - started >= window;
 }
 
 uint64_t ManagementWindow::claim() {
