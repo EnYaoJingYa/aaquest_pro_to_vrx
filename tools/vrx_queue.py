@@ -6,6 +6,7 @@ import errno
 import hashlib
 import io
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -443,6 +444,26 @@ class QueueGuest(Guest):
         return super().syscall(number, a, b, c, d, e, f)
 
 
+def management_libraries(sources: Sources, files: dict[str, bytes]) -> None:
+    """Load the Pro CMS wrapper into the isolated Android probe only."""
+    from vrx_abi import needed
+
+    existing = {Path(path).name for path in files}
+    pending = ["libvrsensors-hidlwrapper.so"]
+    while pending:
+        name = pending.pop()
+        if name in existing:
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9_.+@-]+\.so", name):
+            raise ValueError("Unexpected v74 controller dependency")
+        path = "/lib64/" + name
+        ext = name in {"libvrsensors-hidlwrapper.so", "libosutils.so", "libimagebuffer.so", "libeventflaghelper.so"}
+        data = sources.read(PRO, "system_ext" if ext else "system", path if ext else "/system" + path)
+        files["/system" + path] = data
+        existing.add(name)
+        pending.extend(needed(data))
+
+
 def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                    replies: tuple, command: bytes, calibration_inputs: bytes) -> tuple[dict, bytes, list[bytes]]:
     includes = headers(sources, work)
@@ -470,8 +491,19 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
     for path, data in files.items():
         (work / Path(path).name).write_bytes(data)
     files.update(bionic(sources))
+    # The wrapper needs platform libfmq check/errorWriteLog, libbinder needs
+    # the platform RefBase API and libosutils uses the platform fmt exports.
+    # Never use these to resolve the vendor-side executable.
+    platform = dict(files)
+    for name in ("libfmq", "libutils", "libbase", "libhidlbase"):
+        path = "/system/lib64/" + name + ".so"
+        platform[path] = sources.read(PRO, "system", path)
+    management_libraries(sources, platform)
+    wrapper = "libvrsensors-hidlwrapper.so"
+    (work / wrapper).write_bytes(platform["/system/lib64/" + wrapper])
 
     binary = work / Path(PROGRAM).name
+    cms_binary = work / "vrx-management-probe"
     tools = ndk.SDK / ndk.LLVM / "bin"
     args = [tools / "clang++.exe", "--target=aarch64-linux-android30", "-std=c++20", "-O2",
             "-Wall", "-Wextra", "-Werror", "-fno-rtti", "-nostdinc++", "-nostdlib++",
@@ -490,6 +522,8 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
     for output, inputs in (
         (library, ["-fPIC", "-shared", "-Wl,-soname," + library.name, *objects]),
         (binary, ["-fPIE", "-pie", Path(__file__).with_name("vrx_button_probe.cpp"), library]),
+        (cms_binary, ["-fPIE", "-pie", "-DQUEST_CMS_CLIENT", Path(__file__).with_name("vrx_button_probe.cpp"),
+                      library, "-l:" + wrapper]),
     ):
         subprocess.run([*args, *inputs, *links, "-o", output], cwd=work, check=True, timeout=300,
                        env=dict(os.environ, TMP=str(work), TEMP=str(work)))
@@ -497,40 +531,54 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
     management_slots = check_dispatch(tools, library, transport, "ControllerManagementClient", MANAGEMENT_METHODS)
     streaming_slots = check_dispatch(tools, library, transport, "ControllerStreamingClient", STREAMING_METHODS)
     files["/system/lib64/" + library.name] = library.read_bytes()
-    files[PROGRAM] = binary.read_bytes()
+    platform["/system/lib64/" + library.name] = library.read_bytes()
     hands = [[state + raw for channel, raw, _, state in fixtures if channel == side] for side in (0, 1)]
     samples = b"".join(left + right for left, right in zip(*hands, strict=True))
     configs, slots = stream_configs(sources)
-    guest = QueueGuest(files, samples, replies, command, sources.read(BOARD, "vendor", PRODUCER))
     requests, foreground = stock_pair_requests(sources)
-    guest.fd[85] = File("/pair-requests", requests)
-    guest.fd[95] = File("/calibration-inputs", calibration_inputs)
-    guest.fd[8] = File("/stream-configs", configs)
-    try:
-        status = guest.run([])
-        if guest.fd[85].pos != len(requests):
-            raise ValueError(f"Missing foreground pairing requests, status {status}")
-        if guest.fd[95].pos != len(calibration_inputs) or len(guest.calibrations) != 2:
-            raise ValueError(f"Incomplete calibration responses, status {status}")
-        if not guest.binder_initialized:
-            raise ValueError(f"v74 Binder initialization failed, status {status}")
-        if "/system/lib64/" + TRANSPORT not in guest.opened:
-            raise ValueError(f"Missing v74 controller transport, status {status}")
-        if any("/system" + path not in guest.opened for path in nordic_libs):
-            raise ValueError(f"Factory Nordic dependencies not loaded, status {status}")
-        if (guest.locked is not None or guest.transactions or guest.requests != 96 or
-                guest.loop_posts != [[0, 0], [3, 37], [0, 1], [0, 1]] or
-                guest.ring_updates != [1, 1, 0, 0, 1]):
-            raise ValueError(f"Receiver discovery failed at step {status}, requests {guest.requests}, loop {guest.loop_posts}")
-        if guest.wakes != len(fixtures) + 2 or guest.state_wakes != 15 or guest.imu_wakes != len(fixtures) + 2:
-            raise ValueError(f"Wakes {guest.wakes}/{guest.state_wakes}/{guest.imu_wakes}, probe status {status}")
-        if guest.fd[8].pos != len(configs):
-            raise ValueError("Incomplete v74 stream setup")
-        if status or guest.fd[5].pos != len(samples) or "/system/lib64/libfmq.so" not in guest.opened:
-            raise ValueError(f"Queue probe failed at step {status}")
-    except Exception:
-        print(list(guest.trace), guest.stderr[-600:])
-        raise
+    producer = sources.read(BOARD, "vendor", PRODUCER)
+
+    def replay(runtime, program):
+        runtime[PROGRAM] = program.read_bytes()
+        guest = QueueGuest(runtime, samples, replies, command, producer)
+        guest.fd[85] = File("/pair-requests", requests)
+        guest.fd[95] = File("/calibration-inputs", calibration_inputs)
+        guest.fd[8] = File("/stream-configs", configs)
+        try:
+            status = guest.run([])
+            if status and b"CANNOT LINK EXECUTABLE" in guest.stderr:
+                raise ValueError(f"Android could not link {program.name}: {guest.stderr[-360:]!r}")
+            if ("/system/lib64/" + wrapper in guest.opened) != (program == cms_binary):
+                raise ValueError("Unexpected stock management wrapper selection")
+            if guest.fd[85].pos != len(requests):
+                raise ValueError(f"Missing foreground pairing requests, status {status}")
+            if guest.fd[95].pos != len(calibration_inputs) or len(guest.calibrations) != 2:
+                raise ValueError(f"Incomplete calibration responses, status {status}")
+            if not guest.binder_initialized:
+                raise ValueError(f"v74 Binder initialization failed, status {status}")
+            if "/system/lib64/" + TRANSPORT not in guest.opened:
+                raise ValueError(f"Missing v74 controller transport, status {status}")
+            if any("/system" + path not in guest.opened for path in nordic_libs):
+                raise ValueError(f"Factory Nordic dependencies not loaded, status {status}")
+            if (guest.locked is not None or guest.transactions or guest.requests != 96 or
+                    guest.loop_posts != [[0, 0], [3, 37], [0, 1], [0, 1]] or
+                    guest.ring_updates != [1, 1, 0, 0, 1]):
+                raise ValueError(f"Receiver discovery failed at step {status}, requests {guest.requests}, loop {guest.loop_posts}")
+            if guest.wakes != len(fixtures) + 2 or guest.state_wakes != 15 or guest.imu_wakes != len(fixtures) + 2:
+                raise ValueError(f"Wakes {guest.wakes}/{guest.state_wakes}/{guest.imu_wakes}, probe status {status}")
+            if guest.fd[8].pos != len(configs):
+                raise ValueError("Incomplete v74 stream setup")
+            if status or guest.fd[5].pos != len(samples) or "/system/lib64/libfmq.so" not in guest.opened:
+                raise ValueError(f"Queue probe failed at step {status}")
+        except Exception:
+            print(list(guest.trace), guest.stderr[-600:])
+            raise
+        return guest
+
+    guest = replay(files, binary)
+    cms_guest = replay(platform, cms_binary)
+    if guest.pair_receipts != cms_guest.pair_receipts:
+        raise ValueError("Vendor and system pairing candidates differ")
     from vrx_discovery import verify_lists
 
     catalog = verify_lists(sources, guest.catalog)
@@ -568,6 +616,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                         "library_sha256": hashlib.sha256(library.read_bytes()).hexdigest()},
             "management": {"dispatch": management_slots, "local_transactions": [2, 3, 4, 5, 6],
                            "receipt_consumed_once": True, "client_disposal_cancels": True,
+                           "stock_wrapper_calls": ["construct", "scan", "pair", "unpair", "dispose"],
                            "unscoped_claim_rejected": True, "absent_owner_cancels_before_write": True,
                            "timeout_status": 1, "maintenance_rejected": True,
                            "remote_binder": False, "firmware_transfer": False},

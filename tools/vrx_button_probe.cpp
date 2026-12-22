@@ -8,6 +8,39 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <cstring>
+#include <vector>
+
+#ifdef QUEST_CMS_CLIENT
+// v74 allocates 24 bytes at 0x68c84 and passes the non-null strong
+// reference indirectly at 0x68cc4. Keep these ABI declarations local to
+// the probe. No private wrapper definitions enter the board library.
+namespace quest_v74 {
+struct alignas(8) Object { unsigned char bytes[24]; };
+using Candidates = std::vector<vrx::sensors::AdvertisingControllerInfo>;
+using Client = android::sp<vrx::sensors::IControllerManagementClient>;
+using Status = vrx::sensors::ManagementResult;
+static_assert(sizeof(Client) == 8 && sizeof(Candidates) == 24);
+
+#define VRX_MANAGER "_ZN3OVR7Sensors11HidlWrapper26ControllerManagementClient"
+void construct(Object*, Client*) asm(VRX_MANAGER "C1EN3gsl8not_nullIN7android2spIN6vendor6oculus8hardware7sensors4V1_027IControllerManagementClientEEEEE");
+void destroy(Object*) asm(VRX_MANAGER "D1Ev");
+Candidates scan(Object*) asm(VRX_MANAGER "25getAdvertisingControllersEv");
+Status pair(Object*, uint64_t) asm(VRX_MANAGER "14pairControllerENS0_14ControllerAddrE");
+Status unpair(Object*, uint64_t) asm(VRX_MANAGER "16unpairControllerENS0_14ControllerAddrE");
+#undef VRX_MANAGER
+
+struct Wrapper {
+    Object object{};
+    explicit Wrapper(Client client) {
+        if (!client) _exit(172);
+        construct(&object, &client);
+    }
+    ~Wrapper() { destroy(&object); }
+    Wrapper(const Wrapper&) = delete;
+    Wrapper& operator=(const Wrapper&) = delete;
+};
+}  // namespace quest_v74
+#endif
 
 namespace {
 using namespace vrx;
@@ -570,6 +603,10 @@ int pairing_lifecycle(const std::shared_ptr<NordicSession>& session, sensors::IC
         if (!advertising(background) || !manager(provider)->dispose().isOk() || !attach()) return 163;
         auto client = active;
         if (!advertising(client)) return 164;
+#ifdef QUEST_CMS_CLIENT
+        quest_v74::Wrapper stock(client);
+        if (!quest_v74::scan(&stock.object).empty()) return 177;
+#endif
         // Open, ACK, interval, unbound, then read back address and serial.
         if (!steps(3, P::waiting) || id(c) || !scan() || tick() != P::waiting || id(c) ||
             !scan() || !steps(3, P::waiting) || !id(c)) return 152;
@@ -585,10 +622,19 @@ int pairing_lifecycle(const std::shared_ptr<NordicSession>& session, sensors::IC
             !managementCommand(client, 3, address, Response::error) ||
             !managementCommand(client, 4, address, Response::error) ||
             !managementCommand(client, 6, address, Response::error) ||
-            !managementCommand(client, 5, address ^ (1ULL<<48), Response::error) ||
-            !managementCommand(client, 5, address, Response::success) ||
-            !managementCommand(client, 5, address, Response::error) ||
-            !advertising(client)) return 160;
+            !managementCommand(client, 5, address ^ (1ULL<<48), Response::error)) return 160;
+#ifdef QUEST_CMS_CLIENT
+        if (quest_v74::pair(&stock.object, address ^ (1ULL<<48)) != Response::error) return 178;
+        const auto candidates = quest_v74::scan(&stock.object);
+        if (candidates.size() != 1 || candidates[0].address.value != address ||
+            candidates[0].type != 1 || candidates[0].capabilities != (c ? 0x250u : 0x260u) ||
+            memcmp(candidates[0].serial, owner.receiver().serial[c], 13)) return 173;
+        if (quest_v74::pair(&stock.object, address) != Response::success ||
+            !quest_v74::scan(&stock.object).empty()) return 174;
+#else
+        if (!managementCommand(client, 5, address, Response::success)) return 174;
+#endif
+        if (!managementCommand(client, 5, address, Response::error) || !advertising(client)) return 175;
         previous = client;
         if (owner.beginPair(request, ++token, now, budget) != P::waiting || !attach() || !steps(3, P::wake) ||
             !advertising(manager(provider)) ||
@@ -603,17 +649,30 @@ int pairing_lifecycle(const std::shared_ptr<NordicSession>& session, sensors::IC
             !steps(4, P::waiting) || !id(c) || !scan() || tick() != P::forgotten ||
             id(c) || id(c ^ 1) != other || !clock()) return 155;
         auto client = active;
-        if (!managementCommand(manager(provider), 6, address, Response::error) || !advertising(client) || !managementCommand(client, 5, address, Response::error) ||
-            !managementCommand(client, 6, address + 1, Response::error) ||
-            !managementCommand(client, 6, address, Response::success) ||
-            !managementCommand(client, 6, address, Response::error)) return 165;
+        if (!managementCommand(manager(provider), 6, address, Response::error) ||
+            !advertising(client) || !managementCommand(client, 5, address, Response::error) ||
+            !managementCommand(client, 6, address + 1, Response::error)) return 165;
+#ifdef QUEST_CMS_CLIENT
+        quest_v74::Wrapper stock(client);
+        if (quest_v74::unpair(&stock.object, address + 1) != Response::error ||
+            quest_v74::unpair(&stock.object, address) != Response::success) return 179;
+#else
+        if (!managementCommand(client, 6, address, Response::success)) return 179;
+#endif
+        if (!managementCommand(client, 6, address, Response::error)) return 180;
     }
 
     // Cancel during preflight, then with an open command still in flight.
     if (owner.beginPair(right, ++token, now, budget) != P::waiting ||
         !advertising(manager(provider)) || tick() != P::cancelled || takeManagementClient(session, token) ||
         owner.beginPair(right, ++token, now, budget) != P::waiting || !attach() ||
-        !active->dispose().isOk() || tick() != P::cancelled ||
+        !active) return 176;
+#ifdef QUEST_CMS_CLIENT
+    { quest_v74::Wrapper abandoned(active); }
+#else
+    if (!active->dispose().isOk()) return 181;
+#endif
+    if (tick() != P::cancelled ||
         owner.beginPair(right, ++token, now, budget) != P::waiting || !attach() || tick() != P::waiting ||
         tick(true) != P::waiting || !steps(3, P::cancelled) || !advertising(manager(provider)) || id(1)) return 156;
     if (owner.beginPair(companion, ++token, now, budget) != P::waiting || !attach() ||
