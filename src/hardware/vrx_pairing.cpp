@@ -39,22 +39,30 @@ ResultCode failure(IO result) {
 }
 }  // namespace
 
+bool NordicSession::accepts(const PairRequest& request) {
+    // A channel-only bind must not weaken an address or serial filter.
+    return channel(request.slot) < 2 && request.timeout_ms > 0 && request.timeout_ms <= INT32_MAX &&
+           request.address == -1 && !request.serial_bytes && (request.model == -1 || request.model == 1);
+}
+
+NordicSession::PairResult NordicSession::prepareForeground(const PairRequest& request, uint64_t removal,
+                                                            uint64_t token, uint64_t now,
+                                                            uint64_t query_ns, uint64_t window_ns) {
+    if (!window_ns || window_ns > kPairWindowNs || (!removal && !accepts(request))) return PairResult::invalid;
+    return prepare(channel(request.slot), removal, token, now, query_ns, window_ns);
+}
+
 NordicSession::PairResult NordicSession::beginPair(const PairRequest& request, uint64_t token,
                                                    uint64_t now, uint64_t query_ns) {
-    // S1154 selects only a channel. An address/serial-restricted scan
-    // must not turn into a physical bind to whichever device replies first.
-    if (request.timeout_ms <= 0 || request.timeout_ms > INT32_MAX ||
-        request.address != -1 || request.serial_bytes ||
-        (request.model != -1 && request.model != 1)) return PairResult::invalid;
     const uint64_t requested = uint64_t(request.timeout_ms) * 1'000'000;
-    return prepare(channel(request.slot), 0, token, now, query_ns,
-                   requested < kPairWindowNs ? requested : kPairWindowNs);
+    return prepareForeground(request, 0, token, now, query_ns,
+                             requested < kPairWindowNs ? requested : kPairWindowNs);
 }
 
 NordicSession::PairResult NordicSession::forget(QuestSlot slot, uint64_t id, uint64_t token,
                                                  uint64_t now, uint64_t query_ns) {
     if (!id) return PairResult::invalid;
-    return prepare(channel(slot), id, token, now, query_ns, kPairWindowNs);
+    return prepareForeground({slot}, id, token, now, query_ns, kPairWindowNs);
 }
 
 NordicSession::PairResult NordicSession::prepare(unsigned c, uint64_t expected, uint64_t token,

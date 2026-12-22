@@ -61,6 +61,7 @@ class ManagementWindow final {
     using Status = ::vendor::oculus::hardware::sensors::V1_0::ManagementResult;
 public:
     bool claim(uint64_t token);
+    Status available(uint64_t token);
     bool scan(uint64_t token, Candidate& record);
     Status confirm(uint64_t token, uint64_t address, bool remove);
     void dispose(uint64_t token);

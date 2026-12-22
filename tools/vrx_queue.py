@@ -219,6 +219,11 @@ class QueueGuest(Guest):
         self.transactions.extend(idle + idle + idle + control(3, 1, empty) + control(25, 1) + idle)
         self.transactions.extend(idle + control(3, 0) + control(25, 0) + idle)
         self.transactions.extend(idle + idle + control(3, 0, pairing[4, 0][1]) + control(25, 0) + idle)
+        # A complete foreground remote request and removal. Disallowed,
+        # abandoned and expired actions before this point must produce no IO.
+        bound_right = query(2, 1)
+        self.transactions.extend(idle + idle + control(3, 1) + bound_right + control(25, 1) +
+                                 bound_right + bound_right + control(4, 1) + idle)
         self.loop_posts = []
         self.loop_mode = None
         self.fd[90] = File("/dev/nordic-ring", struct.pack("<ii", -1, -1) + bytes(512000))
@@ -499,6 +504,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
         path = "/system/lib64/" + name + ".so"
         platform[path] = sources.read(PRO, "system", path)
     management_libraries(sources, platform)
+    platform["/system/lib64/" + TRANSPORT] = sources.read(PRO, "system_ext", "/lib64/" + TRANSPORT)
     wrapper = "libvrsensors-hidlwrapper.so"
     (work / wrapper).write_bytes(platform["/system/lib64/" + wrapper])
 
@@ -512,7 +518,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
     objects = [SOURCE / "vrx_queue_signal.cpp", SOURCE / "vrx_state_queue.cpp",
                SOURCE / "vrx_controller_catalog.cpp", SOURCE / "vrx_controller_clients.cpp",
                SOURCE / "vrx_hand_imu_queue.cpp", SOURCE / "vrx_identity_port.cpp", SOURCE / "vrx_pairing.cpp",
-               SOURCE / "vrx_management.cpp",
+               SOURCE / "vrx_management.cpp", SOURCE / "vrx_pair_channel.cpp",
                SOURCE / "vrx_button_queue.cpp", SOURCE / "vrx_nordic_session.cpp",
                SOURCE / "vrx_controller_provider.cpp", SOURCE / "vrx_controller_calibration.cpp",
                SOURCE / "vrx_calibration_reply.cpp", SOURCE / "vrx_receiver_loop.cpp"]
@@ -560,7 +566,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                 raise ValueError(f"Missing v74 controller transport, status {status}")
             if any("/system" + path not in guest.opened for path in nordic_libs):
                 raise ValueError(f"Factory Nordic dependencies not loaded, status {status}")
-            if (guest.locked is not None or guest.transactions or guest.requests != 96 or
+            if (guest.locked is not None or guest.transactions or guest.requests != 111 or
                     guest.loop_posts != [[0, 0], [3, 37], [0, 1], [0, 1]] or
                     guest.ring_updates != [1, 1, 0, 0, 1]):
                 raise ValueError(f"Receiver discovery failed at step {status}, requests {guest.requests}, loop {guest.loop_posts}")
@@ -620,6 +626,10 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                            "unscoped_claim_rejected": True, "absent_owner_cancels_before_write": True,
                            "timeout_status": 1, "maintenance_rejected": True,
                            "remote_binder": False, "firmware_transfer": False},
+            "pair_channel": {"caller_domain": "cms_app", "caller_uid": 1000, "request_pid_bound": True,
+                             "single_collection": True, "drop_before_io": True, "queue_time_counted": True,
+                             "binder_handle_roundtrip": True, "peer_metadata_simulated": True,
+                             "registered": False, "kernel_ipc": False},
             "foreground_pairing": foreground,
             "pair_filter": inspect_pair_filter(sources, guest.pair_receipts),
             "pairing": {"first_pair_order": [1, 0], "confirmed_forget_order": [0, 1],

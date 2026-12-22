@@ -2,6 +2,7 @@
 #include "vrx_controller_clients.h"
 #include "vrx_calibration_reply.h"
 #include "vrx_controller_provider.h"
+#include "vrx_pair_channel.h"
 #include "vrx_receiver_loop.h"
 #include <hidl/HidlBinderSupport.h>
 #include <hwbinder/IInterface.h>
@@ -548,6 +549,107 @@ bool advertising(const Manager& client, uint64_t key = 0) {
     return !rc && calls == 1 && ok;
 }
 
+// The guest has no kernel Binder driver. Supply peer metadata at the
+// dispatch boundary only. The production entry point always reads hwbinder.
+struct LocalCaller final : android::hardware::BHwBinder {
+    android::sp<pairing::Endpoint> endpoint;
+    pairing::Peer peer{1000, 321, "u:r:cms_app:s0"};
+    explicit LocalCaller(pairing::Endpoint* e) : endpoint(e) {}
+    android::status_t onTransact(uint32_t op, const pairing::Parcel& data, pairing::Parcel* reply,
+                                 uint32_t, TransactCallback) override {
+        return endpoint->dispatch(peer, op, data, *reply);
+    }
+};
+
+int foreground_channel(const std::shared_ptr<NordicSession>& session, pairing::Request right, uint64_t now) {
+    using namespace pairing;
+    using P = NordicSession::PairResult;
+    using R = IdentityPort::Result;
+    constexpr uint64_t budget = 2'000'000'000;
+    auto clock = [&] { return write(86, &now, sizeof(now)) == sizeof(now); };
+    sp<Channel> channel = new Channel(session);
+    sp<LocalCaller> front = new LocalCaller(channel.get());
+    sp<IBinder> ticket, extra;
+    if (!clock() || !channel->isRequestingSid() || submit(channel, right, ticket) != android::PERMISSION_DENIED)
+        return 182;
+    for (auto peer : {pairing::Peer{1000, 321, nullptr}, pairing::Peer{1000, 321, "u:r:system_app:s0"},
+                      pairing::Peer{1000, 0, "u:r:cms_app:s0"}, pairing::Peer{10001, 321, "u:r:cms_app:s0"}}) {
+        front->peer = peer;
+        if (submit(front, right, ticket) != android::PERMISSION_DENIED || ticket) return 183;
+    }
+    front->peer = {1000, 321, "u:r:cms_app:s0"};
+    auto restricted = right;
+    restricted.address = 42;
+    if (submit(front, restricted, ticket) != android::BAD_VALUE ||
+        forget(front, right.slot, 0, ticket) != android::BAD_VALUE ||
+        channel->advance(budget) != P::stale) return 184;
+    if (submit(front, right, ticket) || submit(front, right, extra) != android::WOULD_BLOCK) return 185;
+    ticket.clear();
+    if (channel->advance(budget) != P::cancelled) return 186;
+
+    sp<LocalCaller> action;
+    auto accept = [&] {
+        if (!ticket || !ticket->localBinder()) return false;
+        action = new LocalCaller(static_cast<Endpoint*>(ticket->localBinder()));
+        ticket.clear();
+        return action->endpoint->isRequestingSid();
+    };
+    P result;
+    Client client;
+    if (submit(front, right, ticket) || !accept()) return 187;
+    action->peer.pid++;
+    if (collect(action, result, client) != android::PERMISSION_DENIED ||
+        cancel(action) != android::PERMISSION_DENIED) return 188;
+    action->peer.pid--;
+    if (collect(action, result, client) || result != P::waiting || client ||
+        cancel(action) || channel->advance(budget) != P::cancelled) return 189;
+    if (submit(front, right, ticket) || !accept()) return 190;
+    now += 60'000'000'000;
+    if (!clock() || channel->advance(budget) != P::timed_out ||
+        collect(action, result, client) || result != P::timed_out || client) return 191;
+    if (session->discover(3, 0, now, budget) != R::waiting ||
+        session->poll(++now) != R::complete) return 192;
+    const uint64_t address = 0x020000000004;
+    for (bool remove : {false, true}) {
+        if (!clock() || (remove ? forget(front, right.slot, address, ticket) : submit(front, right, ticket)) ||
+            !accept()) return 193;
+        auto expected = remove ? P::forgotten : P::paired;
+        auto state = P::waiting;
+        for (int i = 0; i < 18 && state == P::waiting; ++i) {
+            if (collect(action, result, client) || result != P::waiting || client) return 194;
+            if (remove && i == 3 && cancel(action) != android::INVALID_OPERATION) return 202;
+            now += 100'000'000;
+            if (!clock()) return 195;
+            state = channel->advance(budget);
+        }
+        if (state != expected || collect(action, result, client) || result != expected || !client) return 196;
+        Client duplicate;
+        if (collect(action, result, duplicate) != android::INVALID_OPERATION || duplicate) return 197;
+        action.clear();
+#ifdef QUEST_CMS_CLIENT
+        quest_v74::Wrapper stock(client);
+        if (remove) {
+            if (quest_v74::unpair(&stock.object, address) != Response::success) return 198;
+        } else {
+            const auto list = quest_v74::scan(&stock.object);
+            if (list.size() != 1 || list[0].address.value != address ||
+                quest_v74::pair(&stock.object, address) != Response::success) return 199;
+        }
+#else
+        if (!remove) {
+            bool seen = false;
+            auto rc = client->getAdvertisingControllers([&](const auto& list) {
+                seen = list.size() == 1 && list[0].address.value == address;
+            });
+            if (!rc.isOk() || !seen) return 200;
+        }
+        if (!managementCommand(client, remove ? 6 : 5, address, Response::success)) return 201;
+#endif
+        client.clear();
+    }
+    return 0;
+}
+
 int pairing_lifecycle(const std::shared_ptr<NordicSession>& session, sensors::IControllerProvider& provider) {
     NordicSession& owner = *session;
     using P = NordicSession::PairResult;
@@ -690,7 +792,7 @@ int pairing_lifecycle(const std::shared_ptr<NordicSession>& session, sensors::IC
         owner.beginPair(left, ++token, now, budget) != P::waiting || !attach() || tick() != P::waiting ||
         tick() != P::bad_reply || !owner.pairing() || owner.resume() != S::busy ||
         !steps(3, P::bad_reply) || owner.pairing()) return 159;
-    return 0;
+    return foreground_channel(session, right, now);
 }
 
 int receiver_lifecycle() {

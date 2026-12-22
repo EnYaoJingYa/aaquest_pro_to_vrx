@@ -64,6 +64,12 @@ bool ManagementWindow::claim(uint64_t token) {
     return true;
 }
 
+ManagementWindow::Status ManagementWindow::available(uint64_t token) {
+    std::lock_guard guard(lock);
+    if (!current(token) || !completed) return Status::error;
+    return expired() ? Status::timeout : Status::success;
+}
+
 bool ManagementWindow::scan(uint64_t token, Candidate& record) {
     std::lock_guard guard(lock);
     record = {};

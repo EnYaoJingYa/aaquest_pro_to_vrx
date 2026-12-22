@@ -4,6 +4,7 @@
 #include "vrx_management.h"
 
 namespace vrx {
+namespace pairing { class Channel; }
 // Private to the control thread. Never accept addresses, function pointers
 // or memory mappings from the Quest-facing Binder interface.
 struct NordicApi {
@@ -61,6 +62,7 @@ public:
         uint64_t serial_bytes = 0;
         int64_t timeout_ms = 0;
     };
+    static bool accepts(const PairRequest& request);
     PairResult beginPair(const PairRequest& request, uint64_t token, uint64_t now, uint64_t query_ns);
     PairResult forget(QuestSlot slot, uint64_t controller_id, uint64_t token,
                       uint64_t now, uint64_t query_ns);
@@ -79,6 +81,9 @@ public:
                 Dispatch& report);
 
 private:
+    friend class pairing::Channel;
+    PairResult prepareForeground(const PairRequest& request, uint64_t removal, uint64_t token,
+                                 uint64_t now, uint64_t query_ns, uint64_t window_ns);
     NordicSession(NordicApi driver, std::unique_ptr<IdentityPort> owner, void* mapping)
         : api(driver), port(std::move(owner)), base(mapping) {}
     void disconnect(unsigned channel, uint64_t session);
