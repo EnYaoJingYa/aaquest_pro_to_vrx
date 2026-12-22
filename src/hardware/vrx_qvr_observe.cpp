@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -21,10 +22,24 @@ uint64_t monotonic_ms() {
     return uint64_t(now.tv_sec) * 1000u + uint64_t(now.tv_nsec) / 1000000u;
 }
 
-bool shape_ok(const NativeFrame& frame) {
-    return frame.width && frame.height &&
-           uint64_t(frame.width) * frame.height == frame.byte_count &&
-           frame.pixels && frame.byte_count;
+bool shape_ok(uint32_t width, uint32_t height, uint32_t byte_count,
+              const uint8_t* pixels, const char* format) {
+    if (!width || !height || !byte_count || !pixels) return false;
+    const __uint128_t pixels_count = __uint128_t(width) * height;
+    __uint128_t minimum = pixels_count;
+    if (format && strcasecmp(format, "yuv420") == 0) {
+        minimum = pixels_count +
+            __uint128_t((width + 1) / 2) * ((height + 1) / 2) * 2;
+    } else if (format && strcasecmp(format, "raw10") == 0) {
+        minimum = (pixels_count * 10 + 7) / 8;
+    } else if (format && strcasecmp(format, "raw12") == 0) {
+        minimum = (pixels_count * 12 + 7) / 8;
+    }
+    return __uint128_t(byte_count) >= minimum;
+}
+
+bool shape_ok(const NativeFrame& frame, const char* format) {
+    return shape_ok(frame.width, frame.height, frame.byte_count, frame.pixels, format);
 }
 
 int64_t signed_delta(uint64_t a, uint64_t b) {
@@ -37,12 +52,14 @@ int64_t signed_delta(uint64_t a, uint64_t b) {
 }
 
 void print_frame(const char* stream, const NativeFrame& frame, const Timing& timing,
-                 int timing_status, bool geometry_ok) {
+                 int timing_status, bool geometry_ok, const char* format,
+                 const char* arrangement) {
     printf("stream=%s frame=%d ts=%llu exposure_ns=%u midpoint_ns=%llu "
-           "size=%ux%u bytes=%u shape_ok=%d timing_status=%d\n",
+           "size=%ux%u bytes=%u format=%s arrangement=%s shape_ok=%d timing_status=%d\n",
            stream, frame.number, static_cast<unsigned long long>(frame.timestamp),
            timing.duration_ns, static_cast<unsigned long long>(timing.midpoint_ns),
-           frame.width, frame.height, frame.byte_count, int(geometry_ok), timing_status);
+           frame.width, frame.height, frame.byte_count, format, arrangement,
+           int(geometry_ok), timing_status);
 }
 
 int connect_and_list(Camera& camera, CameraList& list) {
@@ -79,9 +96,10 @@ int single_camera(const char* camera_name, uint32_t wanted_frames, uint32_t time
     }
     char format[64]{};
     char arrangement[64]{};
-    status = camera.Layout(format, arrangement);
+    const int layout_status = camera.Layout(format, arrangement);
     printf("camera=%s layout_format=%s arrangement=%s layout_status=%d\n",
-           camera_name, status ? "unknown" : format, status ? "unknown" : arrangement, status);
+           camera_name, layout_status ? "unknown" : format,
+           layout_status ? "unknown" : arrangement, layout_status);
 
     uint32_t acquired = 0;
     uint32_t valid = 0;
@@ -107,7 +125,7 @@ int single_camera(const char* camera_name, uint32_t wanted_frames, uint32_t time
         ++acquired;
         Timing timing{};
         const int timing_status = decode_timing(frame.timestamp, frame.exposure_metadata, &timing);
-        const bool geometry_ok = shape_ok(frame);
+        const bool geometry_ok = shape_ok(frame, layout_status ? "" : format);
         if (!timing_status && geometry_ok) {
             ++valid;
             if (!first_number) first_number = uint64_t(number);
@@ -118,7 +136,9 @@ int single_camera(const char* camera_name, uint32_t wanted_frames, uint32_t time
             ++malformed;
         }
         if (acquired <= 8 || timing_status || !geometry_ok)
-            print_frame(camera_name, frame, timing, timing_status, geometry_ok);
+            print_frame(camera_name, frame, timing, timing_status, geometry_ok,
+                        layout_status ? "unknown" : format,
+                        layout_status ? "unknown" : arrangement);
         const int released = camera.Release(number);
         if (released) {
             fprintf(stderr, "QVR release frame %d failed: %d\n", number, released);
@@ -229,7 +249,8 @@ int dual_stream(uint32_t wanted_pairs, uint32_t timeout_ms) {
         Timing at{}, bt{};
         const int ats = decode_timing(a.frame.timestamp, a.frame.exposure_metadata, &at);
         const int bts = decode_timing(b.frame.timestamp, b.frame.exposure_metadata, &bt);
-        const bool ok = !ats && !bts && shape_ok(a.frame) && shape_ok(b.frame);
+        const bool ok = !ats && !bts && shape_ok(a.frame, tl ? "" : tf) &&
+                        shape_ok(b.frame, cl ? "" : cf);
         if (ok) {
             ++valid;
             const int64_t delta = signed_delta(b.frame.timestamp, a.frame.timestamp);
@@ -245,8 +266,10 @@ int dual_stream(uint32_t wanted_pairs, uint32_t timeout_ms) {
             ++malformed;
         }
         if (pairs <= 8 || !ok) {
-            print_frame(kTracking, a.frame, at, ats, shape_ok(a.frame));
-            print_frame(kCtrlTracking, b.frame, bt, bts, shape_ok(b.frame));
+            print_frame(kTracking, a.frame, at, ats, shape_ok(a.frame, tl ? "" : tf),
+                        tl ? "unknown" : tf, tl ? "unknown" : ta);
+            print_frame(kCtrlTracking, b.frame, bt, bts, shape_ok(b.frame, cl ? "" : cf),
+                        cl ? "unknown" : cf, cl ? "unknown" : ca);
             printf("pair=%u ctrl_minus_tracking_ns=%lld\n", pairs,
                    static_cast<long long>(signed_delta(b.frame.timestamp, a.frame.timestamp)));
         }
@@ -284,11 +307,143 @@ int dual_stream(uint32_t wanted_pairs, uint32_t timeout_ms) {
     return ts || cs ? 10 : 0;
 }
 
+struct DetailObserver {
+    const char* stream = nullptr;
+    const char* format = nullptr;
+    const char* arrangement = nullptr;
+    uint32_t acquired = 0;
+    uint32_t valid = 0;
+    uint32_t malformed = 0;
+    uint64_t primary_min = UINT64_MAX, primary_max = 0;
+    uint64_t secondary_min = UINT64_MAX, secondary_max = 0;
+    uint64_t primary_ts = 0, secondary_ts = 0;
+};
+
+int detailed_callback(void* context, const NativeFrame& frame,
+                      const FrameDetails& details) noexcept {
+    (void)frame;
+    auto* observer = static_cast<DetailObserver*>(context);
+    ++observer->acquired;
+    const bool geometry_ok = shape_ok(details.width, details.height,
+                                      details.byte_count, details.pixels,
+                                      observer->format);
+    const bool timing_ok = details.exposure_duration_ns &&
+                           details.secondary_exposure_ns &&
+                           details.primary_iso > 0 && details.secondary_iso > 0;
+    const bool valid = geometry_ok && timing_ok;
+    if (valid) {
+        ++observer->valid;
+        if (details.exposure_duration_ns < observer->primary_min) {
+            observer->primary_min = details.exposure_duration_ns;
+        }
+        if (details.exposure_duration_ns > observer->primary_max) {
+            observer->primary_max = details.exposure_duration_ns;
+        }
+        if (details.secondary_exposure_ns < observer->secondary_min) {
+            observer->secondary_min = details.secondary_exposure_ns;
+        }
+        if (details.secondary_exposure_ns > observer->secondary_max) {
+            observer->secondary_max = details.secondary_exposure_ns;
+        }
+        observer->primary_ts = details.timestamp_ns;
+        observer->secondary_ts = details.secondary_timestamp_ns;
+    } else {
+        ++observer->malformed;
+    }
+    if (observer->acquired <= 8 || !valid) {
+        printf("detailed stream=%s frame=%d ts=%llu secondary_ts=%llu "
+               "primary_exposure_ns=%u primary_midpoint_ns=%llu primary_iso=%d "
+               "secondary_exposure_ns=%u secondary_iso=%d "
+               "size=%ux%u bytes=%u format=%s arrangement=%s "
+               "shape_ok=%d timing_ok=%d primary_skew_ns=%lld/%lld "
+               "secondary_skew_ns=%lld/%lld monotonic_bracket_ns=%llu..%llu\n",
+               observer->stream, details.number,
+               static_cast<unsigned long long>(details.timestamp_ns),
+               static_cast<unsigned long long>(details.secondary_timestamp_ns),
+               details.exposure_duration_ns,
+               static_cast<unsigned long long>(details.timestamp_ns +
+                                                details.exposure_duration_ns / 2),
+               details.primary_iso, details.secondary_exposure_ns,
+               details.secondary_iso, details.width, details.height,
+               details.byte_count, observer->format, observer->arrangement,
+               int(geometry_ok), int(timing_ok),
+               static_cast<long long>(details.primary_sensor_skew_ns),
+               static_cast<long long>(details.primary_output_skew_ns),
+               static_cast<long long>(details.secondary_sensor_skew_ns),
+               static_cast<long long>(details.secondary_output_skew_ns),
+               static_cast<unsigned long long>(details.monotonic_before_ns),
+               static_cast<unsigned long long>(details.monotonic_after_ns));
+    }
+    return 0;
+}
+
+int detailed_camera(const char* camera_name, uint32_t wanted_frames, uint32_t timeout_ms) {
+    if (!camera_name) return 2;
+    Camera camera;
+    CameraList list;
+    if (int status = connect_and_list(camera, list)) return status < -ENOENT ? 4 : 3;
+    int status = camera.Start(camera_name);
+    if (status) {
+        fprintf(stderr, "QVR start %s failed: %d\n", camera_name, status);
+        return 5;
+    }
+    status = camera.WaitForStart(2000);
+    if (status) {
+        fprintf(stderr, "QVR wait %s failed: %d\n", camera_name, status);
+        camera.Stop();
+        return 6;
+    }
+    char format[64]{};
+    char arrangement[64]{};
+    const int layout_status = camera.Layout(format, arrangement);
+    printf("camera=%s layout_format=%s arrangement=%s layout_status=%d\n",
+           camera_name, layout_status ? "unknown" : format,
+           layout_status ? "unknown" : arrangement, layout_status);
+    status = camera.OpenTrackingRings(camera_name);
+    if (status) {
+        fprintf(stderr, "QVR detailed rings %s unavailable: %d\n", camera_name, status);
+        camera.Stop();
+        return 6;
+    }
+    DetailObserver observer;
+    observer.stream = camera_name;
+    observer.format = layout_status ? "unknown" : format;
+    observer.arrangement = layout_status ? "unknown" : arrangement;
+    const uint64_t deadline = monotonic_ms() + timeout_ms;
+    while (observer.acquired < wanted_frames && monotonic_ms() < deadline) {
+        status = camera.ReadDetailed(detailed_callback, &observer);
+        if (status == -EAGAIN) {
+            usleep(1000);
+            continue;
+        }
+        if (status) {
+            fprintf(stderr, "QVR detailed read %s failed: %d\n", camera_name, status);
+            camera.Stop();
+            return 7;
+        }
+    }
+    const int stopped = camera.Stop();
+    printf("detailed_summary camera=%s acquired=%u valid=%u malformed=%u "
+           "primary_exposure_ns=%llu..%llu secondary_exposure_ns=%llu..%llu "
+           "primary_last_ts=%llu secondary_last_ts=%llu stop=%d\n",
+           camera_name, observer.acquired, observer.valid, observer.malformed,
+           observer.valid ? static_cast<unsigned long long>(observer.primary_min) : 0ull,
+           observer.valid ? static_cast<unsigned long long>(observer.primary_max) : 0ull,
+           observer.valid ? static_cast<unsigned long long>(observer.secondary_min) : 0ull,
+           observer.valid ? static_cast<unsigned long long>(observer.secondary_max) : 0ull,
+           static_cast<unsigned long long>(observer.primary_ts),
+           static_cast<unsigned long long>(observer.secondary_ts), stopped);
+    if (!observer.valid) return 9;
+    return stopped ? 10 : 0;
+}
+
 void usage(const char* program) {
     fprintf(stderr,
-            "usage: %s [--list] [--camera NAME] [--frames N] [--timeout-ms N]\n"
+            "usage: %s [--list] [--camera NAME] [--detailed] [--frames N] [--timeout-ms N]\n"
             "       %s --dual [--frames N] [--timeout-ms N]\n"
             "\n"
+            "Use --camera rgb|tracking|ctrl-tracking --detailed for paired\n"
+            "metadata rings; --camera rgb-left|rgb-right uses raw frames.\n"
             "The observer only acquires and releases frames; it does not write\n"
             "exposure, create FMQ transport, or register ICameraProvider.\n",
             program, program);
@@ -301,6 +456,7 @@ int main(int argc, char** argv) {
     uint32_t timeout_ms = 3000;
     bool list_only = false;
     bool dual = false;
+    bool detailed = false;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--help") == 0) {
             usage(argv[0]);
@@ -312,6 +468,10 @@ int main(int argc, char** argv) {
         }
         if (strcmp(argv[i], "--dual") == 0) {
             dual = true;
+            continue;
+        }
+        if (strcmp(argv[i], "--detailed") == 0) {
+            detailed = true;
             continue;
         }
         if (strcmp(argv[i], "--camera") == 0 && i + 1 < argc) {
@@ -339,10 +499,15 @@ int main(int argc, char** argv) {
         usage(argv[0]);
         return 2;
     }
-    if (dual && (list_only || camera_name)) {
+    if (dual && (list_only || camera_name || detailed)) {
+        usage(argv[0]);
+        return 2;
+    }
+    if (detailed && (list_only || !camera_name)) {
         usage(argv[0]);
         return 2;
     }
     return dual ? dual_stream(wanted_frames, timeout_ms)
-                : single_camera(camera_name, wanted_frames, timeout_ms);
+                : (detailed ? detailed_camera(camera_name, wanted_frames, timeout_ms)
+                            : single_camera(camera_name, wanted_frames, timeout_ms));
 }

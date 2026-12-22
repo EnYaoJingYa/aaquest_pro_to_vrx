@@ -169,6 +169,8 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
         camera_observer = fs.read("", "vendor", "/bin/vrx-camera-observe")
         camera_imports = imports.inspect(camera_observer, vendor=True)
         if (b"libqvrcamera_client.qti.so\0" not in camera_observer or
+                b"--detailed\0" not in camera_observer or
+                b"yuv420\0" not in camera_observer or
                 camera_imports["missing_libraries"] or camera_imports["unresolved"] or
                 camera_imports["name_only"]):
             raise ValueError("Incomplete read-only QVR camera observer")
@@ -178,6 +180,8 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
             "imports": camera_imports,
             "autostart": False,
             "provider_registered": False,
+            "supports_detailed": True,
+            "formats": ["y8", "raw10", "yuv420"],
             "device_access": False,
         }
         receiver = radio_inventory(fs, entries, sources)
