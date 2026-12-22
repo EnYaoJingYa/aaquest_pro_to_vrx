@@ -91,6 +91,12 @@ struct ControllerEndpoints {
                              CalibrationSource&) = 0;
 };
 
+// Local control thread only, between beginPair/forget and the first poll.
+// Hand this object to the originating request. The operation counter never
+// crosses the public controller provider interface.
+android::sp<sensors::IControllerManagementClient> takeManagementClient(
+    const std::shared_ptr<NordicSession>& session, uint64_t operation);
+
 android::sp<sensors::IControllerProvider> createControllerProvider(
     std::shared_ptr<NordicSession> session, std::shared_ptr<ControllerEndpoints> endpoints);
 }  // namespace vrx

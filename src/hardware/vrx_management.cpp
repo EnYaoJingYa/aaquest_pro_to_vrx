@@ -21,9 +21,9 @@ void ManagementWindow::clear() {
     begin(0, 0, 0, 0);
 }
 
-bool ManagementWindow::cancelled() {
+bool ManagementWindow::attached() {
     std::lock_guard guard(lock);
-    return disposed;
+    return claimed && !disposed;
 }
 
 void ManagementWindow::publish(const VrxPairedControllerInfo& hand, uint64_t now) {
@@ -57,11 +57,11 @@ bool ManagementWindow::expired() const {
     return now < started || now < completed || now - started >= window;
 }
 
-uint64_t ManagementWindow::claim() {
+bool ManagementWindow::claim(uint64_t token) {
     std::lock_guard guard(lock);
-    if (!operation || claimed || expired()) return 0;
+    if (!token || operation != token || claimed || expired()) return false;
     claimed = true;
-    return operation;
+    return true;
 }
 
 bool ManagementWindow::scan(uint64_t token, Candidate& record) {

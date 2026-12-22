@@ -135,7 +135,7 @@ NordicSession::PairResult NordicSession::pollPair(uint64_t token, uint64_t now, 
     const bool removing = pair.forgetting;
     if (pair.outcome == PairResult::waiting || pair.outcome == PairResult::paired) {
         if (now - pair.started >= pair.window) pair.outcome = PairResult::timed_out;
-        else if ((cancel || management.cancelled()) && (!removing || step == PairStep::preflight))
+        else if ((cancel || !management.attached()) && (!removing || step == PairStep::preflight))
             pair.outcome = PairResult::cancelled;
     }
     const auto pending = PairResult::waiting;
@@ -185,6 +185,9 @@ NordicSession::PairResult NordicSession::pollPair(uint64_t token, uint64_t now, 
         if (pair.outcome != pending) return finishPair(pair.outcome);
         if (!removing && id) return finishPair(PairResult::wake);
         if (removing && !same) return finishPair(PairResult::changed);
+        // Preflight can span multiple reads. Never open a pairing window
+        // or remove a controller for an abandoned foreground request.
+        if (!management.attached()) return finishPair(PairResult::cancelled);
         return sendPair(removing ? PairStep::remove : PairStep::open);
     }
     if (step == PairStep::final_scan) {

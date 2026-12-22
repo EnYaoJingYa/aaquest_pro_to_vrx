@@ -126,8 +126,8 @@ class ControllerManagementClient final : public IControllerManagementClient {
     }
 
 public:
-    explicit ControllerManagementClient(const std::shared_ptr<vrx::NordicSession>& session)
-        : owner(session), token(session->management.claim()) {}
+    ControllerManagementClient(const std::shared_ptr<vrx::NordicSession>& session, uint64_t operation)
+        : owner(session), token(operation) {}
     ~ControllerManagementClient() override { release(); }
     Return<void> dispose() override { release(); return {}; }
     Return<void> getAdvertisingControllers(Callback reply) override {
@@ -195,7 +195,9 @@ public:
     }
     Return<bool> allowDevice(const SecureDeviceInfo&) override { return false; }
     Return<sp<IControllerManagementClient>> getManagementClient() override {
-        return sp<IControllerManagementClient>(new ControllerManagementClient(session));
+        // The standard HIDL call has no request identity. It cannot take
+        // another caller's pending operation, even if it gets here first.
+        return sp<IControllerManagementClient>(new ControllerManagementClient(session, 0));
     }
     Return<sp<IControllerStreamingClient>> getStreamingClient(const sp<ISensorClient>& token) override {
         return session->clients.streamingClient(token, [&](uint64_t cookie) {
@@ -259,6 +261,12 @@ public:
 }  // namespace
 
 namespace vrx {
+android::sp<sensors::IControllerManagementClient> takeManagementClient(
+        const std::shared_ptr<NordicSession>& session, uint64_t operation) {
+    if (!session || !session->management.claim(operation)) return nullptr;
+    return new ControllerManagementClient(session, operation);
+}
+
 android::sp<sensors::IControllerProvider> createControllerProvider(
         std::shared_ptr<NordicSession> session, std::shared_ptr<ControllerEndpoints> endpoints) {
     if (!session || !session->catalog() || !endpoints) return nullptr;

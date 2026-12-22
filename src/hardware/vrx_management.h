@@ -60,7 +60,7 @@ class ManagementWindow final {
     using Candidate = ::vendor::oculus::hardware::sensors::V1_0::AdvertisingControllerInfo;
     using Status = ::vendor::oculus::hardware::sensors::V1_0::ManagementResult;
 public:
-    uint64_t claim();
+    bool claim(uint64_t token);
     bool scan(uint64_t token, Candidate& record);
     Status confirm(uint64_t token, uint64_t address, bool remove);
     void dispose(uint64_t token);
@@ -71,7 +71,7 @@ private:
     void clear();
     void publish(const VrxPairedControllerInfo& hand, uint64_t now);
     void removed(uint64_t now);
-    bool cancelled();
+    bool attached();
     bool current(uint64_t token) const;
     bool expired() const;
 

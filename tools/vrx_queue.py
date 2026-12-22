@@ -215,7 +215,7 @@ class QueueGuest(Guest):
             self.transactions.extend(old + control(3, side) + old + new + control(25, side) + new + new)
         for side, previous in ((0, 3), (1, 2)):
             self.transactions.extend(query(previous, side) + control(4, side) + query(previous ^ (1 << side), side))
-        self.transactions.extend(idle + idle + control(3, 1, empty) + control(25, 1) + idle)
+        self.transactions.extend(idle + idle + idle + control(3, 1, empty) + control(25, 1) + idle)
         self.transactions.extend(idle + control(3, 0) + control(25, 0) + idle)
         self.transactions.extend(idle + idle + control(3, 0, pairing[4, 0][1]) + control(25, 0) + idle)
         self.loop_posts = []
@@ -518,7 +518,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
             raise ValueError(f"Missing v74 controller transport, status {status}")
         if any("/system" + path not in guest.opened for path in nordic_libs):
             raise ValueError(f"Factory Nordic dependencies not loaded, status {status}")
-        if (guest.locked is not None or guest.transactions or guest.requests != 95 or
+        if (guest.locked is not None or guest.transactions or guest.requests != 96 or
                 guest.loop_posts != [[0, 0], [3, 37], [0, 1], [0, 1]] or
                 guest.ring_updates != [1, 1, 0, 0, 1]):
             raise ValueError(f"Receiver discovery failed at step {status}, requests {guest.requests}, loop {guest.loop_posts}")
@@ -568,6 +568,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                         "library_sha256": hashlib.sha256(library.read_bytes()).hexdigest()},
             "management": {"dispatch": management_slots, "local_transactions": [2, 3, 4, 5, 6],
                            "receipt_consumed_once": True, "client_disposal_cancels": True,
+                           "unscoped_claim_rejected": True, "absent_owner_cancels_before_write": True,
                            "timeout_status": 1, "maintenance_rejected": True,
                            "remote_binder": False, "firmware_transfer": False},
             "foreground_pairing": foreground,

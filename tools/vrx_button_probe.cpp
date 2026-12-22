@@ -515,7 +515,8 @@ bool advertising(const Manager& client, uint64_t key = 0) {
     return !rc && calls == 1 && ok;
 }
 
-int pairing_lifecycle(NordicSession& owner, sensors::IControllerProvider& provider) {
+int pairing_lifecycle(const std::shared_ptr<NordicSession>& session, sensors::IControllerProvider& provider) {
+    NordicSession& owner = *session;
     using P = NordicSession::PairResult;
     using Slot = NordicSession::QuestSlot;
     using R = IdentityPort::Result;
@@ -523,6 +524,13 @@ int pairing_lifecycle(NordicSession& owner, sensors::IControllerProvider& provid
     constexpr uint64_t budget = 2'000'000'000;
     uint64_t now = 14'000'000'000, token = 0;
     auto clock = [&] { return write(86, &now, sizeof(now)) == sizeof(now); };
+    Manager active;
+    auto attach = [&] {
+        if (!clock() || takeManagementClient(session, token - 1) ||
+            takeManagementClient(session, token + 1)) return false;
+        active = takeManagementClient(session, token);
+        return active && !takeManagementClient(session, token);
+    };
     Manager previous = manager(provider);
     if (!advertising(previous)) return 162;
     auto tick = [&](bool cancel = false) { return owner.pollPair(token, ++now, cancel); };
@@ -558,8 +566,9 @@ int pairing_lifecycle(NordicSession& owner, sensors::IControllerProvider& provid
             owner.pollPair(token - 1, now, true) != P::stale || owner.poll(now) != R::busy ||
             owner.discover(3, 0, now, budget) != R::busy || owner.resume() != S::busy ||
             owner.beginPair(left, token + 1, now, budget) != P::busy) return 151;
-        if (!clock()) return 163;
-        auto client = manager(provider);
+        auto background = manager(provider);
+        if (!advertising(background) || !manager(provider)->dispose().isOk() || !attach()) return 163;
+        auto client = active;
         if (!advertising(client)) return 164;
         // Open, ACK, interval, unbound, then read back address and serial.
         if (!steps(3, P::waiting) || id(c) || !scan() || tick() != P::waiting || id(c) ||
@@ -570,7 +579,8 @@ int pairing_lifecycle(NordicSession& owner, sensors::IControllerProvider& provid
             tick() != P::stale || owner.beginPair(request, token, now, budget) != P::stale) return 153;
         if (owner.beginPair(request, token + 1, now, budget) != P::busy ||
             !clock() || !advertising(previous) || !advertising(manager(provider)) ||
-            !managementCommand(client, 5, address, Response::error) ||
+            !advertising(background) || !managementCommand(background, 5, address, Response::error) ||
+            !background->dispose().isOk() || !managementCommand(client, 5, address, Response::error) ||
             !advertising(client, address) ||
             !managementCommand(client, 3, address, Response::error) ||
             !managementCommand(client, 4, address, Response::error) ||
@@ -580,7 +590,7 @@ int pairing_lifecycle(NordicSession& owner, sensors::IControllerProvider& provid
             !managementCommand(client, 5, address, Response::error) ||
             !advertising(client)) return 160;
         previous = client;
-        if (owner.beginPair(request, ++token, now, budget) != P::waiting || !steps(3, P::wake) ||
+        if (owner.beginPair(request, ++token, now, budget) != P::waiting || !attach() || !steps(3, P::wake) ||
             !advertising(manager(provider)) ||
             owner.receiver().hands[c ^ 1].request != other || id(c) != address) return 154;
     }
@@ -588,24 +598,28 @@ int pairing_lifecycle(NordicSession& owner, sensors::IControllerProvider& provid
         const unsigned c = slot == Slot::right ? 1 : 0;
         const auto other = id(c ^ 1), address = id(c);
         if (owner.forget(slot, id(c) + 1, token + 1, now, budget) != P::changed ||
-            owner.forget(slot, id(c), ++token, now, budget) != P::waiting ||
+            owner.forget(slot, id(c), ++token, now, budget) != P::waiting || !attach() ||
+            !managementCommand(active, 6, address, Response::error) ||
             !steps(4, P::waiting) || !id(c) || !scan() || tick() != P::forgotten ||
             id(c) || id(c ^ 1) != other || !clock()) return 155;
-        auto client = manager(provider);
-        if (!advertising(client) || !managementCommand(client, 5, address, Response::error) ||
+        auto client = active;
+        if (!managementCommand(manager(provider), 6, address, Response::error) || !advertising(client) || !managementCommand(client, 5, address, Response::error) ||
             !managementCommand(client, 6, address + 1, Response::error) ||
             !managementCommand(client, 6, address, Response::success) ||
             !managementCommand(client, 6, address, Response::error)) return 165;
     }
 
     // Cancel during preflight, then with an open command still in flight.
-    if (owner.beginPair(right, ++token, now, budget) != P::waiting || !clock() ||
-        !manager(provider)->dispose().isOk() || tick() != P::cancelled ||
-        owner.beginPair(right, ++token, now, budget) != P::waiting || tick() != P::waiting ||
+    if (owner.beginPair(right, ++token, now, budget) != P::waiting ||
+        !advertising(manager(provider)) || tick() != P::cancelled || takeManagementClient(session, token) ||
+        owner.beginPair(right, ++token, now, budget) != P::waiting || !attach() ||
+        !active->dispose().isOk() || tick() != P::cancelled ||
+        owner.beginPair(right, ++token, now, budget) != P::waiting || !attach() || tick() != P::waiting ||
         tick(true) != P::waiting || !steps(3, P::cancelled) || !advertising(manager(provider)) || id(1)) return 156;
-    if (owner.beginPair(companion, ++token, now, budget) != P::waiting || !steps(2, P::waiting)) return 157;
+    if (owner.beginPair(companion, ++token, now, budget) != P::waiting || !attach() ||
+        !steps(2, P::waiting)) return 157;
     if (!clock()) return 166;
-    auto timed = manager(provider);
+    auto timed = active;
     now += 15'000'000'000 - 3;
     if (!clock() || !managementCommand(timed, 5, 1, Response::error)) return 171;
     ++now;
@@ -614,7 +628,7 @@ int pairing_lifecycle(NordicSession& owner, sensors::IControllerProvider& provid
 
     // An unrelated ACK must not release the slot or become success on late drain.
     if (owner.discover(3, 0, now, budget) != R::waiting || owner.poll(++now) != R::complete ||
-        owner.beginPair(left, ++token, now, budget) != P::waiting || tick() != P::waiting ||
+        owner.beginPair(left, ++token, now, budget) != P::waiting || !attach() || tick() != P::waiting ||
         tick() != P::bad_reply || !owner.pairing() || owner.resume() != S::busy ||
         !steps(3, P::bad_reply) || owner.pairing()) return 159;
     return 0;
@@ -749,7 +763,7 @@ int receiver_lifecycle() {
         if (int failure = probe.run(mode, *owner, *provider)) return failure;
         if (!mode && owner->pause(cancel) != S::ok) return 143;
     }
-    if (int failure = pairing_lifecycle(*owner, *provider)) return failure;
+    if (int failure = pairing_lifecycle(owner, *provider)) return failure;
     owner.reset();
     return starts == 8 && stops == 8 ? 0 : 88;
 }
