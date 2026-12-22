@@ -20,6 +20,7 @@ import vrx_tracking
 import vrx_camera_modes
 import vrx_camera
 import vrx_display
+import vrx_observability
 from vrx_radio import radio_inventory
 from vrx_policy import compile_policy, inspect_mappings
 from vrx_schedule import inspect_schedule
@@ -184,6 +185,7 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
         receiver["pairing"]["scan"] = vrx_cms.inspect(fs, sources, imports)
         policy = inspect_mappings(fs, sources)
         schedule = inspect_schedule(fs)
+        observability = vrx_observability.inspect(fs, sensors, composer["selection"], schedule)
         policy.update(compile_policy(fs, sources, audit=False))
         fs.finish()
         return {
@@ -194,6 +196,7 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
             "exceeds_factory_partition": [name for name, item in fs.images.items() if item["excess_bytes"]],
             "static_properties": requirements, "controller_mode": controller, "receiver": receiver,
             "selinux": policy, "xr_scheduling": schedule,
+            "observability": observability,
             "vintf": vintf, "charger": charger, "direct_imports": services, "composer": composer,
             "sensors": sensors, "camera_provider": camera_provider,
             "tracking_clients": tracking, "tracking": tracker, "sources": sources.report(),

@@ -1,0 +1,167 @@
+{
+  "schema": 1,
+  "target": "thinkreality_vrx",
+  "signals": [
+    {
+      "name": "camera_exposure",
+      "stage": "hardware sampling",
+      "producer": "S1154 OV7251 tracking and ctrl-tracking cameras through QVR",
+      "consumer": "vrx-camera to Quest tracking, calibration and MR services",
+      "clock": "QVR session counter mapped to CLOCK_MONOTONIC through TimeAlignment",
+      "event_time": "exposure midpoint",
+      "unit": "ns",
+      "observation": [
+        "vrx-camera runtime log",
+        "/vendor/bin/vrx-camera-observe --dual"
+      ],
+      "gaps": [
+        "applied exposure and gain",
+        "actual callback latency",
+        "phase against controller ring LED"
+      ]
+    },
+    {
+      "name": "hmd_imu",
+      "stage": "hardware sampling",
+      "producer": "S1154 SSC accelerometer, gyroscope and temperature channels",
+      "consumer": "vrx-imu to Quest trackingservice and calibrationserver",
+      "clock": "SSC hardware counter paired with CLOCK_MONOTONIC receipt",
+      "event_time": "gyroscope sample time",
+      "unit": "m/s^2 and rad/s; factory unit verification pending",
+      "observation": [
+        "vrx-imu runtime log",
+        "native ARM64 FMQ and pairing replay"
+      ],
+      "gaps": [
+        "physical unit, scale and axis correction",
+        "real cross-process FMQ timing",
+        "sleep clock jump"
+      ]
+    },
+    {
+      "name": "controller_wireless",
+      "stage": "hardware sampling",
+      "producer": "S1154 Nordic SPI IRQ and shared-memory ring",
+      "consumer": "vrx-controller to Quest controller provider and pairing clients",
+      "clock": "CLOCK_BOOTTIME from the kernel interrupt converted to CLOCK_MONOTONIC",
+      "event_time": "wireless receive timestamp with original low-byte replacement",
+      "unit": "ns",
+      "observation": [
+        "/vendor/bin/vrx-nordic-observe",
+        "receiver-clock ARM64 replay"
+      ],
+      "gaps": [
+        "physical SPI interrupt visibility",
+        "real binding and packet freshness",
+        "wireless transport and batching delay"
+      ]
+    },
+    {
+      "name": "controller_ring_light",
+      "stage": "hardware sampling",
+      "producer": "Lenovo controller firmware and S1154 Nordic radio",
+      "consumer": "OV7251 ctrl-tracking exposure",
+      "clock": "firmware light schedule; phase not measured",
+      "event_time": "ring LED turn-on and turn-off",
+      "unit": "ns when measured",
+      "observation": [
+        "raw short-exposure pixels",
+        "external photodiode or high-speed camera"
+      ],
+      "gaps": [
+        "per-hand pulse start and end",
+        "exposure overlap",
+        "phase after wake or mode change"
+      ]
+    },
+    {
+      "name": "head_pose",
+      "stage": "fusion and prediction",
+      "producer": "Quest 2 trackingservice",
+      "consumer": "Quest XR compositor, Guardian and applications",
+      "clock": "tracker sample and prediction timestamps, mapped to CLOCK_MONOTONIC where available",
+      "event_time": "pose sample and predicted display time",
+      "unit": "ns and rigid pose",
+      "observation": [
+        "trackingservice runtime log",
+        "frame, map and origin identifiers"
+      ],
+      "gaps": [
+        "pose timestamp freshness",
+        "prediction target",
+        "map or origin changes"
+      ]
+    },
+    {
+      "name": "display_vsync",
+      "stage": "display timing",
+      "producer": "VRX SDE and panel VSync/scan events",
+      "consumer": "QTI composer client, SurfaceFlinger and Quest XR",
+      "clock": "CLOCK_MONOTONIC",
+      "event_time": "VSync and scan position",
+      "unit": "ns and scan line",
+      "observation": [
+        "display startup period replay",
+        "SurfaceFlinger/composer runtime trace"
+      ],
+      "gaps": [
+        "actual active mode",
+        "period change after wake",
+        "physical scan-line feedback"
+      ]
+    },
+    {
+      "name": "display_submit",
+      "stage": "display timing",
+      "producer": "SurfaceFlinger and Quest XR compositor",
+      "consumer": "vendor.qti.hardware.display.composer-service",
+      "clock": "CLOCK_MONOTONIC presentation fence and target VSync",
+      "event_time": "buffer submit, GPU completion and present fence",
+      "unit": "ns",
+      "observation": [
+        "composer runtime timeline",
+        "temporary SurfaceFlinger slice and kickoff logs"
+      ],
+      "gaps": [
+        "GPU completion timestamp",
+        "present fence versus physical scan",
+        "repeated scan attribution"
+      ]
+    },
+    {
+      "name": "panel_scan",
+      "stage": "display output",
+      "producer": "VRX SDE, panel and backlight",
+      "consumer": "left and right eyes",
+      "clock": "VSync/scan-line time plus external optical timebase",
+      "event_time": "first and last light of each eye",
+      "unit": "ns",
+      "observation": [
+        "driver trace when enabled",
+        "external photodiode or high-speed camera"
+      ],
+      "gaps": [
+        "per-eye physical scan timestamp",
+        "panel response and persistence",
+        "backlight timing"
+      ]
+    }
+  ],
+  "manual_probes": [
+    {
+      "binary": "/bin/vrx-camera-observe",
+      "mode": "read-only",
+      "autostart": false
+    },
+    {
+      "binary": "/bin/vrx-nordic-observe",
+      "mode": "read-only",
+      "autostart": false
+    }
+  ],
+  "default_off_properties": [
+    "debug.oculus.logSliceTiming",
+    "debug.oculus.logKickoffUpdates",
+    "debug.oculus.extraKickoffHeadroom"
+  ]
+}

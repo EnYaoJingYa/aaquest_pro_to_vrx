@@ -135,6 +135,8 @@ Quest 2 和 Pro v74 的 `trackingservice` 调用 `createImuSensor()`。[原厂�
 
 S1154 的 `sync_config_tracker` 与 `sync_config_rgb` 均为 1，原文件注释对应 `get_frame`。眼姿同步行被注释掉，`disp_lineptr_override_to_vsync` 为 false。头显 IMU 配置频率为 1000 Hz。配置只能说明请求方式，不代表实际频率、硬件时间原点或显示相位。以下事件以会话、物理设备和序号关联。各输入保留原计数和值域，只有测得时钟映射后才换成同一单调时间轴的纳秒。
 
+事件的机器可读清单在 [vrx-observability.json](../../device/vrx-observability.json)，由 [vrx_observability.py](../../tools/vrx_observability.py) 在 `assembly` 中校验。注册表固定 8 类信号的生产者、消费者、时钟、事件时刻、单位和观测入口；`/vendor/bin/vrx-camera-observe` 与 `/vendor/bin/vrx-nordic-observe` 必须只读、存在且不被 init 自动启动，临时 `debug.oculus.*` 追踪属性必须默认关闭。缺失的硬件相位、面板扫描和真实延迟保留为待测缺口，不用估算值填充。
+
 | 事件 | 生产者 → 消费者 | 时钟与单位、核实方式 |
 | --- | --- | --- |
 | 头显惯性采样 | VRX 传感器或 DSP → Quest 头部融合 | 硬件计数和单位待确认，记录同步点及中断的单调纳秒，对照实际角运动和曝光时段。加速度用 m/s²、角速度用 rad/s |
