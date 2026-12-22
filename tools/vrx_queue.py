@@ -166,7 +166,7 @@ class QueueGuest(Guest):
         self.locked = None
         self.requests = 0
         words = stock_requests(command)
-        states, empty, (_, left, right), serials = replies
+        states, empty, (_, left, right), serials, pairing = replies
         # Interleave reads and the exact command words produced by the original
         # library. The final write is intentionally short and never repeated.
         self.transactions = [
@@ -184,6 +184,29 @@ class QueueGuest(Guest):
         self.transactions.extend([empty, words[1], states[0]])
         self.transactions.extend(both * 2)
         self.transactions.extend([empty, words[1], states[2], words[4], right, words[16], serials[1]])
+        # No hardware commands. Request and ACK bytes come from replaying
+        # the pinned S1154 library and kernel with synthetic radio replies.
+        def query(mask, channel):
+            row = [empty, words[1], states[mask]]
+            if mask & (1 << channel):
+                row.extend([words[2 << channel], (left, right)[channel], words[8 << channel], serials[channel]])
+            return row
+
+        def control(op, side, *before_ack):
+            request, ack = pairing[op, side]
+            return [empty, request, *before_ack, ack]
+
+        idle = query(0, 0)
+        self.transactions.extend(idle)
+        for side, previous in ((1, 0), (0, 2)):
+            old = query(previous, side)
+            new = query(previous | 1 << side, side)
+            self.transactions.extend(old + control(3, side) + old + new + control(25, side) + new + new)
+        for side, previous in ((0, 3), (1, 2)):
+            self.transactions.extend(query(previous, side) + control(4, side) + query(previous ^ (1 << side), side))
+        self.transactions.extend(idle + idle + control(3, 1, empty) + control(25, 1) + idle)
+        self.transactions.extend(idle + control(3, 0) + control(25, 0) + idle)
+        self.transactions.extend(idle + idle + control(3, 0, pairing[4, 0][1]) + control(25, 0) + idle)
         self.loop_posts = []
         self.loop_mode = None
         self.fd[90] = File("/dev/nordic-ring", struct.pack("<ii", -1, -1) + bytes(512000))
@@ -433,7 +456,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
             "-Wl,--no-undefined,-z,relro,-z,now,--pack-dyn-relocs=none", *includes, "-L.", "-I", SOURCE]
     objects = [SOURCE / "vrx_queue_signal.cpp", SOURCE / "vrx_state_queue.cpp",
                SOURCE / "vrx_controller_catalog.cpp", SOURCE / "vrx_controller_clients.cpp",
-               SOURCE / "vrx_hand_imu_queue.cpp", SOURCE / "vrx_identity_port.cpp",
+               SOURCE / "vrx_hand_imu_queue.cpp", SOURCE / "vrx_identity_port.cpp", SOURCE / "vrx_pairing.cpp",
                SOURCE / "vrx_button_queue.cpp", SOURCE / "vrx_nordic_session.cpp",
                SOURCE / "vrx_controller_provider.cpp", SOURCE / "vrx_controller_calibration.cpp",
                SOURCE / "vrx_calibration_reply.cpp", SOURCE / "vrx_receiver_loop.cpp"]
@@ -466,7 +489,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
             raise ValueError(f"Missing v74 controller transport, status {status}")
         if any("/system" + path not in guest.opened for path in nordic_libs):
             raise ValueError(f"Factory Nordic dependencies not loaded, status {status}")
-        if (guest.locked is not None or guest.transactions or guest.requests != 44 or
+        if (guest.locked is not None or guest.transactions or guest.requests != 95 or
                 guest.loop_posts != [[0, 0], [3, 37], [0, 1], [0, 1]] or
                 guest.ring_updates != [1, 1, 0, 0, 1]):
             raise ValueError(f"Receiver discovery failed at step {status}, requests {guest.requests}, loop {guest.loop_posts}")
@@ -514,6 +537,10 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                         "bound_masks": [17, 1, 16, 0], "single_hand_retirement": True,
                         "mismatched_start_rejected": True, "simulated_hal": True,
                         "library_sha256": hashlib.sha256(library.read_bytes()).hexdigest()},
+            "pairing": {"first_pair_order": [1, 0], "confirmed_forget_order": [0, 1],
+                        "wake_without_binding": True, "cancel_before_and_after_write": True,
+                        "wrong_ack_blocked": True, "window_timeout_ns": 120_000_000_000,
+                        "controller_firmware_changed": False, "hardware_io": False},
             "identity_port": {"guest_requests": guest.requests, "stock_path": guest.port,
                               "stale_ack_rejected": True, "short_write_not_repeated": True,
                               "targeted_refresh": True, "hardware_io": False},

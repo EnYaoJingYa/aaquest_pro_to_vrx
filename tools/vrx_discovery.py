@@ -4,7 +4,7 @@ from __future__ import annotations
 import struct
 
 
-def stock_requests(command: bytes) -> dict[int, bytes]:
+def stock_requests(command: bytes, *, pairing: bool = False) -> dict[int, bytes]:
     """Execute S1154 query selection through the format arguments, without invoking sysfs."""
     from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
     from unicorn.arm64_const import UC_ARM64_REG_X0, UC_ARM64_REG_PC, UC_ARM64_REG_SP
@@ -27,11 +27,27 @@ def stock_requests(command: bytes) -> dict[int, bytes]:
             raise ValueError("Unexpected S1154 command format")
         return command[fmt:fmt+3] % cpu.reg_read(UC_ARM64_REG_X0 + 4)
 
+    def encode():
+        run(0x29f0, 0x2a00, {21: cpu.reg_read(UC_ARM64_REG_X0), 22: cpu.reg_read(UC_ARM64_REG_X0+1),
+                              20: cpu.reg_read(UC_ARM64_REG_X0+2)})
+        run(0x2a30, 0x2a48, {})
+        return word()
+
+    if pairing:
+        # Resolve only the two private cache slots used before write_command.
+        # Stop at its entry. The original function never opens a real file.
+        cpu.mem_write(0x4278, command[0x4278:0x4284])
+        cpu.mem_map(0x5000, 0x1000)
+        cpu.mem_write(0x5250, struct.pack("<QQQ", 0x5400, 0, 0x5404))
+        controls = {}
+        for op, entry in ((3, 0x4278), (4, 0x427c), (25, 0x4280)):
+            for side in (0, 1):
+                run(entry, 0x2980, {0: side})
+                controls[op << 8 | side] = encode()
+        return controls
+
     run(0x2f0c, 0x2f18, {})
-    run(0x29f0, 0x2a00, {21: cpu.reg_read(UC_ARM64_REG_X0), 22: cpu.reg_read(UC_ARM64_REG_X0+1),
-                          20: cpu.reg_read(UC_ARM64_REG_X0+2)})
-    run(0x2a30, 0x2a48, {})
-    words = {1: word()}
+    words = {1: encode()}
     for channel, selector in enumerate((2, 4)):
         run(0x346c, 0x34e8 if not channel else 0x3548, {20: selector, 0: 1})
         label = cpu.reg_read(UC_ARM64_REG_X0 + 1)
@@ -180,7 +196,19 @@ def kernel_replies(code: bytes, command: bytes):
                 raise ValueError("Invalid MAC not cleared")
         else:
             consume(0x7c3570)
-    return (states, empty, addresses, serials), {
+    pairing = {}
+    for key, request in stock_requests(command, pairing=True).items():
+        op, channel = divmod(key, 256)
+        wire = issue(int(request, 16))
+        if wire != bytes([0xa8, 0x80 | op, channel]):
+            raise ValueError("Unexpected S1154 pairing channel")
+        receive(wire, channel)
+        ack = consume(0x7c3458, 2)
+        if ack != b"requestType:%d ack:1\n" % op:
+            raise ValueError("Unexpected S1154 pairing ACK")
+        pairing[op, channel] = request, ack
+    return (states, empty, addresses, serials, pairing), {
+        "pairing_commands": len(pairing), "pairing_ack_has_channel": False,
         "stock_spi_requests": len(words), "cross_opcode_dropped": True,
         "cross_side_mac_visible": True, "short_payloads_cleared": 3,
         "hardware_io": False,
@@ -188,7 +216,7 @@ def kernel_replies(code: bytes, command: bytes):
 
 
 def discover(cpu, call, check, base, replies, command, replacement):
-    states, empty, (host, left, right), serials = replies
+    states, empty, (host, left, right), serials = replies[:4]
     words = stock_requests(command)
     owner, packet, data, inventory = base, base+256, base+512, base+1024
     responses = {2: left, 4: right, 8: serials[0], 16: serials[1]}

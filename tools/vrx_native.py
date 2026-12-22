@@ -459,7 +459,7 @@ def smoke(binary: Path, symbols: str, geometry: dict, implementation: bytes, rig
     def bond_state(channel):
         return struct.unpack("<QIIII", cpu.mem_read(bonds[channel], 24))
 
-    states, empty, (host, left_id, right_id), serials = replies
+    states, empty, (host, left_id, right_id), serials = replies[:4]
     cpu.mem_write(bonds[0], bytes(112))
     check(begin(1) == 0 and begin(2) == 0xfffffff9 and finish(1, states[0], 1) == 0xfffffff2 and
           all(bond_state(c)[2:] == (0, 0, 0) for c in range(2)), "cached zero is not an unbind")

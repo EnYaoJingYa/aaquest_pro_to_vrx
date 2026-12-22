@@ -41,7 +41,7 @@ NordicSession::~NordicSession() {
 
 IdentityPort::Result NordicSession::discover(uint32_t mask, uint32_t first, uint64_t now,
                                             uint64_t timeout) {
-    if (started) return IdentityPort::Result::busy;
+    if (started || pairing()) return IdentityPort::Result::busy;
     // After a suspend, a matching cached bond mask cannot prove that
     // either controller is still the same physical device.
     if (!verified && mask != 3) return IdentityPort::Result::invalid;
@@ -50,14 +50,14 @@ IdentityPort::Result NordicSession::discover(uint32_t mask, uint32_t first, uint
 }
 
 IdentityPort::Result NordicSession::poll(uint64_t now) {
-    if (started) return IdentityPort::Result::busy;
+    if (started || pairing()) return IdentityPort::Result::busy;
     const auto result = port->poll(now);
     if (result == IdentityPort::Result::complete) verified = true;
     return result;
 }
 
 NordicSession::Result NordicSession::resume() {
-    if (started || port->occupied()) return Result::busy;
+    if (started || pairing() || port->occupied()) return Result::busy;
     if (!verified || port->reconcile() != IdentityPort::Result::complete) return Result::no_inventory;
     const int bound = (receiver().hands[0].last_confirmed == kBound ? 1 : 0) |
                       (receiver().hands[1].last_confirmed == kBound ? 16 : 0);
@@ -180,6 +180,7 @@ int NordicSession::publish(unsigned channel, const VrxHandFrame& frame, const St
 }
 
 NordicSession::Result NordicSession::pause(VrxEdges (&cancel)[2]) {
+    if (pairing()) return Result::busy;
     ready = false;
     verified = false;
     for (unsigned c = 0; c < 2; ++c) {

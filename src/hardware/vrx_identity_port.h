@@ -28,6 +28,9 @@ public:
     bool occupied() const { return owner.receiver.active != kNoQuery || owner.awaiting_late; }
 
 private:
+    friend class NordicSession;
+    Result emptySlot();
+    Result submit(const char* word);
     explicit IdentityPort(int fd) : descriptor(fd) {}
     Result issue(const VrxIdentityRequest&, uint64_t now_ns);
     Result abandon(Result why);

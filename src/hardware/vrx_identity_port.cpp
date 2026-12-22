@@ -34,6 +34,15 @@ int IdentityPort::readSlot(uint8_t (&reply)[40]) {
 IdentityPort::Result IdentityPort::begin(uint32_t mask, uint32_t first, uint64_t now, uint64_t timeout) {
     if (occupied()) return Result::busy;
     if (!timeout || !mask || mask > 3 || first > 1) return Result::invalid;
+    const auto check = emptySlot();
+    if (check != Result::complete) return check;
+    VrxIdentityRequest next{};
+    if (vrx_discover(&owner, mask, first, &next) != kOk) return Result::invalid;
+    budget = timeout;
+    return issue(next, now);
+}
+
+IdentityPort::Result IdentityPort::emptySlot() {
     // Reject leftovers before assigning a new sequence. An empty slot is
     // not proof that some other issuer has no command in flight.
     uint8_t previous[40];
@@ -42,10 +51,7 @@ IdentityPort::Result IdentityPort::begin(uint32_t mask, uint32_t first, uint64_t
     constexpr char empty[] = "no need to ack\n";
     if (length != sizeof(empty)-1 || __builtin_memcmp(previous, empty, sizeof(empty)-1))
         return Result::stale_reply;
-    VrxIdentityRequest next{};
-    if (vrx_discover(&owner, mask, first, &next) != kOk) return Result::invalid;
-    budget = timeout;
-    return issue(next, now);
+    return Result::complete;
 }
 
 IdentityPort::Result IdentityPort::abandon(Result why) {
@@ -59,11 +65,15 @@ IdentityPort::Result IdentityPort::issue(const VrxIdentityRequest& next, uint64_
     // from that side before submitting a request, even on write failure.
     if (records) records->reconcile(owner);
     start = now;
-    // Only vrx_discover and vrx_discover_reply construct these nine bytes.
+    const auto result = submit(next.text);
+    return result == Result::waiting ? result : abandon(result);
+}
+
+IdentityPort::Result IdentityPort::submit(const char* word) {
     // A short write has an uncertain outcome. Never write the suffix or
     // reissue the request against an outstanding ACK.
-    if (lseek(descriptor, 0, SEEK_SET) != 0 || write(descriptor, next.text, 9) != 9)
-        return abandon(Result::io_error);
+    if (lseek(descriptor, 0, SEEK_SET) != 0 || write(descriptor, word, 9) != 9)
+        return Result::io_error;
     return Result::waiting;
 }
 

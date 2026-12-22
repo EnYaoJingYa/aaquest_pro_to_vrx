@@ -41,6 +41,18 @@ public:
     const VrxReceiver& receiver() const { return port->receiver(); }
     ControllerClients clients;
 
+    // Sole receiver owner, monotonic nanoseconds. Only the explicit Settings
+    // action may supply a nonzero identity to forget. A wake never calls it.
+    enum class PairResult {
+        waiting, paired, wake, forgotten, cancelled, timed_out, changed,
+        invalid, busy, stale, no_inventory, io_error, bad_reply
+    };
+    PairResult beginPair(unsigned channel, uint64_t token, uint64_t now, uint64_t query_ns);
+    PairResult forget(unsigned channel, uint64_t controller_id, uint64_t token,
+                      uint64_t now, uint64_t query_ns);
+    PairResult pollPair(uint64_t token, uint64_t now, bool cancel = false);
+    bool pairing() const { return pair.step != PairStep::idle; }
+
     // Start the one physical receiver. The return mask is NOT evidence of
     // a fresh sample or a per-client IControllerStreamingClient request.
     Result resume();
@@ -56,6 +68,19 @@ private:
     NordicSession(NordicApi driver, std::unique_ptr<IdentityPort> owner, void* mapping)
         : api(driver), port(std::move(owner)), base(mapping) {}
     void disconnect(unsigned channel, uint64_t session);
+    enum class PairStep { idle, preflight, open, remove, interval, readback, close, final_scan };
+    struct PairState {
+        PairStep step = PairStep::idle;
+        unsigned channel = 0;
+        uint64_t token = 0, last = 0, started = 0, sent = 0, budget = 0;
+        uint64_t expected = 0;
+        char serial[14]{};
+        PairResult outcome = PairResult::waiting;
+    } pair;
+    PairResult prepare(unsigned, uint64_t expected, uint64_t token, uint64_t now, uint64_t query_ns);
+    PairResult sendPair(PairStep step);
+    PairResult scanPair(PairStep step);
+    PairResult finishPair(PairResult result);
     NordicApi api;
     std::unique_ptr<IdentityPort> port;
     void* base;

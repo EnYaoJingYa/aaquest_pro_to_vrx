@@ -1,0 +1,176 @@
+#include "vrx_nordic_session.h"
+
+namespace vrx {
+namespace {
+using IO = IdentityPort::Result;
+using ResultCode = NordicSession::PairResult;
+
+// S1154 JoystickInterfaceManager.handleBind and handleUnbind.
+constexpr uint64_t kPollNs = 500'000'000;
+constexpr uint64_t kWindowNs = 120'000'000'000;
+
+struct Command {
+    const char* word[2];
+    const char* reply;
+};
+
+// Raw command arguments are channel numbers, not the bond mask, MAC
+// selector or optical geometry index. No caller-supplied payload.
+constexpr Command kBind{{"83000000\n", "83000001\n"}, "requestType:3 ack:1\n"};
+constexpr Command kForget{{"84000000\n", "84000001\n"}, "requestType:4 ack:1\n"};
+constexpr Command kClose{{"99000000\n", "99000001\n"}, "requestType:25 ack:1\n"};
+
+bool matches(const uint8_t* data, int bytes, const char* expected) {
+    return bytes > 0 && size_t(bytes) == __builtin_strlen(expected) &&
+           !__builtin_memcmp(data, expected, bytes);
+}
+
+ResultCode failure(IO result) {
+    if (result == IO::io_error) return ResultCode::io_error;
+    if (result == IO::timed_out || result == IO::late_discarded) return ResultCode::timed_out;
+    return ResultCode::bad_reply;
+}
+}  // namespace
+
+NordicSession::PairResult NordicSession::beginPair(unsigned c, uint64_t token, uint64_t now,
+                                                    uint64_t query_ns) {
+    return prepare(c, 0, token, now, query_ns);
+}
+
+NordicSession::PairResult NordicSession::forget(unsigned c, uint64_t id, uint64_t token,
+                                                 uint64_t now, uint64_t query_ns) {
+    if (!id) return PairResult::invalid;
+    return prepare(c, id, token, now, query_ns);
+}
+
+NordicSession::PairResult NordicSession::prepare(unsigned c, uint64_t expected, uint64_t token,
+                                                  uint64_t now, uint64_t query_ns) {
+    if (c > 1 || !token || !query_ns || query_ns > kWindowNs) return PairResult::invalid;
+    if (started || pairing() || port->occupied()) return PairResult::busy;
+    if (token <= pair.token) return PairResult::stale;
+    if (!verified) return PairResult::no_inventory;
+    const auto& r = receiver();
+    if (expected && vrx_controller_id(c, &r.hands[c]) != expected) return PairResult::changed;
+    pair = {};
+    pair.channel = c;
+    pair.token = token;
+    pair.last = pair.started = now;
+    pair.budget = query_ns;
+    pair.expected = expected;
+    if (expected) __builtin_memcpy(pair.serial, r.serial[c], sizeof(pair.serial));
+    verified = false;
+    return scanPair(PairStep::preflight);
+}
+
+NordicSession::PairResult NordicSession::finishPair(PairResult result) {
+    pair.step = PairStep::idle;
+    verified = result == PairResult::paired || result == PairResult::wake ||
+               result == PairResult::forgotten || result == PairResult::cancelled;
+    return result;
+}
+
+NordicSession::PairResult NordicSession::scanPair(PairStep step) {
+    pair.step = step;
+    const auto result = port->begin(1u << pair.channel, pair.channel, pair.last, pair.budget);
+    if (result == IO::waiting) return PairResult::waiting;
+    if (!port->occupied()) return finishPair(failure(result));
+    pair.outcome = failure(result);
+    return pair.outcome;
+}
+
+NordicSession::PairResult NordicSession::sendPair(PairStep step) {
+    const auto check = port->emptySlot();
+    if (check != IO::complete) return finishPair(failure(check));
+    const auto& cmd = step == PairStep::open ? kBind : step == PairStep::remove ? kForget : kClose;
+    pair.step = step;
+    pair.sent = pair.last;
+    if (port->submit(cmd.word[pair.channel]) != IO::waiting) {
+        // An uncertain write still owns the reply slot. Never retry it.
+        pair.outcome = PairResult::io_error;
+        return pair.outcome;
+    }
+    return PairResult::waiting;
+}
+
+NordicSession::PairResult NordicSession::pollPair(uint64_t token, uint64_t now, bool cancel) {
+    if (!pairing() || token != pair.token) return PairResult::stale;
+    if (now < pair.last) return PairResult::invalid;
+    pair.last = now;
+    const auto step = pair.step;
+    const bool removing = pair.expected && step != PairStep::close && step != PairStep::final_scan;
+    if (pair.outcome == PairResult::waiting || pair.outcome == PairResult::paired) {
+        if (now - pair.started >= kWindowNs) pair.outcome = PairResult::timed_out;
+        else if (cancel && (!removing || step == PairStep::preflight))
+            pair.outcome = PairResult::cancelled;
+    }
+    const auto pending = PairResult::waiting;
+    if (step == PairStep::interval) {
+        if (pair.outcome != pending)
+            return removing ? finishPair(pair.outcome) : sendPair(PairStep::close);
+        if (now - pair.sent < kPollNs) return pending;
+        return scanPair(PairStep::readback);
+    }
+    if (step == PairStep::open || step == PairStep::remove || step == PairStep::close) {
+        const auto& cmd = step == PairStep::open ? kBind : step == PairStep::remove ? kForget : kClose;
+        uint8_t reply[40];
+        const int n = port->readSlot(reply);
+        // The kernel prints the opcode and ACK bit only. Even a matching
+        // response has no channel or identity. Drain it before any new IO.
+        const bool expired = now - pair.sent >= pair.budget;
+        if (expired && pair.outcome != PairResult::io_error && pair.outcome != PairResult::bad_reply)
+            pair.outcome = PairResult::timed_out;
+        if (!matches(reply, n, cmd.reply)) {
+            if (matches(reply, n, "no need to ack\n")) return expired ? pair.outcome : pending;
+            pair.outcome = n < 0 ? PairResult::io_error : PairResult::bad_reply;
+            return pair.outcome;
+        }
+        if (step == PairStep::close) return scanPair(PairStep::final_scan);
+        if (step == PairStep::open && pair.outcome != pending) return sendPair(PairStep::close);
+        if (step == PairStep::remove && pair.outcome != pending) return finishPair(pair.outcome);
+        pair.step = PairStep::interval;
+        pair.sent = now;
+        return pending;
+    }
+
+    const auto result = port->poll(now);
+    if (result == IO::waiting) return pending;
+    if (result != IO::complete) {
+        if (result != IO::late_discarded) pair.outcome = failure(result);
+        if (port->occupied()) return pair.outcome;  // drain on subsequent polls
+        if (step == PairStep::readback && !removing) return sendPair(PairStep::close);
+        return finishPair(pair.outcome);
+    }
+
+    const unsigned c = pair.channel;
+    const auto& r = receiver();
+    const auto id = vrx_controller_id(c, &r.hands[c]);
+    const bool same = id == pair.expected &&
+                      !__builtin_memcmp(pair.serial, r.serial[c], sizeof(pair.serial));
+    if (step == PairStep::preflight) {
+        if (pair.outcome != pending) return finishPair(pair.outcome);
+        if (!removing && id) return finishPair(PairResult::wake);
+        if (removing && !same) return finishPair(PairResult::changed);
+        return sendPair(removing ? PairStep::remove : PairStep::open);
+    }
+    if (step == PairStep::final_scan) {
+        if (pair.outcome == PairResult::paired && !same) return finishPair(PairResult::changed);
+        return finishPair(pair.outcome);
+    }
+    if (removing) {
+        if (pair.outcome != pending) return finishPair(pair.outcome);
+        if (!id) return finishPair(PairResult::forgotten);
+        if (!same) return finishPair(PairResult::changed);
+    } else {
+        if (pair.outcome != pending) return sendPair(PairStep::close);
+        if (id) {
+            pair.expected = id;
+            __builtin_memcpy(pair.serial, r.serial[c], sizeof(pair.serial));
+            pair.outcome = PairResult::paired;
+            return sendPair(PairStep::close);
+        }
+    }
+    pair.step = PairStep::interval;
+    pair.sent = now;
+    return pending;
+}
+}  // namespace vrx
