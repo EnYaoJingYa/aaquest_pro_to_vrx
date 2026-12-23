@@ -480,14 +480,14 @@ struct Platform {
             json << R"(:{"StreamId":)" << i
                  << R"(,"Function":["InsideOutTracking"],"SensorAndLens":{)"
                  << R"("LensModelName":"liteon_ov7251","SensorModelName":"ov7251",)"
-                 << R"("Shutter":{"Type":"Global"}},"Resolution":{"Width":)"
+                 << R"("Shutter":{"Type":"Global"},"Resolution":{"Width":)"
                  << lens.width << R"(,"Height":)" << lens.height
                  << R"(},"ShotNoise":0.0,"ReadNoise":0.0,"PixelSizeMillimeter":)"
                  << limits[i].pixel_mm << R"(,"AveragePixelsPerRadian":)"
                  << (lens.focal_x + lens.focal_y) / 2.0
                  << R"(,"BitDepth":8,"DefaultProjection":)";
             write_projection(lens);
-            json << '}';
+            json << "}}";
         }
         for (size_t i = 0; i < 2; ++i) {
             const auto& lens = camera_factory::kColorLenses[i];
@@ -497,7 +497,7 @@ struct Platform {
                  << R"(,"Function":["Rgb"],"SensorAndLens":{)"
                  << R"("LensModelName":"cmk_s5kjd1sp_xr","SensorModelName":"s5kjd1sp",)"
                  << R"("Shutter":{"Type":"Rolling","ReadOutTimeSec":)"
-                 << static_cast<double>(lens.readout_ns) * 1e-9 << "}}"
+                 << static_cast<double>(lens.readout_ns) * 1e-9 << "}"
                  << R"(,"Resolution":{"Width":)" << lens.width
                  << R"(,"Height":)" << lens.height
                  << R"(},"ShotNoise":)" << lens.shot_noise
@@ -507,7 +507,7 @@ struct Platform {
                  << (lens.focal_x + lens.focal_y) / 2.0
                  << R"(,"BitDepth":8,"DefaultProjection":)";
             write_projection(lens);
-            json << '}';
+            json << "}}";
         }
         json << "}}}";
         json << '}';
