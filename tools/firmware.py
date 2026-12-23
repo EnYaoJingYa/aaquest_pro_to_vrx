@@ -20,7 +20,7 @@ import vrx_charger
 import vrx_adbd
 import vrx_camera_modes
 import vrx_tracking
-from vrx_ext4 import Filesystem, attrs, verify_tools
+from vrx_ext4 import Filesystem, attrs, symlink_attrs, verify_tools
 from vrx_policy import install_vendor_policy, install_extension_policy, remove_board_cache
 from vrx_schedule import install_groups, install_profiles
 from vrx_sources import BOARD, PRO, Q2, Sources, factory, machine
@@ -119,6 +119,7 @@ def install_vendor_labels(fs: Filesystem) -> None:
     from vrx_head_imu import CONTEXTS as imu
     from vrx_controller import CONTEXTS as controller
     from vrx_radio import HW_LABELS, receiver_labels
+    from vrx_tracking import MR_VENDOR_CONTEXTS
     for kind in sorted(imu.keys() | controller.keys()):
         rules = [*imu.get(kind, ()), *controller.get(kind, ())]
         path = "/etc/selinux/vendor_" + kind + "_contexts"
@@ -129,6 +130,12 @@ def install_vendor_labels(fs: Filesystem) -> None:
             if key in labels:
                 raise ValueError("Conflicting service label")
             labels += key + b" u:object_r:" + label + b":s0\n"
+        if kind == "file":
+            existing = {line.split()[0] for line in labels.splitlines() if line.split()}
+            for key, label in MR_VENDOR_CONTEXTS:
+                if key in existing:
+                    raise ValueError("Conflicting MR library file context")
+                labels += key + b" " + label + b"\n"
         fs.write(path, labels)
 
 
@@ -149,6 +156,7 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
             or b"on property:sys.usb.config=adb && property:sys.usb.configfs=1" not in framework):
         raise ValueError("Unexpected USB configuration chain")
     fs.write(path, data.rstrip(b"\n") + b"\npersist.vendor.usb.config=adb\n")
+    usb_runtime = vrx_adbd.install_runtime(fs)
     select_receiver(fs)
     from vrx_display import install as install_display
     display = install_display(fs, sources)
@@ -160,6 +168,8 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
     install_manifest(fs, sources)
     from vrx_services import SENSOR_MANIFEST, sensor_manifest
     fs.write(SENSOR_MANIFEST, sensor_manifest(sources), attrs(fs.volume.inode_at("/etc/vintf/manifest/power.xml")))
+    from vrx_tracking import install_vendor_runtime as install_mr_runtime
+    mr_runtime = install_mr_runtime(fs, sources)
     from vrx_head_imu import install as install_imu
     imu = install_imu(fs, sources, config)
     from vrx_controller import install as install_controller
@@ -177,7 +187,8 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
                                    "device_verified": False},
                   camera_observer={"binary": "/vendor/bin/" + CAMERA_OBSERVER, "autostart": False,
                                    "sha256": hashlib.sha256(camera_observer).hexdigest(),
-                                   "device_verified": False})
+                                   "device_verified": False},
+                  mr_runtime=mr_runtime, usb_runtime=usb_runtime)
     return result
 
 
@@ -199,7 +210,7 @@ def ring_profile(sources: Sources, config: dict) -> tuple[bytes, bytes]:
 
 
 def odm(fs: Filesystem, sources: Sources, config: dict) -> dict:
-    """Keep the board ODM, add the common signed XR package and select the ring profile."""
+    """Keep board hardware defaults, add the Quest system configuration and XR package."""
     _, mode = ring_profile(sources, config)
     remove_board_cache(fs, sources)
     prop = "/etc/build.prop"
@@ -211,10 +222,33 @@ def odm(fs: Filesystem, sources: Sources, config: dict) -> dict:
     original = sources.volume(PRO, "odm")
     fs.mkdir("/apex", attrs(original.inode_at("/apex"), directory=True))
     fs.write(package, sources.read(PRO, "odm", package), attrs(original.inode_at(package)))
+    openxr_dirs = ("/etc/openxr", "/etc/openxr/1")
+    for path in openxr_dirs:
+        fs.mkdir(path, attrs(original.inode_at(path), directory=True))
+    openxr_links = (
+        "/etc/openxr/1/active_runtime.aarch64.json",
+        "/etc/openxr/1/active_runtime.armv7a-vfp.json",
+    )
+    for path in openxr_links:
+        inode = original.inode_at(path)
+        fs.symlink(path, inode.readlink().decode("ascii"), symlink_attrs(inode))
+    system_configs = (
+        "/etc/thread_priority.cfg",
+        "/etc/permissions/privapp-permissions-com.meta.xr.xml",
+    )
+    permissions = "/etc/permissions"
+    try:
+        fs.volume.inode_at(permissions)
+    except FileNotFoundError:
+        fs.mkdir(permissions, attrs(original.inode_at(permissions), directory=True))
+    for path in system_configs:
+        fs.write(path, sources.read(PRO, "odm", path), attrs(original.inode_at(path)))
     requests = vrx_camera_modes.install(fs, sources, config, "odm")
     result = fs.finish(grow_mib=64)
     result.update(controller_mode_candidate="JEDI", controller_firmware_included=False,
-                  camera_requests=requests, xr_mount_verified=False)
+                  camera_requests=requests, pro_system_configs=list(system_configs),
+                  openxr_runtime={"directories": list(openxr_dirs), "links": list(openxr_links)},
+                  xr_mount_verified=False)
     return result
 
 

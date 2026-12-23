@@ -247,7 +247,8 @@ def inspect_imu(fs, sources, config, board, interfaces) -> dict:
         for key, label in rules:
             if [line.split() for line in lines if line.split()[:1] == [key]] != [[key, b"u:object_r:" + label + b":s0"]]:
                 raise ValueError("Invalid IMU service context")
-    if not read(base + "sepolicy.cil").endswith((SOURCE / "vrx_imu.cil").read_bytes()):
+    imu_rules = (SOURCE / "vrx_imu.cil").read_bytes()
+    if read(base + "sepolicy.cil").count(imu_rules) != 1:
         raise ValueError("IMU policy missing or changed")
     return {"provider": NAME, "binding": endpoint, "profile_matches_factory_recipe": True,
             "service_registration_verified": False, "physical_rates_verified": False,

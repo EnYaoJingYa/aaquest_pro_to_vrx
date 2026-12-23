@@ -39,6 +39,20 @@ QVR_LIB = QVR_DIR + "/" + QVR_NAME
 TRANSPORT = "vendor.oculus.hardware.sensors@1.0.so"
 PROVIDER = "vendor.oculus.hardware.sensors@1.0::ICameraProvider"
 QVR_SHA256 = "6e30ef6f0505f5db12a7d28cc8baf715c618d27eb9e2a8ac2d878ad24e06ebf7"
+CALIBRATION_SERVER = "/bin/calibrationserver"
+CALIBRATION_WRAPPER = "/lib64/libvrsensors-hidlwrapper.so"
+CALIBRATION_SERVER_TEXT = (
+    b"worldTracking",
+    b"loadCalibration(%s) failed: No headset camera streams found",
+    b"loadCalibration(%s) failed: No CameraProperties found for CameraId %u",
+    b"HMDCalibration",
+    b"camera_calibration.json",
+)
+CALIBRATION_WRAPPER_EXPORTS = (
+    "_ZN3OVR7Sensors11HidlWrapper14CameraProvider13getPropertiesEv",
+    "_ZN3OVR7Sensors11HidlWrapper14CameraProvider18getStreamByPurposeE"
+    "RKNSt3__112basic_stringIcNS3_11char_traitsIcEENS3_9allocatorIcEEEESB_SB_",
+)
 CONTEXTS = {
     "file": [
         (b"/system_ext/bin/vrx-camera", b"vrx_camera_exec"),
@@ -287,19 +301,23 @@ def calibration_profile(sources: Sources) -> dict:
     head_from_body = transform_from_quat(q_head_body, tuple(-v for v in head_offset))
     device_from_body = compose(device_from_head, head_from_body)
 
-    names = ("trackingA", "trackingB", "ctrl-trackingA", "ctrl-trackingB")
+    names = (
+        "trackingA", "trackingB", "ctrl-trackingA", "ctrl-trackingB",
+        "rgb-left", "rgb-right",
+    )
     cameras = root.findall("Camera")
-    if tuple(cam.get("cam_name") for cam in cameras[:6]) != (
-            *names, "rgb-left", "rgb-right"):
+    if tuple(cam.get("cam_name") for cam in cameras) != names:
         raise ValueError("Unexpected factory camera order")
-    lenses = []
-    for index, camera in enumerate(cameras[:4]):
+    lenses, color_lenses = [], []
+    for index, camera in enumerate(cameras):
         optics = camera.find("Calibration").attrib
         width, height = map(int, optics["size"].split())
         focal = vector(optics["focal_length"], 2)
         principal = vector(optics["principal_point"], 2)
         radial = vector(optics["radial_distortion"], 6)
-        if (radial[4:] != (0.0, 0.0) or width != 640 or height != 480 or
+        rgb = index >= 4
+        expected_size = (2460, 2460) if rgb else (640, 480)
+        if (radial[4:] != (0.0, 0.0) or (width, height) != expected_size or
                 optics["model"] != "FISHEYE_4_PARAMETERS"):
             raise ValueError("Unexpected OV7251 optical calibration")
         rig_attrib = camera.find("Rig").attrib
@@ -313,7 +331,7 @@ def calibration_profile(sources: Sources) -> dict:
         device_from_camera = compose(device_from_body, inverse(camera_from_body))
         q = quat_from_rigid(device_from_camera)
         delta, = vector(camera.find("TimeAlignment").attrib["delta"], 1)
-        lenses.append({
+        lens = {
             "label": f"cam{index}",
             "name": names[index],
             "width": width,
@@ -325,13 +343,56 @@ def calibration_profile(sources: Sources) -> dict:
             "t": (device_from_camera[3], device_from_camera[7],
                   device_from_camera[11]),
             "alignment_ns": half_away(delta * 1e9),
-        })
+        }
+        if rgb:
+            shutter = camera.find("RollingShutter")
+            if shutter is None or shutter.get("isRollingShutter") != "true":
+                raise ValueError("Missing rolling shutter for a color camera")
+            line_seconds, = vector(shutter.attrib["linetime"], 1)
+            readout_ns = round(line_seconds * (height - 1) * 1e9)
+            if not (0 < line_seconds * (height - 1) < 1 / 90) or not readout_ns:
+                raise ValueError("Invalid 90 Hz rolling shutter for a color camera")
+            lens["readout_ns"] = readout_ns
+            color_lenses.append(lens)
+        else:
+            lenses.append(lens)
+
+    def color_module(path: str) -> tuple[float, float, float]:
+        data = sources.read(BOARD, "vendor", path)
+        table, = struct.unpack_from("<I", data, 152)
+        start, _, _, payload = struct.unpack_from("<4Q", data, table + 8)
+        if struct.unpack_from("<8Qd", data, payload + 0x2A0) != (
+                2460, 2460, 8, 8, 8, 8, 1, 1288, 0.7):
+            raise ValueError("Unexpected S5KJD1SP array or pixel pitch")
+        count, field = struct.unpack_from("<QQ", data, payload + 760)
+        row = struct.unpack_from("<Q32s8I", data, start + 72 * (field - 1))
+        if (count != 1 or row[0] != field or
+                row[1].rstrip(b"\0") != b"noiseCoefficent" or row[-2] != 32):
+            raise ValueError("Unexpected S5KJD1SP noise data")
+        coefficients = struct.unpack_from("<4d", data, payload + row[-4])
+        if coefficients != (
+                1.504952e-06, 1.444901e-05, 6.742849e-12, 6.392815e-07):
+            raise ValueError("Unexpected S5KJD1SP noise profile")
+        return 0.0007, coefficients[0], coefficients[1]
+
+    color_modules = (
+        "/lib64/camera/com.qti.sensormodule.cmk_s5kjd1sp_xr_2.bin",
+        "/lib64/camera/com.qti.sensormodule.cmk_s5kjd1sp_xr_3.bin",
+    )
+    if len(color_lenses) != len(color_modules):
+        raise ValueError("Expected two VRX color cameras")
+    for lens, path in zip(color_lenses, color_modules, strict=True):
+        pixel_mm, shot_noise, read_noise = color_module(path)
+        lens["pixel_mm"] = pixel_mm
+        lens["shot_noise"] = shot_noise
+        lens["read_noise"] = read_noise
     return {
         "serial": str(root.get("deviceUID")),
         "unix_time": modified,
         "timestamp": datetime.fromtimestamp(modified, timezone.utc)
                              .strftime("%Y-%m-%dT%H:%M:%SZ"),
         "lenses": lenses,
+        "color_lenses": color_lenses,
         "catalog": mux_catalog(sources),
         "frame_rate_hz": tracking_rate,
     }
@@ -358,6 +419,21 @@ def factory_header(profile: dict) -> bytes:
         "    double t[3];",
         "    int64_t alignment_ns;",
         "};",
+        "struct ColorLens {",
+        "    const char* label;",
+        "    const char* native_name;",
+        "    uint32_t width;",
+        "    uint32_t height;",
+        "    double focal_x, focal_y, center_x, center_y;",
+        "    double radial[4];",
+        "    double q[4];",
+        "    double t[3];",
+        "    int64_t alignment_ns;",
+        "    uint64_t readout_ns;",
+        "    double pixel_mm;",
+        "    double shot_noise;",
+        "    double read_noise;",
+        "};",
         f"inline constexpr char kDeviceSerial[] = {serial};",
         f"inline constexpr char kCalibrationTimestamp[] = {timestamp};",
         f"inline constexpr int64_t kCalibrationUnixTime = {profile['unix_time']};",
@@ -376,6 +452,23 @@ def factory_header(profile: dict) -> bytes:
             ", ".join(repr(value) for value in lens["q"]) + "}, {" +
             ", ".join(repr(value) for value in lens["t"]) + "}, " +
             str(lens["alignment_ns"]) + "},")
+    lines += [
+        "};",
+        "inline constexpr ColorLens kColorLenses[2] = {",
+    ]
+    for lens in profile["color_lenses"]:
+        lines.append(
+            "    {" + json.dumps(lens["label"]) + ", " +
+            json.dumps(lens["name"]) + ", " +
+            f'{lens["width"]}, {lens["height"]}, ' +
+            ", ".join(repr(value) for value in lens["focal"]) + ", " +
+            ", ".join(repr(value) for value in lens["center"]) + ", {" +
+            ", ".join(repr(value) for value in lens["radial"]) + "}, {" +
+            ", ".join(repr(value) for value in lens["q"]) + "}, {" +
+            ", ".join(repr(value) for value in lens["t"]) + "}, " +
+            f'{lens["alignment_ns"]}, {lens["readout_ns"]}, ' +
+            f'{lens["pixel_mm"]!r}, {lens["shot_noise"]!r}, ' +
+            f'{lens["read_noise"]!r}}},')
     lines += [
         "};",
         'inline constexpr char kMuxCatalog[] = R"VRX(' + catalog + ')VRX";',
@@ -415,6 +508,34 @@ def check_qvr_abi(sources: Sources) -> dict:
         "bytes": len(data),
         "required_exports": sorted(required),
         "primary_iso_offset": 0x34,
+    }
+
+
+def check_calibration_consumer(sources: Sources) -> dict:
+    """Keep the exact original calibration-server entry points under build review."""
+    server = sources.read(PRO, "system_ext", CALIBRATION_SERVER)
+    wrapper = sources.read(PRO, "system_ext", CALIBRATION_WRAPPER)
+    missing_text = [value.decode("ascii") for value in CALIBRATION_SERVER_TEXT
+                    if value not in server]
+    if missing_text:
+        raise ValueError("Calibration-server contract strings changed: " +
+                         ", ".join(missing_text))
+    _, exports = symbols(wrapper)
+    missing_exports = sorted(set(CALIBRATION_WRAPPER_EXPORTS).difference(exports))
+    if missing_exports:
+        raise ValueError("Calibration wrapper consumer changed: " +
+                         ", ".join(missing_exports))
+    return {
+        "server": CALIBRATION_SERVER,
+        "server_sha256": digest(server),
+        "required_root_and_error_text": [value.decode("ascii")
+                                         for value in CALIBRATION_SERVER_TEXT],
+        "wrapper": CALIBRATION_WRAPPER,
+        "wrapper_sha256": digest(wrapper),
+        "required_wrapper_exports": list(CALIBRATION_WRAPPER_EXPORTS),
+        "calls": ["createCameraProvider", "getProperties", "getStreamByPurpose",
+                  "getCalibrationData", "getMetadata", "prepareStream"],
+        "runtime_parse_verified": False,
     }
 
 
@@ -522,14 +643,18 @@ def compile_service(work: Path, sources: Sources) -> tuple[bytes, dict]:
         raise ValueError("Camera service is not AArch64 PIE")
     dispatch = check_dispatch(tools, binary, transport, work)
     qvr = check_qvr_abi(sources)
+    calibration = check_calibration_consumer(sources)
     report = {
         "binary": PROGRAM,
         "bytes": len(binary),
         "sha256": digest(binary),
         "v74_dispatch_slots": dispatch,
         "qvr_client": qvr,
+        "calibration_consumer": calibration,
         "factory_header_sha256": digest(header),
-        "camera_count": len(profile["lenses"]),
+        "camera_count": len(profile["lenses"]) + len(profile["color_lenses"]),
+        "tracking_camera_count": len(profile["lenses"]),
+        "color_camera_count": len(profile["color_lenses"]),
         "service_registered_verified": False,
         "calibration_verified_on_device": False,
         "streams_verified_on_device": False,
@@ -614,6 +739,7 @@ def inspect(fs, sources: Sources, config: dict, imports, stanzas: dict) -> dict:
     if imagebuffer != sources.read(PRO, "system_ext", "/lib64/libimagebuffer.so"):
         raise ValueError("Camera image buffer allocator changed")
     imagebuffer_dependencies = imports.inspect(imagebuffer, vendor=False)
+    calibration = check_calibration_consumer(sources)
     for label, row in (("QVR client", qvr_dependencies),
                        ("ImageBuffer", imagebuffer_dependencies)):
         if row["missing_libraries"] or row["unresolved"] or row["name_only"]:
@@ -628,6 +754,7 @@ def inspect(fs, sources: Sources, config: dict, imports, stanzas: dict) -> dict:
         "imports": dependencies,
         "qvr_imports": qvr_dependencies,
         "imagebuffer_imports": imagebuffer_dependencies,
+        "calibration_consumer": calibration,
         "autostart": True,
         "provider_registered": False,
         "calibration_verified": False,

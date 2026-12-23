@@ -13,6 +13,7 @@
 #include <list>
 #include <mutex>
 #include <string>
+#include <unistd.h>
 
 namespace vendor::oculus::hardware::sensors::V1_0 {
 enum class StreamCommand : uint32_t { start = 0, stop = 1, release = 2 };
@@ -248,7 +249,15 @@ int main() {
     if (!valid) return 2;
     profile.resize(count);
     vrx::ImuDevice device{};
-    if (!vrx::discover_imu(device)) return 3;
+    bool discovered = false;
+    for (unsigned attempt = 1; attempt <= 20; ++attempt) {
+        discovered = vrx::discover_imu(device);
+        if (discovered) break;
+        __android_log_print(ANDROID_LOG_WARN, tag,
+                            "SSC IMU discovery attempt=%u failed; retrying", attempt);
+        usleep(250000);
+    }
+    if (!discovered) return 3;
     android::hardware::configureRpcThreadpool(4, true);
     sp<ImuService> service = new ImuService(device, std::move(profile));
     if (IImu::tryGetService("default", false) || service->registerAsService("default") != android::OK)

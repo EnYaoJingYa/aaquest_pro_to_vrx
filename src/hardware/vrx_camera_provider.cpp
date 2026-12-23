@@ -419,13 +419,13 @@ struct Platform {
              << R"(,"AlgorithmVersion":"8")"
              << R"(,"OriginSpecification":{"Type":"CentralPupilFrameXRightYUpZBackward",)"
              << R"("ChildLabel":"VRX-nominal-CPF"},"CameraCalibrations":[)";
-        const auto write_transform = [&json](const camera_factory::Lens& lens) {
+        const auto write_transform = [&json](const auto& lens) {
             json << R"({"Translation":[)" << lens.t[0] << ',' << lens.t[1]
                  << ',' << lens.t[2] << R"(],"UnitQuaternion":[)" << lens.q[3]
                  << ",[" << lens.q[0] << ',' << lens.q[1] << ',' << lens.q[2]
                  << "]]}";
         };
-        const auto write_projection = [&json](const camera_factory::Lens& lens) {
+        const auto write_projection = [&json](const auto& lens) {
             json << R"({"Name":"KannalaBrandtK3","Params":[)"
                  << lens.focal_x << ',' << lens.focal_y << ',' << lens.center_x << ','
                  << lens.center_y << ',' << lens.radial[0] << ',' << lens.radial[1]
@@ -435,6 +435,16 @@ struct Platform {
             const auto& lens = camera_factory::kLenses[i];
             if (i) json << ',';
             json << R"({"Label":)";
+            JsonString(json, lens.label);
+            json << R"(,"SerialNumber":"","T_Device_Camera":)";
+            write_transform(lens);
+            json << R"(,"Projection":)";
+            write_projection(lens);
+            json << R"(,"TimeOffsetSec_Device_Camera":0.0})";
+        }
+        for (size_t i = 0; i < 2; ++i) {
+            const auto& lens = camera_factory::kColorLenses[i];
+            json << R"(,{"Label":)";
             JsonString(json, lens.label);
             json << R"(,"SerialNumber":"","T_Device_Camera":)";
             write_transform(lens);
@@ -454,6 +464,14 @@ struct Platform {
             write_transform(lens);
             json << '}';
         }
+        for (size_t i = 0; i < 2; ++i) {
+            const auto& lens = camera_factory::kColorLenses[i];
+            json << ',';
+            JsonString(json, lens.label);
+            json << ":{\"T_Device_Camera\":";
+            write_transform(lens);
+            json << '}';
+        }
         json << R"(}},"SensorConfigs":{"CameraConfigs":{)";
         for (size_t i = 0; i < 4; ++i) {
             const auto& lens = camera_factory::kLenses[i];
@@ -466,6 +484,26 @@ struct Platform {
                  << lens.width << R"(,"Height":)" << lens.height
                  << R"(},"ShotNoise":0.0,"ReadNoise":0.0,"PixelSizeMillimeter":)"
                  << limits[i].pixel_mm << R"(,"AveragePixelsPerRadian":)"
+                 << (lens.focal_x + lens.focal_y) / 2.0
+                 << R"(,"BitDepth":8,"DefaultProjection":)";
+            write_projection(lens);
+            json << '}';
+        }
+        for (size_t i = 0; i < 2; ++i) {
+            const auto& lens = camera_factory::kColorLenses[i];
+            json << ',';
+            JsonString(json, lens.label);
+            json << R"(:{"StreamId":)" << (i + 4)
+                 << R"(,"Function":["Rgb"],"SensorAndLens":{)"
+                 << R"("LensModelName":"cmk_s5kjd1sp_xr","SensorModelName":"s5kjd1sp",)"
+                 << R"("Shutter":{"Type":"Rolling","ReadOutTimeSec":)"
+                 << static_cast<double>(lens.readout_ns) * 1e-9 << "}}"
+                 << R"(,"Resolution":{"Width":)" << lens.width
+                 << R"(,"Height":)" << lens.height
+                 << R"(},"ShotNoise":)" << lens.shot_noise
+                 << R"(,"ReadNoise":)" << lens.read_noise
+                 << R"(,"PixelSizeMillimeter":)" << lens.pixel_mm
+                 << R"(,"AveragePixelsPerRadian":)"
                  << (lens.focal_x + lens.focal_y) / 2.0
                  << R"(,"BitDepth":8,"DefaultProjection":)";
             write_projection(lens);
@@ -1699,16 +1737,17 @@ public:
 
     Return<void> getProperties(PropertiesCallback callback) override {
         sensors::hidl_vec<sensors::CameraProperties> properties;
-        properties.resize(4);
-        static constexpr std::array<const char*, 4> names{
-            "Glacier Left", "Glacier Right", "Canyon Left", "Canyon Right"};
-        for (uint32_t i = 0; i < 4; ++i) {
+        properties.resize(6);
+        static constexpr std::array<const char*, 6> names{
+            "Glacier Left", "Glacier Right", "Canyon Left", "Canyon Right",
+            "rgb-left", "rgb-right"};
+        for (uint32_t i = 0; i < 6; ++i) {
             properties[i].camera_id = i;
             properties[i].name = names[i];
-            properties[i].detail = "";
+            properties[i].detail = i < 4 ? "" : "VRX S5KJD1SP";
         }
         __android_log_print(ANDROID_LOG_INFO, kTag,
-                            "getProperties cameras=4");
+                            "getProperties cameras=6 tracking=4 color=2");
         callback(sensors::Result::success, properties);
         return {};
     }
@@ -1718,7 +1757,7 @@ public:
         int result = -EFAULT;
         hidl_handle handle;
         try {
-            result = id < 4 ? platform_->EnsureCalibration() : -ENOENT;
+            result = id < 6 ? platform_->EnsureCalibration() : -ENOENT;
             if (!result) {
                 result = MakeCalibrationHandle(platform_->calibration_json, {}, handle);
             }
@@ -1774,7 +1813,9 @@ public:
             if (!item.client) slot = &item;
         }
         if (!callback || !slot) return {};
-        auto death = new SubscriptionDeath;
+        // linkToDeath keeps only a weak registration. Retain a strong counted
+        // reference before the call so the callback cannot be freed in-flight.
+        sp<SubscriptionDeath> death = new SubscriptionDeath;
         auto linked = client->linkToDeath(death, 0);
         if (!linked.isOk() || !static_cast<bool>(linked)) return {};
         *slot = {client, callback, death};
@@ -1783,16 +1824,41 @@ public:
 
     Return<sp<sensors::ICameraStream>> getStream(
         sensors::FrameType type) override {
-        if (static_cast<uint32_t>(type) != kFrameTypeWorld) return nullptr;
-        return NewStream("iot", false);
+        const uint32_t value = static_cast<uint32_t>(type);
+        if (value != kFrameTypeWorld) {
+            __android_log_print(ANDROID_LOG_WARN, kTag,
+                                "getStream type=%u result=unsupported", value);
+            return nullptr;
+        }
+        auto stream = NewStream("iot", false);
+        __android_log_print(ANDROID_LOG_INFO, kTag,
+                            "getStream type=%u purpose=iot result=%s", value,
+                            stream ? "success" : "allocation_failed");
+        return stream;
     }
 
     Return<sp<sensors::ICameraStream>> getStreamByPurpose(
         const hidl_string& system, const hidl_string& purpose) override {
+        const auto* caller = IPCThreadState::self();
+        const int caller_pid = caller ? caller->getCallingPid() : -1;
+        const int caller_uid = caller ? caller->getCallingUid() : -1;
         if (View(system) != "worldTracking" || !IsKnownPurpose(View(purpose))) {
+            __android_log_print(ANDROID_LOG_WARN, kTag,
+                                "getStreamByPurpose system=%.*s purpose=%.*s "
+                                "pid=%d uid=%d result=unsupported",
+                                static_cast<int>(system.size()), system.c_str(),
+                                static_cast<int>(purpose.size()), purpose.c_str(),
+                                caller_pid, caller_uid);
             return nullptr;
         }
-        return NewStream(purpose, View(purpose) == "mr_monochrome");
+        auto stream = NewStream(purpose, View(purpose) == "mr_monochrome");
+        __android_log_print(stream ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, kTag,
+                            "getStreamByPurpose system=worldTracking purpose=%.*s "
+                            "pid=%d uid=%d result=%s",
+                            static_cast<int>(purpose.size()), purpose.c_str(),
+                            caller_pid, caller_uid,
+                            stream ? "success" : "allocation_failed");
+        return stream;
     }
 
     Return<sp<sensors::ICameraStreamControlTarget>> getStreamController(

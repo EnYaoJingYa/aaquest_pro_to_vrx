@@ -320,9 +320,27 @@ public:
             })) return false;
         unsigned matches = 0;
         for (const auto& c : choices) {
-            if (!c.matches(kind)) continue;
+            const bool candidate = c.matches(kind);
+            __android_log_print(ANDROID_LOG_INFO, tag,
+                                "SSC candidate kind=%.*s name=%s vendor=%s type=%s "
+                                "rates=%zu match=%d",
+                                static_cast<int>(kind.size()), kind.data(),
+                                c.name.c_str(), c.vendor.c_str(), c.type.c_str(),
+                                c.rates.size(), int(candidate));
+            for (const float rate : c.rates) {
+                __android_log_print(ANDROID_LOG_INFO, tag,
+                                    "SSC candidate rate kind=%.*s value=%.9g",
+                                    static_cast<int>(kind.size()), kind.data(), rate);
+            }
+            if (!candidate) continue;
             selected = c;
             ++matches;
+        }
+        if (matches != 1) {
+            __android_log_print(ANDROID_LOG_ERROR, tag,
+                                "SSC discovery kind=%.*s choices=%zu matches=%u",
+                                static_cast<int>(kind.size()), kind.data(),
+                                choices.size(), matches);
         }
         return matches == 1;
     }
@@ -489,19 +507,31 @@ bool discover_imu(ImuDevice& device) {
         }
         device.ids[i] = channels[i].uid;
     }
-    if (device.ids[0] == device.ids[1] || device.ids[1] == device.ids[2] || device.ids[0] == device.ids[2])
+    if (device.ids[0] == device.ids[1] || device.ids[1] == device.ids[2] ||
+        device.ids[0] == device.ids[2]) {
+        __android_log_print(ANDROID_LOG_ERROR, sns::tag, "SSC IMU ids are not distinct");
         return false;
+    }
     device.motion_hz = 0;
     auto& gyro = channels[1].rates;
     for (const float rate : channels[0].rates) {
-        if (rate < 1000 || rate > 2000 || std::find(gyro.begin(), gyro.end(), rate) == gyro.end()) continue;
-        if (!device.motion_hz || rate < device.motion_hz) device.motion_hz = rate;
+        if (rate < 20 || rate > 2000 || std::find(gyro.begin(), gyro.end(), rate) == gyro.end()) continue;
+        if (!device.motion_hz || rate > device.motion_hz) device.motion_hz = rate;
     }
     device.temperature_hz = 0;
     for (const float rate : channels[2].rates) {
         if (rate > 0 && (!device.temperature_hz || rate < device.temperature_hz)) device.temperature_hz = rate;
     }
-    return device.motion_hz > 0 && device.temperature_hz >= 0.25f;
+    if (device.motion_hz <= 0 || device.temperature_hz < 0.25f) {
+        __android_log_print(ANDROID_LOG_ERROR, sns::tag,
+                            "SSC IMU has no usable rate motion_hz=%g temperature_hz=%g",
+                            device.motion_hz, device.temperature_hz);
+        return false;
+    }
+    __android_log_print(ANDROID_LOG_INFO, sns::tag,
+                        "SSC IMU selected motion_hz=%g temperature_hz=%g",
+                        device.motion_hz, device.temperature_hz);
+    return true;
 }
 
 std::unique_ptr<Session> start_imu(const ImuDevice& device, Publish publish) {

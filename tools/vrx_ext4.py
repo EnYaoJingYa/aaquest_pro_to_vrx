@@ -38,6 +38,17 @@ def attrs(inode, *, directory=False) -> tuple[int, int, int, bytes]:
             inode.i_mode.value, bytes(labels["security.selinux"]))
 
 
+def symlink_attrs(inode) -> tuple[int, int, int, bytes]:
+    """Retain ownership, mode and SELinux label of an existing symbolic link."""
+    labels = dict(inode.xattrs)
+    if (set(labels) != {"security.selinux"} or inode.i_mode.value >> 12 != 10
+            or inode.i_links_count != 1):
+        raise ValueError("Unexpected symlink type, link count or SELinux label set")
+    linux = inode.osd2.linux2
+    return (inode.i_uid | (linux.l_i_uid_high << 16), inode.i_gid | (linux.l_i_gid_high << 16),
+            inode.i_mode.value, bytes(labels["security.selinux"]))
+
+
 def tool(work: Path, name: str, *args: str) -> str:
     """Run only project tools against a private work directory."""
     proc = subprocess.run([TOOLS / (name + ".exe"), *args], cwd=work, capture_output=True,
@@ -100,6 +111,7 @@ class Filesystem:
         self.commands = []
         self.expected = {}
         self.deleted = set()
+        self.symlinks = {}
 
     def original(self, path: str) -> bytes:
         """Read the input byte stream before applying an edit."""
@@ -107,7 +119,7 @@ class Filesystem:
             return stream.read()
 
     def _check(self, path: str) -> None:
-        if not re.fullmatch(r"/[A-Za-z0-9._/@-]+", path) or ".." in path.split("/"):
+        if not re.fullmatch(r"/[A-Za-z0-9._/@+-]+", path) or ".." in path.split("/"):
             raise ValueError("Unexpected ext4 path")
         if path in self.expected or path in self.deleted:
             raise ValueError(f"Duplicate edit: {path}")
@@ -152,6 +164,17 @@ class Filesystem:
         self.commands.extend([f"cd {directory or '/'}", f"write {stem} {filename}", "cd /"])
         self._metadata(path, metadata, hashlib.sha256(data).hexdigest())
 
+    def replace(self, path: str, data: bytes, metadata: tuple) -> None:
+        """Replace an existing regular file and install new metadata or a new SELinux label."""
+        self._check(path)
+        attrs(self.volume.inode_at(path))
+        self.commands.append("rm " + path)
+        stem = f"input{len(self.expected)}"
+        (self.work / stem).write_bytes(data)
+        directory, _, filename = path.rpartition("/")
+        self.commands.extend([f"cd {directory or '/'}", f"write {stem} {filename}", "cd /"])
+        self._metadata(path, metadata, hashlib.sha256(data).hexdigest())
+
     def mkdir(self, path: str, metadata: tuple) -> None:
         """Create a new, explicitly labelled directory without disturbing the original tree."""
         self._check(path)
@@ -165,9 +188,26 @@ class Filesystem:
         self.commands.extend([f"cd {directory or '/'}", f"mkdir {name}", "cd /"])
         self._metadata(path, metadata, None)
 
-    def _metadata(self, path: str, metadata: tuple, digest: str | None) -> None:
+    def symlink(self, path: str, target: str, metadata: tuple) -> None:
+        """Create an absolute symbolic link with its original Android-visible metadata."""
+        self._check(path)
+        if not re.fullmatch(r"/[A-Za-z0-9._/@+-]+", target):
+            raise ValueError("Unexpected symlink target")
+        try:
+            self.volume.inode_at(path)
+        except FileNotFoundError:
+            pass
+        else:
+            raise ValueError(f"Destination exists: {path}")
+        self.commands.append(f"symlink {path} {target}")
+        self.symlinks[path] = target
+        self._metadata(path, metadata, None, kind=10)
+
+    def _metadata(self, path: str, metadata: tuple, digest: str | None,
+                  *, kind: int | None = None) -> None:
         uid, gid, mode, label = metadata
-        if mode >> 12 != (4 if digest is None else 8):
+        expected_kind = kind if kind is not None else (4 if digest is None else 8)
+        if mode >> 12 != expected_kind:
             raise ValueError(f"Unexpected inode type for {path}")
         stem = f"input{len(self.expected)}"
         (self.work / (stem + ".label")).write_bytes(label)
@@ -299,6 +339,12 @@ class Filesystem:
                 raise ValueError("Removal failed: " + path)
             for path, (metadata, digest) in self.expected.items():
                 inode = volume.inode_at(path)
+                if path in self.symlinks:
+                    if symlink_attrs(inode) != metadata:
+                        raise ValueError("Symlink metadata mismatch: " + path)
+                    if inode.readlink() != self.symlinks[path].encode("ascii"):
+                        raise ValueError("Symlink target mismatch: " + path)
+                    continue
                 if attrs(inode, directory=digest is None) != metadata:
                     raise ValueError("Metadata mismatch: " + path)
                 if digest is None:

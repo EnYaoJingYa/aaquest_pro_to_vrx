@@ -1,10 +1,15 @@
 """Carry the board's public type mappings without importing the old framework policy."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
+import json
+import os
+from pathlib import Path
 import re
 import struct
+import tempfile
 import zipfile
 
 from ext4 import Volume
@@ -12,8 +17,13 @@ from ext4 import Volume
 from vrx_policy_api import parse_types
 from vrx_policy_api import BASE, COUNTS, CURRENT_MAP, MAPPING, PUBLIC, VERSION, board_api
 from vrx_sources import BOARD, PRO
+import vrx_tracking
 
 PRECOMPILED = BASE + "precompiled_sepolicy"
+POLICY_CACHE_SCHEMA = 1
+POLICY_CACHE = Path(__file__).resolve().parents[1] / "out" / "engineering" / ".cache" / "policy"
+HARDWARE_SOURCE = Path(__file__).resolve().parents[1] / "src" / "hardware"
+IMPLEMENTATION_SOURCES = ("vrx_policy.py", "vrx_guest.py")
 
 
 def remove_board_cache(fs, sources) -> None:
@@ -155,10 +165,12 @@ def install_vendor_policy(fs, sources) -> dict:
     fs.write(PUBLIC, public)
     fs.write(VERSION, sources.read(PRO, "vendor", VERSION))
     props = BASE + "vendor_property_contexts"
-    fs.write(props, media_contexts(sources, fs.original(props)))
+    property_contexts = media_contexts(sources, fs.original(props))
+    fs.write(props, vrx_tracking.extend_vendor_property_contexts(property_contexts, sources))
     fs.write(path, retire_grants(narrowed).rstrip(b"\n") + b"\n" + declaration.encode() + classes
              + (SOURCE / "vrx_controller.cil").read_bytes()
-             + (SOURCE / "vrx_imu.cil").read_bytes())
+             + (SOURCE / "vrx_imu.cil").read_bytes()
+             + (SOURCE / "vrx_quest_vendor.cil").read_bytes())
     return api
 
 
@@ -205,6 +217,23 @@ def install_extension_policy(fs, sources) -> None:
     for kind, rules in additions.items():
         path = BASE + "system_ext_" + kind + "_contexts"
         data = fs.original(path)
+        if kind == "file":
+            # These are VRX kernel nodes. Pro's more specific labels select a
+            # policy type with no S1154 video-codec grants; retain the board's
+            # /dev/video[0-9]+ -> video_device ownership.
+            removed = []
+            retained_lines = []
+            for line in data.splitlines(keepends=True):
+                fields = line.split()
+                if fields[:2] in (
+                        [b"/dev/video32", b"u:object_r:video_codec_device:s0"],
+                        [b"/dev/video33", b"u:object_r:video_codec_device:s0"]):
+                    removed.append(fields[0])
+                else:
+                    retained_lines.append(line)
+            if removed != [b"/dev/video32", b"/dev/video33"]:
+                raise ValueError("Unexpected Pro video node labels")
+            data = b"".join(retained_lines)
         for key, label in rules:
             if key in data:
                 raise ValueError("Conflicting extension context: " + path)
@@ -270,7 +299,9 @@ def inspect_board_policy(fs, sources, vendor: bytes) -> dict:
     if any(vendor.splitlines().count(line) != 1 for line in classes.splitlines()):
         raise ValueError("Missing S1154 property classes")
     contexts = BASE + "vendor_property_contexts"
-    if fs.read("", "vendor", contexts) != media_contexts(sources, sources.read(BOARD, "vendor", contexts)):
+    expected_contexts = media_contexts(sources, sources.read(BOARD, "vendor", contexts))
+    expected_contexts = vrx_tracking.extend_vendor_property_contexts(expected_contexts, sources)
+    if fs.read("", "vendor", contexts) != expected_contexts:
         raise ValueError("Unexpected media property labels")
     # Reject collisions in a different partition, including duplicate definitions.
     for part, prefix, name in (("system", "/system", "plat"), ("system_ext", "", "system_ext"),
@@ -297,10 +328,15 @@ def inspect_board_policy(fs, sources, vendor: bytes) -> dict:
     assertions = [line for line in original.splitlines() if line.startswith(b"(neverallow")]
     if len(assertions) != 226 or assertions != [line for line in vendor.splitlines() if line.startswith(b"(neverallow")]:
         raise ValueError("S1154 vendor assertions changed")
+    bridge = (HARDWARE_SOURCE / "vrx_quest_vendor.cil").read_bytes().splitlines()
+    vendor_lines = vendor.splitlines()
+    if any(vendor_lines.count(line) != 1 for line in bridge if line):
+        raise ValueError("Missing Quest vendor bridge policy")
     return {"retained_vendor_assertions": len(assertions), "media_keys": MEDIA_KEYS,
             "public_api": api, "property_consumers": verify_property_consumers(fs),
             "classes": PUBLIC_PROPERTIES, "retired_controller_app": True,
-            "removed_grants": list(OBSOLETE_GRANTS)}
+            "removed_grants": list(OBSOLETE_GRANTS),
+            "quest_vendor_bridge_rules": len([line for line in bridge if line])}
 
 
 def inspect_mappings(fs, sources) -> dict:
@@ -323,6 +359,12 @@ def inspect_mappings(fs, sources) -> dict:
     if (re.search(rb"(?m)^\(allow hal_camera ", vendor)
             or re.search(rb"(?m)^\(allow (?!system_app )\w+ persist_\w*file \((dir|file) ", ext)):
         raise ValueError("Unexpected shared camera or Pro persist grant")
+    ext_contexts = fs.read("", "system_ext", BASE + "system_ext_file_contexts")
+    if re.search(rb"(?m)^/dev/video3[23]\s", ext_contexts):
+        raise ValueError("Pro video node label overrides the S1154 device")
+    vendor_contexts = fs.read("", "vendor", BASE + "vendor_file_contexts")
+    if b"/dev/video([0-9])+" not in vendor_contexts:
+        raise ValueError("Missing S1154 video device context")
     for part in ("odm", "vendor"):
         try:
             fs.volume("", part).inode_at(PRECOMPILED)
@@ -362,7 +404,114 @@ def policy_inputs(fs) -> dict[str, bytes]:
     return files
 
 
-def compile_policy(fs, sources, *, audit: bool) -> dict:
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _cache_index(compiler: bytes, runtime: dict[str, bytes], cil: dict[str, bytes],
+                 argv: list[str], *, audit: bool, header: bytes, init: bytes) -> dict:
+    """Index every byte and implementation detail that can affect secilc output."""
+    tools = Path(__file__).resolve().parent
+    return {
+        "schema": POLICY_CACHE_SCHEMA,
+        "audit": audit,
+        "mode": "strict_assertions" if audit else "stock_init_options",
+        "compiler": {"path": argv[0], "sha256": _sha256(compiler)},
+        "compiler_argv": argv,
+        "policy_inputs": {name: _sha256(data) for name, data in sorted(cil.items())},
+        "runtime_inputs": {name: _sha256(data) for name, data in sorted(runtime.items())},
+        "implementation_sources": {
+            "tools/" + name: _sha256((tools / name).read_bytes()) for name in IMPLEMENTATION_SOURCES
+        },
+        "policy_header_sha256": _sha256(header),
+        "init_sha256": _sha256(init),
+    }
+
+
+def _cache_key(index: dict) -> str:
+    encoded = json.dumps(index, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+    return _sha256(encoded)
+
+
+def _read_policy_cache(directory: Path, key: str, index: dict, inputs: dict[str, str],
+                       header: bytes) -> dict | None:
+    path = directory / (key + ".json")
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if (not isinstance(record, dict) or record.get("schema") != POLICY_CACHE_SCHEMA
+            or record.get("key") != key or record.get("index") != index):
+        return None
+    result = record.get("result")
+    encoded = record.get("output_base64")
+    if not isinstance(result, dict) or not isinstance(encoded, str):
+        return None
+    try:
+        binary = base64.b64decode(encoded, validate=True)
+    except (TypeError, ValueError):
+        return None
+    if (result.get("mode") != index["mode"] or result.get("compiler_argv") != index["compiler_argv"]
+            or result.get("neverallow_checks") != index["audit"] or result.get("inputs") != inputs
+            or not isinstance(result.get("conflicts"), list)
+            or not isinstance(result.get("compiler_messages"), list)):
+        return None
+    status = result.get("compiler_exit")
+    valid = result.get("policy_compiled")
+    if not isinstance(status, int) or not isinstance(valid, bool):
+        return None
+    compiled = status == 0 and binary.startswith(header) and len(binary) > len(header)
+    if valid != compiled:
+        return None
+    if compiled:
+        if (result.get("policy_version") != 30 or result.get("policy_bytes") != len(binary)
+                or result.get("policy_sha256") != _sha256(binary)):
+            return None
+    elif (binary or status == 0 or result.get("policy_sha256") is not None
+          or not result["conflicts"]):
+        return None
+    return result
+
+
+def _write_policy_cache(directory: Path, key: str, index: dict, binary: bytes, result: dict) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema": POLICY_CACHE_SCHEMA,
+        "key": key,
+        "index": index,
+        "output_base64": base64.b64encode(binary).decode("ascii"),
+        "result": result,
+    }
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="\n", dir=directory,
+                                         prefix="." + key[:12] + "-", suffix=".tmp",
+                                         delete=False) as handle:
+            temp = Path(handle.name)
+            json.dump(payload, handle, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, directory / (key + ".json"))
+    except BaseException:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+        raise
+
+
+def _with_cache_status(result: dict, key: str, index: dict, *, hit: bool) -> dict:
+    return {
+        **result,
+        "cache": {
+            "schema": POLICY_CACHE_SCHEMA,
+            "key": key,
+            "hit": hit,
+            "implementation_sources": index["implementation_sources"],
+        },
+    }
+
+
+def compile_policy(fs, sources, *, audit: bool, cache_dir: Path | None = None) -> dict:
     """Use the assembled Pro compiler and runtime only after checking their stock origin."""
     from vrx_guest import COMPILER, Guest, LINKER, RUNTIME, WORK
 
@@ -386,7 +535,6 @@ def compile_policy(fs, sources, *, audit: bool) -> dict:
     header = sources.read(BOARD, "odm", PRECOMPILED)[:20]
     if header != struct.pack("<II8sI", 0xf97cff8c, 8, b"SE Linux", 30):
         raise ValueError("Unexpected S1154 policy format")
-    guest = Guest({**files, **cil})
     output = WORK + "/policy"
     # Verify the stock init argument literals identified at 0x132060..0x1320dc.
     # Init's normal split-policy compilation and the independent engineering
@@ -401,6 +549,16 @@ def compile_policy(fs, sources, *, audit: bool) -> dict:
     platform, *fragments = cil
     options = literals[1:5] if audit else literals[1:6]
     args = [platform, *options, "-c", "30", "-o", output, "-f", "/dev/null", *fragments]
+    argv = [COMPILER, *args]
+    runtime = {path: data for path, data in files.items() if path != COMPILER}
+    index = _cache_index(compiler, runtime, cil, argv, audit=audit, header=header, init=init)
+    key = _cache_key(index)
+    inputs = {name: _sha256(data) for name, data in {**files, **cil}.items()}
+    directory = POLICY_CACHE if cache_dir is None else cache_dir
+    if cached := _read_policy_cache(directory, key, index, inputs, header):
+        return _with_cache_status(cached, key, index, hit=True)
+
+    guest = Guest({**files, **cil})
     status = guest.run(args)
     messages = guest.stderr.decode("utf-8", errors="replace").strip()
     binary = guest.outputs.get(output, b"")
@@ -410,13 +568,15 @@ def compile_policy(fs, sources, *, audit: bool) -> dict:
         raise ValueError(f"Pro secilc failed ({status})\n{messages[:6000]}")
     if missing := set(cil).difference(guest.opened):
         raise ValueError(f"Compiler skipped policy files: {sorted(missing)}")
-    return {
+    result = {
         "mode": "strict_assertions" if audit else "stock_init_options",
         "policy_compiled": valid, "policy_version": 30, "policy_bytes": len(binary),
-        "policy_sha256": hashlib.sha256(binary).hexdigest() if valid else None,
+        "policy_sha256": _sha256(binary) if valid else None,
         "compiler_exit": status, "neverallow_checks": audit, "conflicts": conflicts,
-        "compiler_argv": [COMPILER, *args], "compiler_messages": messages.splitlines(),
-        "runtime_linker_config_verified": False, "init_sha256": hashlib.sha256(init).hexdigest(),
-        "inputs": {name: hashlib.sha256(data).hexdigest() for name, data in guest.files.items()},
+        "compiler_argv": argv, "compiler_messages": messages.splitlines(),
+        "runtime_linker_config_verified": False, "init_sha256": index["init_sha256"],
+        "inputs": inputs,
         "init_load_verified": False, "service_access_verified": False,
     }
+    _write_policy_cache(directory, key, index, binary, result)
+    return _with_cache_status(result, key, index, hit=False)

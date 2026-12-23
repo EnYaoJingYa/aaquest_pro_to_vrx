@@ -46,6 +46,8 @@
 | 眼动、面部、磁吸底座 | 收回 `IFaceEyeTrackingLed`、`IDock` 以及 Pro 共享传感器、`sensorproxy`、充电底座服务的注册和二进制；注册表检查无残留 `.rc` 启动、等待或重启引用 | 引导和设置不再等待不存在的硬件。相机、手柄、佩戴检测和 USB-C 充电保持可用 |
 | 进程生命周期 | 四个提供者按独立进程声明，`oneshot` 且无 `onrestart`；原厂共享传感器服务的跨校准、MR、追踪和代理重启关系不进入装配 | 终止受影响会话，标明失效并保留首个错误。重新绑定后只接收新会话数据，不加重启守护进程 |
 
+首次合并 Pro 用户空间与 S1154 ODM 时还必须随 ODM 保留 `/odm/etc/thread_priority.cfg` 和 `/odm/etc/permissions/privapp-permissions-com.meta.xr.xml`：前者是 `vrdevicemanagerserver` 线程策略的必要配置，后者是 `com.oculus.systemdriver` 通过框架特权权限白名单检查的必要条件。`vrx-camera` 的死亡回调必须持有 `sp` 强引用，否则 `linkToDeath()` 返回后会提前释放回调并在 `registerMuxModeTransitionCallback` 中崩溃。以上问题由离线构建、整图装配和严格策略检查覆盖；实际启动是否完成仍需以设备上的 `sys.boot_completed` 和服务日志为准。
+
 ## P0 到 P1 的首次使用
 
 P0 用接收器读回左右手绑定、按键与电量，确认联网、时间和授权服务可达。P1 显示可用后进入真实配对流程，验证账号和环境目录能否通过官方渠道使用。需要追踪的教程在 P4 验证，P7 从首次开机完整走通。

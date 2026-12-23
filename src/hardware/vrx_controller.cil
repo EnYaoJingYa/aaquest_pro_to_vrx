@@ -16,7 +16,7 @@
 (allow vrx_controller vendor_file_30_0 (file (read getattr map execute open)))
 (allow vrx_controller sysfs_30_0 (dir (getattr search open read)))
 (allow vrx_controller sysfs_30_0 (lnk_file (read getattr)))
-(allow vrx_controller vendor_sysfs_devicetree_soc (dir (getattr search)))
+(allow vrx_controller vendor_sysfs_devicetree_soc (dir (getattr search open read)))
 (allow vrx_controller vendor_sysfs_devicetree_soc (file (read getattr open)))
 (allow vrx_controller vendor_nordic_sysfs_node (file (read write getattr open lock)))
 

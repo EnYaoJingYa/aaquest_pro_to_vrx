@@ -8,6 +8,7 @@ import json
 import re
 
 from ext4 import Volume
+from vrx_ext4 import attrs, symlink_attrs
 from vrx_inspect import manifest_entries
 from vrx_vintf import inspect_vintf
 from vrx_charger import inspect_charger
@@ -24,7 +25,7 @@ import vrx_observability
 from vrx_radio import radio_inventory
 from vrx_policy import compile_policy, inspect_mappings
 from vrx_schedule import inspect_schedule
-from vrx_sources import Sources, factory
+from vrx_sources import PRO, Sources, factory
 from vrx_b_layout import plan_b
 
 
@@ -77,7 +78,7 @@ def audit_policy(base: Path, config: dict) -> dict:
     with ExitStack() as stack, Sources() as sources:
         fs = Assembled(base, stack, sources, config)
         policy = inspect_mappings(fs, sources)
-        policy.update(compile_policy(fs, sources, audit=True))
+        policy.update(compile_policy(fs, sources, audit=True, cache_dir=base / ".cache" / "policy"))
         fs.finish()
         return {"images": fs.images, "selinux": policy, "flash_ready": False,
                 "device_access": False, **sources.report()}
@@ -120,6 +121,24 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
             raise ValueError("USB authentication setting mismatch")
         if fs.read("", "system", "/adb_keys") != public_key:
             raise ValueError("Unexpected ADB key")
+        pro_odm = sources.volume(PRO, "odm")
+        for path in ("/etc/thread_priority.cfg",
+                     "/etc/permissions/privapp-permissions-com.meta.xr.xml"):
+            if fs.read("", "odm", path) != sources.read(PRO, "odm", path):
+                raise ValueError("Missing Quest system configuration: " + path)
+            if attrs(fs.volume("", "odm").inode_at(path)) != attrs(pro_odm.inode_at(path)):
+                raise ValueError("Quest system configuration metadata mismatch: " + path)
+        for path in ("/etc/openxr", "/etc/openxr/1"):
+            if attrs(fs.volume("", "odm").inode_at(path), directory=True) != attrs(
+                    pro_odm.inode_at(path), directory=True):
+                raise ValueError("Quest OpenXR runtime directory metadata mismatch: " + path)
+        for path in ("/etc/openxr/1/active_runtime.aarch64.json",
+                     "/etc/openxr/1/active_runtime.armv7a-vfp.json"):
+            actual = fs.volume("", "odm").inode_at(path)
+            expected = pro_odm.inode_at(path)
+            if (symlink_attrs(actual) != symlink_attrs(expected)
+                    or actual.readlink() != expected.readlink()):
+                raise ValueError("Quest OpenXR runtime link mismatch: " + path)
         early_usb_debug = vrx_adbd.inspect(fs, sources, public_key, config)
         requirements.update({
             "ro.build.type": [["system/system/build.prop", "userdebug"]],
@@ -190,7 +209,7 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
         policy = inspect_mappings(fs, sources)
         schedule = inspect_schedule(fs)
         observability = vrx_observability.inspect(fs, sensors, composer["selection"], schedule)
-        policy.update(compile_policy(fs, sources, audit=False))
+        policy.update(compile_policy(fs, sources, audit=False, cache_dir=base / ".cache" / "policy"))
         fs.finish()
         return {
             "flash_ready": False, "device_access": False, "images": fs.images,

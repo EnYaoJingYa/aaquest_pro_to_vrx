@@ -16,6 +16,7 @@ INIT_USB = "/system/etc/init/hw/init.usb.rc"
 INIT_USB_CONFIGFS = "/system/etc/init/hw/init.usb.configfs.rc"
 POLICY = "/system/etc/selinux/plat_sepolicy.cil"
 APEX = "/system/apex/com.android.adbd.apex"
+DIAGNOSTIC_RC = "/etc/init/vrx-usb-diagnostic.rc"
 SOURCE = ROOT / "src/hardware"
 ORIGINAL_ADBD_NEVERALLOW = b"(neverallow adbd domain (process (dyntransition)))\n"
 NETWORK_ADB_KEYS = {
@@ -27,6 +28,33 @@ NETWORK_ADB_KEYS = {
     "persist.adb.tls_server.enable",
 }
 USB_POLICY = {"authentication": True, "transport": "usb", "shell_target": "root"}
+USB_DIAGNOSTIC_RC = (
+    b"# Keep authenticated wired ADB after the framework and vendor USB restore.\n"
+    b"on boot\n"
+    b"    setprop persist.vendor.usb.config adb\n"
+    b"    setprop persist.sys.usb.config adb\n"
+    b"    setprop sys.usb.config adb\n"
+    b"\n"
+    b"on property:ro.persistent_properties.ready=true\n"
+    b"    setprop persist.vendor.usb.config adb\n"
+    b"    setprop persist.sys.usb.config adb\n"
+    b"    setprop sys.usb.config adb\n"
+    b"\n"
+    b"on property:sys.usb.config=none\n"
+    b"    setprop persist.vendor.usb.config adb\n"
+    b"    setprop persist.sys.usb.config adb\n"
+    b"    setprop sys.usb.config adb\n"
+    b"\n"
+    b"on property:sys.usb.config=mtp\n"
+    b"    setprop persist.vendor.usb.config adb\n"
+    b"    setprop persist.sys.usb.config adb\n"
+    b"    setprop sys.usb.config adb\n"
+    b"\n"
+    b"on property:sys.usb.config=mtp,adb\n"
+    b"    setprop persist.vendor.usb.config adb\n"
+    b"    setprop persist.sys.usb.config adb\n"
+    b"    setprop sys.usb.config adb\n"
+)
 
 
 def fragment() -> bytes:
@@ -94,6 +122,14 @@ def install(fs, public_key: bytes, build_prop: bytes, config: dict) -> tuple[byt
         "device_verified": False,
     }
     return build_prop, summary
+
+
+def install_runtime(fs) -> dict:
+    """Install the known-good init guard that restores ADB after framework takeover."""
+    metadata = attrs(fs.volume.inode_at("/etc/init/qvrd_vndr.rc"))
+    fs.write(DIAGNOSTIC_RC, USB_DIAGNOSTIC_RC, metadata)
+    return {"path": DIAGNOSTIC_RC, "persistent_transport": "adb",
+            "network_adb_enabled": False, "device_verified": False}
 
 
 def _properties(data: bytes) -> dict[str, list[str]]:
@@ -185,6 +221,8 @@ def _check_usb_chain(fs) -> None:
         raise ValueError("ConfigFS USB ADB trigger is incomplete")
     if board.splitlines().count(b"    setprop sys.usb.config ${persist.vendor.usb.config}") != 1:
         raise ValueError("Board USB default trigger is incomplete")
+    if fs.read("", "vendor", DIAGNOSTIC_RC) != USB_DIAGNOSTIC_RC:
+        raise ValueError("Runtime USB ADB takeover guard is missing or changed")
 
 
 def _adbd_apex(fs, sources) -> tuple[list[list[str]], bytes]:

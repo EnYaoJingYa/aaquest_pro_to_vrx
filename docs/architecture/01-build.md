@@ -24,13 +24,13 @@
 | `native` | 编译 ARM64 采集库 `libvrx_observation.so`、手柄库 `libvrx_controller.so`、Quest 管理客户端 `libvrx_pair_client.so`、手柄服务程序 `vrx-controller`、Quest 相机提供者 `vrx-camera` 与手动只读的 QVR 观察程序 `vrx-camera-observe`。核对 S1154 内核绑定应答、换绑隔离、原厂事件读取、摇杆与扳机量程、Quest 2 原厂按键转换、正式接收循环的按键编码、原厂震动命令与逐手开流/停止生命周期、手柄接口 25 处调用位置、原厂配对列表打包与无 Touch 身份应答、Android 共享队列读写与唤醒重试、相机 Binder 虚表和 QVR 扩展 ABI、定位观测和[两手灯阵标定](03-controllers.md)。标定回放将手柄库返回的两手灯表分别交给 Quest 2 原厂 JEDI 解析器，并与 S1154 原厂光学模型逐灯对照，尚未验证实物位置。结果在 `out/engineering/native/`。全部组件从源码构建，尚未部署到头显。前台客户端不链接设备侧的两个库 |
 | `build` | 生成五张未签名的 ext4 文件系统。也可用 `.\vrx.ps1 build -Image system_b,odm_b` 选择分区。`system_b` 同时写入单一调试构建标识、默认 Root 属性、开发机公钥和最小 SELinux 调试增量。各自保留最新成功输出 `out/engineering/<分区>/<分区>.img` 和 `report.json`。`system_ext_b` 构建同时运行修补后 CMS 的离线 Android ARM64 回放，结果记入报告 |
 | `assembly` | 重新读取五张镜像，计算 B 槽物理区间，检查跨分区属性、充电、USB 与早期 Root 调试配置、[唯一服务注册表和接口归属](02-tracking.md#p0-原厂追踪服务与接口归属)、Nordic 接线与控制器库一致性、[可观测性信号契约](02-tracking.md#控制请求与实际观测)、手柄、相机模式、追踪与透视来源、调度组、双向接口声明及直接依赖，复现 Pro 启动参数下的策略编译，写入 `out/engineering/assembly.json` |
-| `policy` | 单独运行更严格的策略断言，写入 `out/engineering/policy.json`。有冲突时返回非零，保留规则位置和编译器输出。编译耗时数分钟，避免同时重建分区 |
+| `policy` | 单独运行更严格的策略断言，写入 `out/engineering/policy.json`。有冲突时返回非零，保留规则位置和编译器输出。完整策略输入、原厂编译器、参数、运行库与模拟执行源码按 SHA-256 索引到本地 `out/engineering/.cache/policy/`；任一内容变化即失效。首次编译耗时较长，避免同时重建分区 |
 
 **这些镜像不能直接刷写。** 开发装配覆盖 Pro 框架与 VNDK、USB 认证默认配置、基础显示服务选择、[头显惯性服务、佩戴服务、QVR 启动分工与新相机提供者](02-tracking.md)、4560 视口、两份硬件声明移除、JEDI 模式、移除旧安卓手柄服务与 KineticsXR 分支、[手柄清单与配对服务](03-controllers.md#p0-接收器和-p1-首配)、[手柄接收器只读诊断](03-controllers.md#只读测量接收器)和原厂 XR APEX 文件。尚未验证 AVB、运行时链接、开机、Root 或 XR 功能。未提供联想手柄固件更新。
 
 **P0.5 离线装配已落地。** `system_b` 生成一个 `userdebug` 单一调试目标，保留 `ro.secure=1`、`ro.adb.secure=1` 和主机公钥认证，通过 `service.adb.root=1` 默认请求 Root adbd；Pro user 平台策略只补 AOSP userdebug 的 `adbd → su` 分支。`assembly.json` 的 `early_usb_debug` 记录单 `adbd`、APEX 覆盖、唯一公钥、USB 触发链与无网络 ADB 默认值。上述内容已通过 `build`、`assembly` 和严格 `policy` 离线检查，仍需按 [启动文档](06-startup.md#p05-当前离线装配)完成真机首启、Root Shell、陌生主机和重启验证。
 
-[追踪配方](../../tools/vrx_tracking.py)将 Quest 2 的 trackingservice-net.rc 安装到原有 trackingservice.rc 位置，避免重复声明。移除 Pro 专用传感器代理、启动规则和两个眼脸实现库。装配检查读取镜像内的实际文件，核对追踪与 MR 的来源，以及七个 ELF 的直接导入。两套原件的 HIDL 通信库、封装库、校准服务和相机模式服务相同。服务注册、动态加载和真实图像仍须单独验证。
+[追踪配方](../../tools/vrx_tracking.py)将 Quest 2 的 trackingservice-net.rc 安装到原有 trackingservice.rc 位置，避免重复声明。移除 Pro 专用传感器代理、启动规则和两个眼脸实现库。装配检查读取镜像内的实际文件，核对追踪与 MR 的来源，以及七个 ELF 的直接导入。两套原件的 HIDL 通信库、封装库、校准服务和相机模式服务相同。Pro MR 的运行时依赖也由该配方装入 S1154 vendor：补齐原厂 `libhexagon.so`，以及 `libhexagon_skel.so`、`libdfs_skel.so`、`libboltCvp_skel.so` 和匹配的 cDSP `libc++.so.1`、`libc++abi.so.1`；逐一核对 Hexagon ELF 架构、来源和标签。VRX 中内容一致但原标为 `vendor_file` 的 `libcvp2.so`、`libcvp2_hfi.so`、`libcvp_common.so` 与 `libhexagon.so` 标为 `same_process_hal_file`。配方只恢复原厂明确需要的公开 Oculus 属性、无符号用户 PD 属性读取、DSP 节点、运行库目录读取和 `hal_sensors_client` 访问，并在系统启动完成后启用原厂 `persist.bolt.unsigned_pd` 模式、重启 MRSS。`system_ext` 不再用 Pro 的 `/dev/video32`、`/dev/video33` 标签覆盖 S1154 的 `/dev/video[0-9]+ → video_device`。服务注册、动态加载和真实图像仍须单独验证。
 
 **文件树核对范围。** 对每张分区，来源是配方指定的原厂底板。装配前统计待改文件与其他文件共用的数据块，编辑时保留仍有引用的块，核实空闲计数、组描述符校验和与保留块内容。装配后运行只读 `e2fsck -fn`，逐项核对新增和修改文件的内容与权限、全部移除项、其余路径的文件内容、链接目标、属主、权限及扩展属性。每张报告的 `tree` 记录保留项数量。时间戳和块位置不参与此项比较。检查用于发现配方以外的变动，不证明配方已经覆盖所有运行需求。
 
@@ -42,7 +42,7 @@ S1154 原始厂商规则引用 30.0 类型。[装配规则](../../tools/vrx_poli
 
 S1154 的 6 种公共属性由联想 system_ext 和 product 定义归属。按各自原厂声明恢复 2 种系统公共属性、4 种系统受限属性。只恢复 `vendor_sys_video_prop` 的三条属性标签，其中 `vendor.sys.media.target.version` 仍由板级 `init.qcom.rc` 和 `init.qti.media.rc` 设置。装配时检查分区间的重名定义。旧手柄 APK 已移除，撤回该应用域的 7 条直接授权和 Nordic 客户端成员资格。原来授予整个 `system_app_30_0` 的 Nordic 客户端资格和命令节点访问权已撤回。`vrx_controller` 是该客户端属性中唯一显式成员。另撤回车载 CAN 查询、连接已移除的 dpmd 和普通应用访问厂商挂载目录合计 6 条授权。装配时逐条比对 S1154 厂商策略的 226 条禁止规则，保留重复声明和原有顺序。
 
-[离线执行工具](../../tools/vrx_guest.py)从装配后的镜像读取 Pro 的 secilc、链接器、Bionic 与分区策略，先核实工具和运行库来自锁定原件。参照 Pro init 的参数表（代码偏移 `0x132060–0x1320dc`），按 S1154 使用的策略格式 30 在内存中编译。原厂启动参数跳过构建时的 neverallow 断言，`policy` 单独启用这些断言。两次均不向镜像写入编译结果。编译器读完所需输入后释放五张镜像的文件句柄。编译结束再次核对镜像及构建记录，期间任何一份被替换都终止本轮检查。核对两份报告的镜像摘要及策略输入，不能用启动参数下的成功替代严格检查。离线没有系统开机后生成的链接配置，编译器警告会保留。内核装载、强制执行和服务访问待实机验证。
+[离线执行工具](../../tools/vrx_guest.py)从装配后的镜像读取 Pro 的 secilc、链接器、Bionic 与分区策略，先核实工具和运行库来自锁定原件。参照 Pro init 的参数表（代码偏移 `0x132060–0x1320dc`），按 S1154 使用的策略格式 30 在内存中编译。原厂启动参数跳过构建时的 neverallow 断言，`policy` 单独启用这些断言。两次均不向镜像写入编译结果。本地缓存按完整策略输入、编译器与运行库、完整参数、`init` 及模拟执行源码的 SHA-256 索引，并校验缓存结果的输出摘要与字节数；索引未变化时直接复用，任一内容或实现变化时重新编译。编译器读完所需输入后释放五张镜像的文件句柄。编译结束再次核对镜像及构建记录，期间任何一份被替换都终止本轮检查。核对两份报告的镜像摘要及策略输入，不能用启动参数下的成功替代严格检查。离线没有系统开机后生成的链接配置，编译器警告会保留。内核装载、强制执行和服务访问待实机验证。
 
 **离线编译已通过。** 本次 `assembly` 和 `policy` 对同一批五张文件系统运行，严格模式冲突为零。两份报告中的策略输入、输出字节数与摘要相同。保留联想厂商策略全部 226 条禁止规则，并将生成的公共接口文件中的全部权限规则与原版 Pro 逐条比对。
 
@@ -83,8 +83,8 @@ S1154 的 6 种公共属性由联想 system_ext 和 product 定义归属。按�
 | `system_b` | Pro 框架、VNDK 30 与系统当前版本、追踪配置、调试服务 | ART 类路径、init、USB 认证。核实 `/adb_keys` 实际挂载来源，按真实归属装配 |
 | `system_ext_b` | Quest 原生服务、[CMS 首配扫描入口](03-controllers.md)、[灰度相机提供者](02-tracking.md#quest-相机提供者)、Guardian、合成配置及 Quest 2 追踪与 Pro MR | 与产品视口、ODM 设备类型、vendor 调度组、传感器实例、启动规则一起核对 |
 | `product_b` | VRX 视口、相机请求表、能力声明和引导资源 | 与实际显示管线、联想手柄、无眼动及面部相机、无磁吸底座的配置一致 |
-| `vendor_b` | S1154 相机、显示、传感器、无线、音频、供电与 USB，适配 XR 调度策略 | 设备节点、模块 ABI、VINTF、SELinux、cpuset、实际时钟和硬件启动条件 |
-| `odm_b` | Quest XR APEX、传感器接口、手柄类型、曝光模式及 VRX 光学配置 | 与系统追踪配置、控制器管理和显示服务同步核对，避免重复注册和重复控制 |
+| `vendor_b` | S1154 相机、显示、传感器、无线、音频、供电与 USB，适配 XR 调度策略；Quest MR 所需的同进程 HAL 库和最小桥接策略 | 设备节点、模块 ABI、VINTF、SELinux、cpuset、实际时钟和硬件启动条件 |
+| `odm_b` | Quest XR APEX、传感器接口、手柄类型、曝光模式、VRX 光学配置，以及 Pro 的线程优先级和特权应用权限白名单 | 与系统追踪配置、控制器管理和显示服务同步核对，避免重复注册和重复控制；启动时须能读取原厂系统配置 |
 | `boot_b`、`dtbo_b`、板级配套分区 | VRX 内核、ramdisk、DTB、覆盖项、引导固件、基带和 DSP | 保持本机配套。仅在实际改动时输出对应分区及必须同步的依赖 |
 | 设备持久区与外设固件 | 读取本机校准，保留设备身份和接收器记录。单列外设型号与固件版本 | 不分发通用 persist，不把外设固件混入 Android 动态分区 |
 

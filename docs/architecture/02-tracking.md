@@ -47,6 +47,10 @@
 
 [实际装配](../../tools/vrx_tracking.py)使用 Quest 2 的追踪清单。相对 Pro 去掉了 `IEyeTrackingService/default` 和 `IAssetReceiver/encoder`，保留 13 项框架端点，包括公共的 `IFaceEyeTrackingService/default`；注册表把后者标注为 Quest 2 追踪服务的可选公共端点，而不是 VRX 眼脸相机或硬件提供者。接口名不能证明硬件被启动。Quest 2 没有 Pro 的彩色在线校准检查引用，Pro MR 仍需单独验证双彩摄标定、共享灰度帧和时间戳。
 
+### MR 运行时与 VRX vendor 边界
+
+Pro 的 `libmrengine.so` 在启动时动态装入 `libcvp2.so` 和 `libhexagon.so`，再由后者经 Qualcomm FastRPC 把三个 Hexagon 用户模块 `libhexagon_skel.so`、`libdfs_skel.so`、`libboltCvp_skel.so` 及与 S1154 cDSP 一致的 Quest C++ 运行时装在内存中的用户 PD。`mrsystemservice` 与 `trackingserver` 还会读取 Oculus 属性、原厂无符号 PD 模式和 ADSP RPC 属性，并访问 S1154 的 CVP、ADSP 节点。VRX vendor 已包含内容相同的 `libcvp2.so`、`libcvp2_hfi.so` 和 `libcvp_common.so`，原厂缺少 Host FastRPC 库、三个 Hexagon 模块、对应 C++ 运行时及标签。装配沿用 Pro 原样组件，把四个 Host 库和五个 Hexagon 侧文件标为 `same_process_hal_file`，只给 `mrsystemservice` 读取 vendor 运行库目录的能力，并按 Pro 原厂规则把 `calibrationserver`、`trackingserver` 加入 `hal_sensors_client`。Oculus 属性声明为 `vendor_public_property_type`；`persist.bolt.unsigned_pd` 保持 Pro 的 `bolt_unsigned_pd_prop`，只给 `mrsystemservice`、`trackingserver` 读取，并由独立 vendor init 动作在晚启动阶段设定原厂值后重启一次 MRSS。该模式在旧移植链中已通过不改 `dsp_b` 的实机验证，三个模块初始化均返回 0；新系统的正式装配仍须重新确认这五个文件和策略实际生效。规则只覆盖实际消费者，不把整个 vendor 策略替换成 Pro 版本，也不向缺失的 NPU/IAD/Dock 节点伪造提供者。
+
 ### 服务查询失败时的原厂行为
 
 装配报告中的 `sensors.null_service_probe` 区分调用点、函数分支和运行时结果。[原厂代码核对](../../tools/vrx_sensor_start.py)在隔离内存里令服务查询返回空值，停止在返回调用方或进程终止入口。实验没有连接设备，也未注册替代服务。
