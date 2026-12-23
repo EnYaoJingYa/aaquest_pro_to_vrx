@@ -28,6 +28,7 @@
 - **当前最早失败。** 同一链在 23:49:33.192 进入 MRSS 后报 `StereoCameraGeometries: Failed to update camera geometries: cannot parse JSON`，随后因 `Failed to initialize camera geometries from factory calibrations` 中止。故障已从取流和属性层推进到原版解析器消费标定文档的层级。
 - **文档根因与修订。** `Platform::EnsureCalibration()` 生成相机 `SensorAndLens` 时，IR 在全局快门对象的右花括号后又多写了一个右花括号，提前关闭 `SensorAndLens`；RGB 也在滚动快门后多关闭一次。后续 `Resolution`、噪声、像素尺寸、位深和投影因而落在错误层级，相机对象也少一层收尾。现在仅关闭各自的 `Shutter`，并在每个相机末尾同时关闭 `SensorAndLens` 与相机对象。历史归档中同一结构的原版解析器已经接受过该文档；新实现仍须由本次 MRSS 实机日志确认，不能仅凭括号审查写成已关闭。
 - **修复产物。** 含本次修订的 `system_ext_b` 已由源码重新构建，大小 1,336,267,520 字节，`e2fsck=0`，SHA-256 为 `bb8d0e120b240c958c5156df570a49b41789e98ef5bca43cd04129b4da8b40dc`；跨分区整树装配和严格策略检查均通过，后者确认 `policy_compiled=true`、版本 30、编译输出 1,120,830 字节。尚未据此宣称实机解析通过。
+- **括号修复实机关闭。** 2026-12-24 00:18 写入后，MRSS 首先报一次 `empty calibration JSON`，45 ms 后重试记录 `Creating new rectified CameraGeometry`；此后未再出现 `cannot parse JSON` 或 `Failed to initialize camera geometries from factory calibrations`，进程继续运行并完成服务注册。`SensorAndLens` 嵌套修复关闭了解析致命中止；`Seacliff.conf` 缺失、在线标定和实际图像仍是后续独立问题，不能把本项写成透视通过。
 
 ## BR-003：启动动画、OpenXR 运行时与 USB 接管
 
@@ -37,3 +38,18 @@
 - **离线关闭条件。** 已通过 ext4 整树、符号链接目标与属性检查、五图装配和严格策略编译。新镜像须在实机确认 `using global runtime file /odm/etc/openxr/1/active_runtime.aarch64.json`、VrShell 不再因 XR 运行时退出、MetaOS 标识退出、`sys.usb.config=adb` 在框架启动后保持。未取得这些日志前仍不能写成启动界面通过。
 - **写入前现场。** 旧组合等待完成后达到 `sys.boot_completed=1`，Root、Enforcing、`vrx-imu`、`calibrationserver`、`HMDCalibration` 和 `vrx-camera` 均正常，`bootanim` 已停止；但 VrShell 仍因无法创建 XR session 退出，确认缺失 OpenXR 全局运行链接是留在 MetaOS 标识的直接原因。候选镜像为 `odm_b` SHA-256 `e8f2c1968a74c5685e401ce119cc4e5f91385eee1a10630f629b24bf394e5e97`、`vendor_b` SHA-256 `40f0696a0162e4e95ac301111a98336b8a19c775a138616eb6a8dd5d901c023c`，配套 `system_ext_b` SHA-256 `8929d3a1c506250abcec1b19c02bb6ba1acf9bdadbc305c3f78931add81b3f51`。
 - **2026-12-23 23:49 实机更新。** 写入上述组合后，ADB 保持在线并达到 `sys.boot_completed=1`。OpenXR loader 在 23:49:35.515 明确记录 `RuntimeManifestFile::FindManifestFiles - using global runtime file /odm/etc/openxr/1/active_runtime.aarch64.json` 并尝试加载该文件；捕获日志中不再出现先前的 `Failed to create XR instance: -51`，VrShell 也持续运行。由此可以关闭“ODM OpenXR 链接未被使用”这一缺口，但本记录形成时没有取得可信的新画面，且用户此前确认旧镜像仍停在 MetaOS 标识，所以不能把运行时加载、VrShell 存活或启动动画停止写成显示与大厅通过。
+- **黑屏与 USB 失联现场。** 用户确认 2026-12-24 00:18 的镜像已不再停在 MetaOS 标识，但当前一直黑屏；这是显示仍未通过的实测证据。框架前次启动明确尝试把 `sys.usb.config` 切到 `adb,xrsp`，而现有诊断动作只处理 `none`、`mtp` 和 `mtp,adb`。本次日志在启动阶段 1000 附近 00:18:11.646 突然结束，设备此后未重新枚举，主机无 ADB 注册声。下一修订增加对已观测值 `adb,xrsp` 的恢复，写入后必须确认 ADB 跨过该框架切换并持续在线。
+- **USB 实机关闭。** 增加 `sys.usb.config=adb,xrsp` 触发后，后续多次普通重启均保持 `sys.boot_completed=1`、`sys.usb.config=adb`，主机持续枚举 ADB；00:18 的启动完成后失联不再复现。该结果只关闭 USB 传输保持问题，不等于黑屏或显示通过。
+
+## BR-004：`vrx-controller` 在 Nordic 内存事务中中止
+
+- **当前最早失败。** 2026-12-24 00:18:07.754，工厂 Nordic 服务进程 1065 记录 SELinux 拒绝：`scontext=u:r:vrx_controller:s0` 使用 `hal_allocator_default` 提供的 `/dev/ashmem...` FD。随后 00:18:07.758 Binder 记录事务失败，主线程上的 `vrx-controller`（PID 2844）在 `hal_nordic_client_get_memory.cfi+208` → `NordicSession::create+96` 路径因未检查的 HIDL `FAILED_TRANSACTION` 中止，并约每秒重复一次。该崩溃早于 TrackingService 随后的 SIGSEGV，不能把两者混为同一根因。
+- **本次修订。** 原厂平台策略只给 `hal_allocator_client` 授予 `hal_allocator_server:fd use`；迁移后的控制器域不属于该属性。策略现在只给 `vrx_controller` 对实际目标 `hal_allocator_server` 增加 `fd use`，不加入完整 allocator 客户端集合，也不扩大到其他服务。关闭条件是 Nordic `get_memory` 返回有效映射、控制器进程不再以该回溯中止，并继续验证 `IControllerProvider` 注册与后续追踪接口。
+- **事务与映射实机关闭。** 补权限后，`hal_nordic_client_get_memory` 返回 FD 9、声明 512,008 字节，SELinux 不再拒绝，HIDL `FAILED_TRANSACTION` 和 `vrx-controller` SIGABRT 消失。诊断随后发现 ashmem 实际容量为页取整后的 516,096 字节；实现曾错误要求二者相等。改为“ashmem 容量不得小于 512,008，仍只映射请求长度”后，映射阶段通过，`Nordic mapping failed` 不再出现。两项修复只恢复到真实库存握手，不注册空 provider、不伪造手柄。
+- **剩余诚实错误。** 库存握手现在直接暴露硬件/原厂生命周期错误：`vrx-controller` 记录 `Nordic discover reply ... hex=696e76616c64204d41430a`（`invalid MAC\n`），随后为 `host power off\n`，并按既有严格逻辑报 `inventory failed (6/4)` 后退出。尝试在扫描前或扫描后额外调用原厂 `start()` 会返回 `17`（双手已绑定）或 `-1`（控制器休眠）并改变命令槽状态，尚无证据证明这是正确的独占顺序；按用户要求已撤销空 catalog、自动唤醒和硬件降级路径，保留真实失败。关闭条件是通过原厂 HAL 的正式接口取得可信绑定状态、地址和序列号并完成 `IControllerProvider` 注册，或在明确协议证据后调整命令所有权；不能把空库存写成成功。
+- **稳定节点离线结果。** 清理实验回退后的 `vendor_b` 大小 860,975,104 字节、`e2fsck=0`，SHA-256 为 `6cd363b815d58a9cdee147d5a89bb3b8f8c224fa2a89e7cf94b851853cb19c04`。五图装配通过；严格策略检查确认 `policy_compiled=true`、版本 30、输出 1,120,842 字节。该节点用于恢复设备上已写入的临时回退镜像并保留真实控制器失败；不代表黑屏、手柄或透视已通过。
+
+## BR-005：`VrRuntimeService` 缺少 device type 10 governor 配置
+
+- **黑屏当前根因。** 用户确认屏幕已离开 MetaOS 标识但持续黑屏。日志中 `com.oculus.vrruntimeservice` 约每 1–2 秒在 `UtilizationBasedGovernor` 以 `Could not find inDeviceType=10 in governor config map` 原生中止，VrShell/MRSS 随后报 `xrCreateSession ... XR_ERROR_RUNTIME_FAILURE`。这发生在 EGL/Vulkan 上下文和 `vr_compositor` surface 创建之后，当前首先应恢复运行时服务，不能归因为面板未点亮。
+- **根因定位。** Quest Pro/2/3 v74 的 `com.meta.xr.apex` 字节完全相同；故障库 `/apex/com.meta.xr/priv-app/VrDriver/VrDriver.apk!libvrruntimeservice.so`（BuildId `f6587d90e89ca5a8358adbde3e2dee9f8f8f45c7`）在文件偏移/虚拟地址 `0x6c37e4` 查全局 governor map，类型 10 缺失时分支到 `0x6c38f4` 的断言；其他类型缺失只返回未初始化。因此必须找出 Quest v74 为类型 10 提供 governor 条目的真实系统输入，或提供经过验证的 VRX 配置；不能简单把设备类型改成 Quest 2、填假成功或修改 APEX 签名绕过校验。

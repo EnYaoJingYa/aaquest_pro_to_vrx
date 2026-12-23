@@ -1,5 +1,7 @@
 #include "vrx_nordic_session.h"
 #include "vrx_haptics.h"
+#include <android/log.h>
+#include <cerrno>
 #include <dlfcn.h>
 #include <linux/ashmem.h>
 #include <sys/ioctl.h>
@@ -24,12 +26,41 @@ std::unique_ptr<NordicSession> NordicSession::create(NordicApi api, IdentityPort
     if (!port) return nullptr;
     int fd = -1, bytes = 0;
     api.memory(&fd, &bytes);
-    if (fd < 0) return nullptr;
+    if (fd < 0) {
+        __android_log_print(ANDROID_LOG_ERROR, "VrxController",
+                            "Nordic mapping: get_memory fd=%d bytes=%d", fd, bytes);
+        return nullptr;
+    }
     struct stat st{};
-    bool valid = bytes == kVrxNordicBytes && fstat(fd, &st) == 0 &&
-                 ((S_ISREG(st.st_mode) && st.st_size == bytes) ||
-                  (S_ISCHR(st.st_mode) && ioctl(fd, ASHMEM_GET_SIZE) == bytes));
+    errno = 0;
+    const int stat_result = fstat(fd, &st);
+    const int stat_error = errno;
+    int actual = S_ISREG(st.st_mode) ? static_cast<int>(st.st_size) : -1;
+    int ioctl_error = 0;
+    if (stat_result == 0 && S_ISCHR(st.st_mode)) {
+        errno = 0;
+        actual = ioctl(fd, ASHMEM_GET_SIZE);
+        ioctl_error = errno;
+    }
+    // ashmem is page-rounded, so its backing allocation is allowed to be
+    // larger than the receiver layout while mmap still maps only `bytes`.
+    const bool backing_size_matches =
+        (S_ISREG(st.st_mode) && st.st_size >= bytes) ||
+        (S_ISCHR(st.st_mode) && actual >= bytes);
+    const bool valid =
+        bytes == kVrxNordicBytes && stat_result == 0 && backing_size_matches;
+    if (!valid) {
+        __android_log_print(ANDROID_LOG_ERROR, "VrxController",
+                            "Nordic mapping: fd=%d expected=%d bytes=%d fstat=%d/%d mode=%o "
+                            "actual=%d ioctl_errno=%d fd_path=/proc/self/fd/%d",
+                            fd, kVrxNordicBytes, bytes, stat_result, stat_error,
+                            static_cast<unsigned>(st.st_mode), actual, ioctl_error, fd);
+    }
     void* base = valid ? mmap(nullptr, bytes, PROT_READ, MAP_SHARED, fd, 0) : MAP_FAILED;
+    if (valid && base == MAP_FAILED) {
+        __android_log_print(ANDROID_LOG_ERROR, "VrxController",
+                            "Nordic mapping: mmap fd=%d bytes=%d errno=%d", fd, bytes, errno);
+    }
     close(fd);  // The S1154 client callback duplicates the HAL handle at 0x160c.
     if (base == MAP_FAILED) return nullptr;
     return std::unique_ptr<NordicSession>(new NordicSession(api, std::move(port), base));

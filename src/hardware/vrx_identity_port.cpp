@@ -1,6 +1,7 @@
 #include "vrx_identity_port.h"
 
 #include "vrx_radio_board.h"
+#include <android/log.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -9,6 +10,18 @@
 
 namespace vrx {
 namespace {
+void log_reply(const char* stage, const uint8_t* data, int length, int result) {
+    static constexpr char digits[] = "0123456789abcdef";
+    const int count = length > 0 ? length < 40 ? length : 40 : 0;
+    char hex[81]{};
+    for (int i = 0; i < count; ++i) {
+        hex[i * 2] = digits[data[i] >> 4];
+        hex[i * 2 + 1] = digits[data[i] & 15];
+    }
+    __android_log_print(ANDROID_LOG_ERROR, "VrxController",
+                        "Nordic %s reply len=%d result=%d hex=%s", stage, length, result, hex);
+}
+
 bool property(int dir, const char* name, void* dst, size_t size) {
     const int fd = openat(dir, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return false;
@@ -109,10 +122,15 @@ IdentityPort::Result IdentityPort::emptySlot() {
     // not proof that some other issuer has no command in flight.
     uint8_t previous[40];
     int length = readSlot(previous);
-    if (length < 0) return Result::io_error;
+    if (length < 0) {
+        log_reply("empty-read", previous, length, int(Result::io_error));
+        return Result::io_error;
+    }
     constexpr char empty[] = "no need to ack\n";
-    if (length != sizeof(empty)-1 || __builtin_memcmp(previous, empty, sizeof(empty)-1))
+    if (length != sizeof(empty)-1 || __builtin_memcmp(previous, empty, sizeof(empty)-1)) {
+        log_reply("empty-slot", previous, length, int(Result::stale_reply));
         return Result::stale_reply;
+    }
     return Result::complete;
 }
 
@@ -151,12 +169,16 @@ IdentityPort::Result IdentityPort::poll(uint64_t now) {
     if (drain) {
         const int result = vrx_discover_drain(&owner, request, reply, bytes);
         if (result == kNoSample) return Result::waiting;
+        if (result != kOk) log_reply("drain", reply, bytes, result);
         return result == kOk ? Result::late_discarded : Result::bad_reply;
     }
     VrxIdentityRequest next{};
     const int result = vrx_discover_reply(&owner, request, kFreshReply, reply, bytes, &next);
     if (result == kNoSample) return Result::waiting;
-    if (result != kOk) return Result::bad_reply;
+    if (result != kOk) {
+        log_reply("discover", reply, bytes, result);
+        return Result::bad_reply;
+    }
     if (next.request) return issue(next, now);
     return reconcile();
 }

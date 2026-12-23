@@ -19,6 +19,10 @@
 (allow vrx_controller vendor_sysfs_devicetree_soc (dir (getattr search open read)))
 (allow vrx_controller vendor_sysfs_devicetree_soc (file (read getattr open)))
 (allow vrx_controller vendor_nordic_sysfs_node (file (read write getattr open lock)))
+; The factory Nordic client receives the receiver mapping as an ashmem fd from
+; the board allocator. Without fd use its get_memory transaction fails and the
+; client aborts before the controller provider can register.
+(allow vrx_controller hal_allocator_server (fd (use)))
 
 (type vrx_pair_hwservice)
 (roletype object_r vrx_pair_hwservice)
