@@ -82,12 +82,14 @@ def inspect(fs, sensors: dict, composer: dict, schedule: dict) -> dict:
         raise ValueError("Display observability selection changed")
     profile_names = [item.get("Name") for item in schedule.get("profiles", [])]
     if (profile_names != ["trackingPolicy", "mrSystemPolicy"]
+            or schedule.get("extra_groups") != ["syncboss_events"]
+            or schedule.get("unsupported_wake_affine") is not False
             or schedule.get("orchestrator_enabled") is not False):
         raise ValueError("Display/tracking scheduling contract changed")
     acquisition = sensors.get("acquisition", {})
     if (acquisition.get("android_release") != 12
             or acquisition.get("removed_boot_request", {}).get("client") != "/bin/qvrservicetest"
-            or sensors.get("service_registry", {}).get("provider_processes") != 4):
+            or sensors.get("service_registry", {}).get("provider_processes") != 5):
         raise ValueError("Camera observability acquisition contract changed")
 
     default_off = set(contract["default_off_properties"])

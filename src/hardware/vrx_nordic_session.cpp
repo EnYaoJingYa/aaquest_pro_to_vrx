@@ -94,6 +94,28 @@ IdentityPort::Result NordicSession::poll(uint64_t now) {
     return result;
 }
 
+bool NordicSession::adoptInventory(const ShadowInventory& inventory) {
+    if (inventory.mask & ~0x11u) return false;
+    VrxReceiver receiver{};
+    receiver.request = 2;
+    receiver.active = kNoQuery;
+    receiver.refresh_mask = 3;
+    for (unsigned side = 0; side < 2; ++side) {
+        const bool bound = inventory.mask & (side ? 16u : 1u);
+        receiver.hands[side] = {side + 1, vrx_nordic_side(side),
+                                bound ? kBound : kUnbound,
+                                0u, 1u, {}};
+        if (bound) {
+            __builtin_memcpy(receiver.hands[side].address, inventory.address[side], 6);
+            __builtin_memcpy(receiver.serial[side], inventory.serial[side],
+                             sizeof(receiver.serial[side]));
+        }
+    }
+    if (port->adopt(receiver) != IdentityPort::Result::complete) return false;
+    verified = true;
+    return true;
+}
+
 NordicSession::Result NordicSession::resume() {
     if (started || pairing() || port->occupied()) return Result::busy;
     if (!verified || port->reconcile() != IdentityPort::Result::complete) return Result::no_inventory;

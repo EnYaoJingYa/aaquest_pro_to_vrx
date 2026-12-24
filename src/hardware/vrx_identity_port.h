@@ -25,6 +25,7 @@ public:
     // After retire_previous, send disconnect to the old session and retry
     // reconcile without sending another command.
     Result reconcile(unsigned confirmed = 0);
+    Result adopt(const VrxReceiver& inventory);
     ControllerCatalog* catalog() const { return records.get(); }
     const VrxReceiver& receiver() const { return owner.receiver; }
     bool occupied() const { return owner.receiver.active != kNoQuery || owner.awaiting_late; }

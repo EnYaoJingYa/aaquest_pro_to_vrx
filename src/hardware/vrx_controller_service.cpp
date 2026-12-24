@@ -4,8 +4,10 @@
 #include <hidl/HidlTransportSupport.h>
 #include <hwbinder/ProcessState.h>
 #include <errno.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
+#include <chrono>
 #include <sys/signalfd.h>
 #include <unistd.h>
 
@@ -23,6 +25,36 @@ int fail(int stage, const char* operation, int status) {
     return stage;
 }
 
+int waitForInventory(uint32_t started, int stop_fd, vrx::ShadowInventory* inventory) {
+    using namespace vrx;
+    auto next_log = std::chrono::steady_clock::time_point{};
+    for (;;) {
+        const int status = shadowInventory(inventory);
+        if (!status) return 0;
+        // The factory receiver caches bound serials but exposes a MAC only
+        // after that radio answers. "invalid MAC" from a fully started,
+        // unchanged bound mask is therefore a pending physical wake, not
+        // permission to synthesize an identity or publish a partial inventory.
+        bool complete_serials = inventory->mask == started;
+        for (unsigned side = 0; side < 2; ++side) {
+            if (inventory->mask & (side ? 16u : 1u))
+                complete_serials = complete_serials && inventory->serial[side][0] != 0;
+        }
+        if (status != -1 || !complete_serials) return status;
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= next_log) {
+            __android_log_print(
+                ANDROID_LOG_WARN, tag,
+                "INordic inventory pending (-1): bound serials valid, waiting for active controller");
+            next_log = now + std::chrono::seconds(2);
+        }
+        pollfd signal{stop_fd, POLLIN, 0};
+        const int ready = poll(&signal, 1, 500);
+        if (ready > 0) return -ECANCELED;
+        if (ready < 0 && errno != EINTR) return -errno;
+    }
+}
+
 int serve(int stop_fd) {
     using namespace vrx;
     using namespace vrx::pairing;
@@ -36,10 +68,22 @@ int serve(int stop_fd) {
     std::shared_ptr<NordicSession> owner = NordicSession::create(api, &port);
     if (!owner) return fail(3, port == IdentityPort::Open::ready ? "Nordic mapping" : "SPI", int(port));
 
-    const auto scan = initialInventory(*owner, stop_fd, poll_ns, command_ns);
-    if (scan.stopped && scan.inventory == IdentityPort::Result::invalid) return 0;
-    if (scan.inventory != IdentityPort::Result::complete) return fail(4, "inventory", int(scan.inventory));
-    if (scan.stopped) return 0;
+    // The Shadowcreator HAL constructs its libnordic_command helper lazily in
+    // Nordic_Start. Querying INordic before this call therefore returns -1 even
+    // when the receiver is powered and bound. Start is the receiver's formal
+    // owner transition: negative results remain failures, and a positive mask
+    // also wakes the original worker thread.
+    const int started = api.start();
+    __android_log_print(ANDROID_LOG_INFO, tag, "INordic start state=%d", started);
+    if (started < 0) return fail(4, "INordic start", started);
+
+    ShadowInventory inventory;
+    const int inventory_status = waitForInventory(uint32_t(started), stop_fd, &inventory);
+    if (inventory_status == -ECANCELED) return 0;
+    if (inventory_status) return fail(4, "INordic inventory", inventory_status);
+    if (uint32_t(started) != inventory.mask)
+        return fail(4, "INordic inventory changed", started);
+    if (!owner->adoptInventory(inventory)) return fail(4, "INordic inventory rejected", -1);
     // Both interfaces must see the very same inventory, including first
     // boot with zero bonds. Never replace another live provider.
     using Provider = sensors::IControllerProvider;

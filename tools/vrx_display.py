@@ -12,7 +12,7 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
 from unicorn import arm64_const as arm
 
 import stage_android_sdk as ndk
-from vrx_ext4 import tree
+from vrx_ext4 import attrs, tree
 from vrx_sensor_start import called_import, imports
 from vrx_sources import BOARD, PRO
 
@@ -375,6 +375,22 @@ def scan_consumers(fs) -> dict:
 
 
 RC = "/etc/init/" + PACKAGE + "-service.rc"
+CONTEXTS = {
+    "file": [
+        (rb"/(odm|vendor/odm|vendor)/lib(64)?/hw/vendor\.oculus\.hardware\.graphics\.composer@1\.([0-9])+-impl(-[A-Za-z0-9_]+)?\.so",
+         b"same_process_hal_file"),
+        (rb"/(odm|vendor/odm|vendor)/lib(64)?/vendor\.oculus\.hardware\.graphics\.composer@1\.([0-9])+\.so",
+         b"same_process_hal_file"),
+        (rb"/(vendor|system/vendor)/lib(64)?/libdisplayconfig\.qti\.so",
+         b"same_process_hal_file"),
+        (rb"/(vendor|system/vendor)/lib(64)?/vendor\.display\.config@([0-9])\.([0-9])+\.so",
+         b"same_process_hal_file"),
+    ],
+    "hwservice": [
+        (b"vendor.oculus.hardware.graphics.composer::IComposer",
+         b"hal_oculus_display_hwservice"),
+    ],
+}
 
 
 def service_config(sources, chain: list[str]) -> bytes:
@@ -441,6 +457,24 @@ def install(fs, sources) -> dict:
     result = exercise(sources.read(BOARD, "vendor", SERVICE), sources.read(BOARD, "vendor", TRANSPORT),
                       sources.read(PRO, "system", FLINGER))
     fs.write(RC, service_config(sources, result["interface_chain"]))
+    relabeled = []
+    label = b"u:object_r:same_process_hal_file:s0\0"
+    for path in (
+        "/lib64/libdisplayconfig.qti.so",
+        "/lib64/vendor.display.config@2.0.so",
+        "/lib/libdisplayconfig.qti.so",
+        "/lib/vendor.display.config@2.0.so",
+    ):
+        try:
+            inode = fs.volume.inode_at(path)
+        except FileNotFoundError:
+            continue
+        metadata = list(attrs(inode))
+        if metadata[3] != label:
+            metadata[3] = label
+            fs.replace(path, fs.original(path), tuple(metadata))
+            relabeled.append(path)
+    result["runtime_relabeled"] = relabeled
     return result
 
 

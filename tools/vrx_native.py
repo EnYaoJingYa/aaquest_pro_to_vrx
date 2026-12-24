@@ -18,11 +18,13 @@ LIB = "libvrx_observation.so"
 OBSERVER = "vrx-nordic-observe"
 CLIENT = "/lib64/hal_nordic_client.so"
 PRODUCER = "/lib64/hw/vendor.shadowcreator.hardware.nordic@1.0-impl.so"
+HAL = "/lib64/vendor.shadowcreator.hardware.nordic@1.0.so"
 EVENT_READER = "/priv-app/ScHandShankOpenxrPlugin/lib/arm64/libcontroller_helper.so"
 EVENT_APP = "/priv-app/ScHandShankOpenxrPlugin/ScHandShankOpenxrPlugin.apk"
 NORDIC_ABI = {
     CLIENT: "25ec128659d9194d7e7ec0a03047c1e19caeb22dcfdc1d8318452f872077b4e0",
     PRODUCER: "7372cf03e039ff0cd82724a1fea460310721aef99717df84ae843af44f4c79d6",
+    HAL: "05397e0cbf6925fab2ff99800e74488a8f31a0fd5797eabf9132adde94bd9431",
 }
 
 

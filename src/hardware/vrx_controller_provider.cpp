@@ -1,6 +1,7 @@
 #include "vrx_controller_provider.h"
 #include "vrx_haptics.h"
 #include <android/log.h>
+#include <array>
 #include <cmath>
 
 namespace {
@@ -189,6 +190,46 @@ public:
                        std::shared_ptr<vrx::ControllerEndpoints> board)
         : session(std::move(owner)), endpoints(std::move(board)) {}
 
+    template<class Descriptor>
+    static Result prepared(const char* name, vrx::ControllerClients::Status status,
+                           const Descriptor& descriptor, const sp<ISensorClient>& token,
+                           const FmqConfig& config, size_t expected) {
+        if (status == vrx::ControllerClients::Status::ok) return Result::success;
+        const auto* handle = config.event_handle.getNativeHandle();
+        __android_log_print(
+            ANDROID_LOG_WARN, "VrxController",
+            "%s status=%u token=%d remote=%d handle=%d fd=%d quantum=%zu expected=%zu "
+            "flags=%d read=%u write=%u",
+            name, unsigned(status), token != nullptr, token ? int(token->isRemote()) : -1,
+            handle != nullptr, handle && handle->numFds ? handle->data[0] : -1,
+            descriptor.getQuantum(), expected,
+            int(descriptor.getFlags()), config.read_notification, config.write_notification);
+        return result(status);
+    }
+
+    template<class Descriptor, size_t Bytes>
+    Result optionalQueue(const char* name, uint32_t code, const Descriptor& descriptor,
+                         const sp<ISensorClient>& token, const FmqConfig& config) {
+        static_assert(Bytes && Bytes % 8 == 0);
+        using Opaque = std::array<uint64_t, Bytes / 8>;
+        using Queue = android::hardware::MessageQueue<
+            Opaque, android::hardware::kSynchronizedReadWrite>;
+        using OpaqueDescriptor = vrx::Descriptor<Opaque>;
+        auto status = vrx::ControllerClients::Status::bad_descriptor;
+        if (descriptor.isHandleValid() && descriptor.getQuantum() == Bytes &&
+                descriptor.getFlags() == android::hardware::kSynchronizedReadWrite &&
+                descriptor.grantors().size() >= 3 && descriptor.grantors().size() <= 4) {
+            auto queue = std::make_shared<Queue>(
+                reinterpret_cast<const OpaqueDescriptor&>(descriptor), false);
+            auto signal = std::make_unique<vrx::QueueSignal>();
+            if (queue->isValid() && queue->getQuantumCount() && !queue->availableToRead() &&
+                    signal->attach(config)) {
+                status = session->clients.attachOptional(token, code, queue, std::move(signal));
+            }
+        }
+        return prepared(name, status, descriptor, token, config, Bytes);
+    }
+
     Return<void> getPairedControllers(vrx::ControllerCatalog::Callback reply) override {
         session->catalog()->getPairedControllers(reply);
         return {};
@@ -232,55 +273,71 @@ public:
 
     Return<Result> prepareStateStream(const vrx::StateDescriptor& queue,
             const sp<ISensorClient>& token, const FmqConfig& config) override {
-        return result(session->clients.prepareStateStream(queue, token, config));
+        const auto status = session->clients.prepareStateStream(queue, token, config);
+        return prepared("prepareStateStream", status, queue, token, config,
+                        sizeof(VrxPairedControllerInfo));
     }
-    Return<Result> prepareCurlStream(const vrx::Descriptor<CurlData>&,
-            const sp<ISensorClient>&, const FmqConfig&) override {
-        return Result::invalid_request;
+    Return<Result> prepareCurlStream(const vrx::Descriptor<CurlData>& queue,
+            const sp<ISensorClient>& token, const FmqConfig& config) override {
+        return optionalQueue<vrx::Descriptor<CurlData>, 88>(
+            "prepareCurlStream", 14, queue, token, config);
     }
     Return<Result> prepareImuStream(const vrx::HandImuDescriptor& queue,
             const sp<ISensorClient>& token, const FmqConfig& config) override {
-        return result(session->clients.prepareImuStream(queue, token, config));
+        const auto status = session->clients.prepareImuStream(queue, token, config);
+        return prepared("prepareImuStream", status, queue, token, config,
+                        sizeof(vrx::HandImuData));
     }
     Return<Result> prepareInputStream(const vrx::ButtonDescriptor& queue,
             const sp<ISensorClient>& token, const FmqConfig& config) override {
-        return result(session->clients.prepareInputStream(queue, token, config));
+        const auto status = session->clients.prepareInputStream(queue, token, config);
+        return prepared("prepareInputStream", status, queue, token, config,
+                        sizeof(VrxButtonData));
     }
-    Return<Result> preparePrecisionPadStream(const vrx::Descriptor<PrecisionPadData>&,
-            const sp<ISensorClient>&, const FmqConfig&) override {
-        return Result::invalid_request;
+    Return<Result> preparePrecisionPadStream(const vrx::Descriptor<PrecisionPadData>& queue,
+            const sp<ISensorClient>& token, const FmqConfig& config) override {
+        return optionalQueue<vrx::Descriptor<PrecisionPadData>, 64>(
+            "preparePrecisionPadStream", 17, queue, token, config);
     }
-    Return<Result> prepareMultiTouchStream(const vrx::Descriptor<MultiTouchData>&,
-            const sp<ISensorClient>&, const FmqConfig&) override {
-        return Result::invalid_request;
+    Return<Result> prepareMultiTouchStream(const vrx::Descriptor<MultiTouchData>& queue,
+            const sp<ISensorClient>& token, const FmqConfig& config) override {
+        return optionalQueue<vrx::Descriptor<MultiTouchData>, 88>(
+            "prepareMultiTouchStream", 18, queue, token, config);
     }
-    Return<Result> prepareStylusStream(const vrx::Descriptor<StylusData>&,
-            const sp<ISensorClient>&, const FmqConfig&) override {
-        return Result::invalid_request;
+    Return<Result> prepareStylusStream(const vrx::Descriptor<StylusData>& queue,
+            const sp<ISensorClient>& token, const FmqConfig& config) override {
+        return optionalQueue<vrx::Descriptor<StylusData>, 48>(
+            "prepareStylusStream", 19, queue, token, config);
     }
-    Return<Result> prepareStatsStream(const vrx::Descriptor<WirelessDeviceStats>&,
-            const sp<ISensorClient>&, const FmqConfig&) override {
-        return Result::invalid_request;
+    Return<Result> prepareStatsStream(const vrx::Descriptor<WirelessDeviceStats>& queue,
+            const sp<ISensorClient>& token, const FmqConfig& config) override {
+        return optionalQueue<vrx::Descriptor<WirelessDeviceStats>, 56>(
+            "prepareStatsStream", 20, queue, token, config);
     }
-    Return<Result> preparePoseStream(const vrx::Descriptor<PoseInput>&,
-            const sp<ISensorClient>&, const FmqConfig&) override {
-        return Result::invalid_request;
+    Return<Result> preparePoseStream(const vrx::Descriptor<PoseInput>& queue,
+            const sp<ISensorClient>& token, const FmqConfig& config) override {
+        return optionalQueue<vrx::Descriptor<PoseInput>, 152>(
+            "preparePoseStream", 21, queue, token, config);
     }
-    Return<Result> prepareInputADCStream(const vrx::Descriptor<ControllerInputADCData>&,
-            const sp<ISensorClient>&, const FmqConfig&) override {
-        return Result::invalid_request;
+    Return<Result> prepareInputADCStream(const vrx::Descriptor<ControllerInputADCData>& queue,
+            const sp<ISensorClient>& token, const FmqConfig& config) override {
+        return optionalQueue<vrx::Descriptor<ControllerInputADCData>, 16>(
+            "prepareInputADCStream", 22, queue, token, config);
     }
-    Return<Result> prepareCollisionEventStream(const vrx::Descriptor<ControllerCollisionEvent>&,
-            const sp<ISensorClient>&, const FmqConfig&) override {
-        return Result::invalid_request;
+    Return<Result> prepareCollisionEventStream(const vrx::Descriptor<ControllerCollisionEvent>& queue,
+            const sp<ISensorClient>& token, const FmqConfig& config) override {
+        return optionalQueue<vrx::Descriptor<ControllerCollisionEvent>, 56>(
+            "prepareCollisionEventStream", 23, queue, token, config);
     }
-    Return<Result> prepareAlertsStream(const vrx::Descriptor<ControllerAlerts>&,
-            const sp<ISensorClient>&, const FmqConfig&) override {
-        return Result::invalid_request;
+    Return<Result> prepareAlertsStream(const vrx::Descriptor<ControllerAlerts>& queue,
+            const sp<ISensorClient>& token, const FmqConfig& config) override {
+        return optionalQueue<vrx::Descriptor<ControllerAlerts>, 48>(
+            "prepareAlertsStream", 24, queue, token, config);
     }
-    Return<Result> prepareHidInputStream(const vrx::Descriptor<HidInput>&,
-            const sp<ISensorClient>&, const FmqConfig&) override {
-        return Result::invalid_request;
+    Return<Result> prepareHidInputStream(const vrx::Descriptor<HidInput>& queue,
+            const sp<ISensorClient>& token, const FmqConfig& config) override {
+        return optionalQueue<vrx::Descriptor<HidInput>, 72>(
+            "prepareHidInputStream", 25, queue, token, config);
     }
 };
 }  // namespace

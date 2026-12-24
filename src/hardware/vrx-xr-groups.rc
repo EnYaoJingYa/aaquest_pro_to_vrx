@@ -13,6 +13,15 @@ on early-boot
     chown system system /dev/cpuset/tracking/tasks
     chmod 0664 /dev/cpuset/tracking/tasks
 
+    # Quest trackingservice moves its IOTmotion thread into this named cpuset.
+    # S1154 does not expose sched_wake_affine, so inherit the board parent
+    # mask instead of copying unsupported Quest kernel controls.
+    mkdir /dev/cpuset/syncboss_events 0755 system system
+    copy /dev/cpuset/mems /dev/cpuset/syncboss_events/mems
+    copy /dev/cpuset/cpus /dev/cpuset/syncboss_events/cpus
+    chown system system /dev/cpuset/syncboss_events/tasks
+    chmod 0664 /dev/cpuset/syncboss_events/tasks
+
     mkdir /dev/cpuset/mrsystem 0750 root system
     copy /dev/cpuset/mems /dev/cpuset/mrsystem/mems
     copy /dev/cpuset/cpus /dev/cpuset/mrsystem/cpus

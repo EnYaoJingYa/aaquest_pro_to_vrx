@@ -9,6 +9,7 @@ from vrx_sources import PRO, ROOT, factory
 PROFILES = "/etc/task_profiles.json"
 GROUPS = "/etc/init/vrx-xr-groups.rc"
 POLICIES = {"trackingPolicy": "tracking", "mrSystemPolicy": "mrsystem"}
+EXTRA_GROUPS = ("syncboss_events",)
 MR = "/etc/init/mrsystemservice.rc"
 
 
@@ -67,5 +68,15 @@ def inspect_schedule(fs) -> dict:
         for prop in ("mems", "cpus"):
             if commands.count(f"copy /dev/cpuset/{prop} /dev/cpuset/{group}/{prop}") != 1:
                 raise ValueError("Missing inherited mask: " + name)
+    for group in EXTRA_GROUPS:
+        if commands.count(f"mkdir /dev/cpuset/{group} 0755 system system") != 1:
+            raise ValueError("Missing tracker-owned cpuset: " + group)
+        for prop in ("mems", "cpus"):
+            if commands.count(f"copy /dev/cpuset/{prop} /dev/cpuset/{group}/{prop}") != 1:
+                raise ValueError("Missing inherited mask: " + group)
+        if (commands.count(f"chown system system /dev/cpuset/{group}/tasks") != 1
+                or commands.count(f"chmod 0664 /dev/cpuset/{group}/tasks") != 1):
+            raise ValueError("Missing tracker cpuset ownership: " + group)
     return {"profiles": profiles, "group_creation": GROUPS, "mask_source": "cpuset parent at early-boot",
+            "extra_groups": list(EXTRA_GROUPS), "unsupported_wake_affine": False,
             "orchestrator_enabled": False, "kernel_verified": False, "latency_verified": False}

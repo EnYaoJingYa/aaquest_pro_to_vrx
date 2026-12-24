@@ -39,6 +39,17 @@ class ControllerClients final {
     using Streaming = android::sp<vendor::oculus::hardware::sensors::V1_0::IControllerStreamingClient>;
     struct Request { uint64_t address = 0, epoch = 0; };
     struct Death;
+    struct OptionalSubscriber {
+        uint64_t cookie;
+        int32_t pid;
+        uint32_t uid;
+        uint32_t code;
+        Token token;
+        android::sp<android::hardware::hidl_death_recipient> death;
+        std::shared_ptr<void> queue;
+        std::unique_ptr<QueueSignal> signal;
+        bool linked = false;
+    };
     struct Subscriber {
         uint64_t cookie;
         int32_t pid;
@@ -53,6 +64,7 @@ class ControllerClients final {
     struct Registry {
         std::mutex lock;
         std::list<Subscriber> clients;
+        std::list<OptionalSubscriber> optional;
         void remove(uint64_t cookie);
     };
     std::shared_ptr<Registry> registry = std::make_shared<Registry>();
@@ -64,6 +76,8 @@ public:
     Status prepareStateStream(const StateDescriptor&, const Token&, const FmqConfig&);
     Status prepareImuStream(const HandImuDescriptor&, const Token&, const FmqConfig&);
     Status prepareInputStream(const ButtonDescriptor&, const Token&, const FmqConfig&);
+    Status attachOptional(const Token&, uint32_t code, std::shared_ptr<void> queue,
+                          std::unique_ptr<QueueSignal> signal);
     // The three prepare calls and getStreamingClient may arrive in either order.
     Streaming streamingClient(const Token&, const std::function<Streaming(uint64_t)>& create);
     bool owns(uint64_t cookie);

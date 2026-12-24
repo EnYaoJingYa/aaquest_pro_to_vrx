@@ -178,6 +178,8 @@ def install_extension_policy(fs, sources) -> None:
     """Retire Pro-only persist grants and label the VRX wake-up service."""
     from vrx_wear import LABEL, PACKAGE, SOURCE
     from vrx_camera import CONTEXTS as CAMERA_CONTEXTS, SOURCE as CAMERA_SOURCE
+    from vrx_iad import CIL_SOURCE as IAD_SOURCE, ENDPOINT as IAD_ENDPOINT
+    from vrx_iad import EXEC_LABEL as IAD_EXEC_LABEL, LIB_LABEL as IAD_LIB_LABEL
 
     path = BASE + "system_ext_sepolicy.cil"
     data = fs.original(path)
@@ -198,18 +200,25 @@ def install_extension_policy(fs, sources) -> None:
             retained.append(line)
     if removed != 42:
         raise ValueError("Unexpected Pro persist grants")
+    iad_policy = IAD_SOURCE.read_bytes()
+    if iad_policy.count(b"(typetransition init vrx_iad_exec process vrx_iad)") != 1:
+        raise ValueError("VRX IAD init domain transition is missing")
     fs.write(path, b"".join(retained) + b"\n" +
              (SOURCE / "vrx_wear.cil").read_bytes() +
-             (CAMERA_SOURCE / "vrx_camera.cil").read_bytes())
+             (CAMERA_SOURCE / "vrx_camera.cil").read_bytes() +
+             iad_policy)
     additions = {
         "file": [
             (b"/system_ext/bin/vrx-wear", LABEL),
+            (b"/system_ext/bin/vrx-iad", IAD_EXEC_LABEL),
+            (b"/system_ext/lib64/libiad.so", IAD_LIB_LABEL),
             *[(key, b"u:object_r:" + label + b":s0")
               for key, label in CAMERA_CONTEXTS["file"]],
         ],
         "hwservice": [
             (PACKAGE.encode() + b"::IPowerstate",
              b"u:object_r:vrx_wear_hwservice:s0"),
+            (IAD_ENDPOINT.encode(), b"u:object_r:vrx_iad_hwservice:s0"),
             *[(key, b"u:object_r:" + label + b":s0")
               for key, label in CAMERA_CONTEXTS["hwservice"]],
         ],

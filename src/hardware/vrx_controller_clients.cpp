@@ -1,4 +1,5 @@
 #include "vrx_controller_clients.h"
+#include <android/log.h>
 #include <hidl/HidlTransportSupport.h>
 #include <hwbinder/IPCThreadState.h>
 
@@ -17,10 +18,16 @@ struct ControllerClients::Death final : android::hardware::hidl_death_recipient 
 
 void ControllerClients::Registry::remove(uint64_t cookie) {
     std::list<Subscriber> retired;
+    std::list<OptionalSubscriber> retired_optional;
     std::lock_guard hold(lock);
     for (auto it = clients.begin(); it != clients.end(); ++it) {
         if (it->cookie != cookie) continue;
         retired.splice(retired.end(), clients, it);
+        break;
+    }
+    for (auto it = optional.begin(); it != optional.end(); ++it) {
+        if (it->cookie != cookie) continue;
+        retired_optional.splice(retired_optional.end(), optional, it);
         break;
     }
     // 'retired' drops strong references and mappings after unlocking.
@@ -36,11 +43,18 @@ bool ControllerClients::flush() {
 
 ControllerClients::~ControllerClients() {
     std::list<Subscriber> retired;
+    std::list<OptionalSubscriber> retired_optional;
     {
         std::lock_guard hold(registry->lock);
         retired.splice(retired.end(), registry->clients);
+        retired_optional.splice(retired_optional.end(), registry->optional);
     }
     for (auto& c : retired) {
+        if (!c.linked) continue;
+        auto result = c.token->unlinkToDeath(c.death);
+        result.isOk();
+    }
+    for (auto& c : retired_optional) {
         if (!c.linked) continue;
         auto result = c.token->unlinkToDeath(c.death);
         result.isOk();
@@ -60,10 +74,18 @@ ControllerClients::Status ControllerClients::prepare(std::unique_ptr<Writer> Con
 ControllerClients::Streaming ControllerClients::streamingClient(
         const Token& token, const std::function<Streaming(uint64_t)>& create) {
     Streaming result;
-    attach(token, [&](Subscriber& c) {
+    const auto status = attach(token, [&](Subscriber& c) {
         if (!c.streaming) c.streaming = create(c.cookie);
         result = c.streaming;
     });
+    if (status != Status::ok) {
+        const auto* thread = IPCThreadState::self();
+        __android_log_print(
+            ANDROID_LOG_WARN, "VrxController",
+            "getStreamingClient status=%u token=%d remote=%d caller_pid=%d caller_uid=%u",
+            unsigned(status), token != nullptr, token ? int(token->isRemote()) : -1,
+            thread->getCallingPid(), thread->getCallingUid());
+    }
     return result;
 }
 
@@ -193,5 +215,55 @@ ControllerClients::Status ControllerClients::prepareImuStream(const HandImuDescr
 ControllerClients::Status ControllerClients::prepareInputStream(const ButtonDescriptor& d,
                                                                const Token& token, const FmqConfig& cfg) {
     return prepare(&ControllerStreams::input, d, token, cfg);
+}
+
+ControllerClients::Status ControllerClients::attachOptional(
+        const Token& token, uint32_t code, std::shared_ptr<void> queue,
+        std::unique_ptr<QueueSignal> signal) {
+    if (!token || !token->isRemote() || !queue || !signal) return Status::bad_client;
+    auto* thread = IPCThreadState::self();
+    const auto pid = thread->getCallingPid();
+    const auto uid = thread->getCallingUid();
+    if (pid <= 0) return Status::bad_client;
+    std::lock_guard serialize(control);
+    std::list<OptionalSubscriber> replaced;
+    {
+        std::lock_guard hold(registry->lock);
+        for (auto it = registry->optional.begin(); it != registry->optional.end(); ++it) {
+            if (it->code != code || !interfacesEqual(it->token, token)) continue;
+            if (!it->linked || it->pid != pid || it->uid != uid) return Status::bad_client;
+            replaced.splice(replaced.end(), registry->optional, it);
+            break;
+        }
+        if (registry->optional.size() >= 64 || next_cookie == UINT64_MAX) return Status::full;
+    }
+    // Retire the prior mapping before installing its replacement, matching
+    // the state/input/imu streams. The client may prepare the same queue more
+    // than once during initialization.
+    for (auto& old : replaced) {
+        auto result = old.token->unlinkToDeath(old.death);
+        result.isOk();
+    }
+    const auto recipient = android::sp<Death>(new Death(registry));
+    uint64_t cookie;
+    {
+        std::lock_guard hold(registry->lock);
+        if (registry->optional.size() >= 64 || next_cookie == UINT64_MAX) return Status::full;
+        cookie = ++next_cookie;
+        registry->optional.push_back(
+            {cookie, pid, uid, code, token, recipient, std::move(queue), std::move(signal), false});
+    }
+    auto linked = token->linkToDeath(recipient, cookie);
+    if (!linked.isOk() || !bool(linked)) {
+        registry->remove(cookie);
+        return Status::link_error;
+    }
+    std::lock_guard hold(registry->lock);
+    for (auto& c : registry->optional) {
+        if (c.cookie != cookie) continue;
+        c.linked = true;
+        return Status::ok;
+    }
+    return Status::link_error;
 }
 }  // namespace vrx

@@ -66,7 +66,8 @@ def product(fs: Filesystem, sources: Sources, config: dict) -> dict:
     width = screen["eye_width"] * screen["eyes"]
     prop = "/etc/build.prop"
     data = without_usb_override(fs.original(prop))
-    data = vrx_charger.product_config(fs, data)
+    from vrx_iad import fixed_profile as iad_profile
+    data = vrx_charger.product_config(fs, data, iad_profile(sources, config))
     data = vrx_tracking.product_properties(data)
     fs.write(prop, change_property(data, "ro.ovr.timewarpViewportWidth", "3600", str(width)))
     for feature in config["unsupported_features"]:
@@ -100,28 +101,33 @@ def system_ext(fs: Filesystem, sources: Sources, config: dict) -> dict:
     from vrx_wear import install_service
     install_extension_policy(fs, sources)
     wear = install_service(fs, sources)
+    import vrx_iad
+    iad = vrx_iad.install(fs, sources, config)
     import vrx_camera
     camera = vrx_camera.install(fs, sources, config)
     import vrx_cms
     scan = vrx_cms.install(fs, sources)
     tracking = vrx_tracking.install(fs, sources, config)
+    import vrx_deviceid
+    deviceid = vrx_deviceid.install(fs)
     install_groups(fs)
     fs.write(prop, data)
     result = fs.finish()
     result.update(physical_composer="vendor.qti.hardware.display.composer", panel_orientation_verified=False,
-                  xr_display_verified=False, wear=wear, camera=camera,
-                  tracking=tracking, pairing_scan=scan)
+                  xr_display_verified=False, wear=wear, iad=iad, camera=camera,
+                  tracking=tracking, deviceid=deviceid, pairing_scan=scan)
     return result
 
 
 def install_vendor_labels(fs: Filesystem) -> None:
     """Combine changes from board services before writing each shared label file."""
+    from vrx_display import CONTEXTS as display
     from vrx_head_imu import CONTEXTS as imu
     from vrx_controller import CONTEXTS as controller
     from vrx_radio import HW_LABELS, receiver_labels
     from vrx_tracking import MR_VENDOR_CONTEXTS
-    for kind in sorted(imu.keys() | controller.keys()):
-        rules = [*imu.get(kind, ()), *controller.get(kind, ())]
+    for kind in sorted(imu.keys() | controller.keys() | display.keys()):
+        rules = [*imu.get(kind, ()), *controller.get(kind, ()), *display.get(kind, ())]
         path = "/etc/selinux/vendor_" + kind + "_contexts"
         labels = fs.original(path).rstrip(b"\n") + b"\n"
         if path == HW_LABELS:
@@ -161,6 +167,18 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
     from vrx_display import install as install_display
     display = install_display(fs, sources)
     install_vendor_labels(fs)
+    composer = (
+        "/lib64/hw/vendor.oculus.hardware.graphics.composer@1.1-impl-seacliff.so",
+        "/lib/hw/vendor.oculus.hardware.graphics.composer@1.1-impl-seacliff.so",
+        "/lib64/vendor.oculus.hardware.graphics.composer@1.0.so",
+        "/lib/vendor.oculus.hardware.graphics.composer@1.0.so",
+        "/lib64/vendor.oculus.hardware.graphics.composer@1.1.so",
+        "/lib/vendor.oculus.hardware.graphics.composer@1.1.so",
+        "/etc/vintf/manifest/vendor.oculus.hardware.graphics.composer@1.1-impl-seacliff.xml",
+    )
+    pro_odm = sources.volume(PRO, "odm")
+    for path in composer:
+        fs.write(path, sources.read(PRO, "odm", path), attrs(pro_odm.inode_at(path)))
     fs.write(QVR_RC, acquisition_rc(sources))
     api = install_vendor_policy(fs, sources)
     install_profiles(fs, sources)
@@ -185,6 +203,7 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
                   controller=controller, nordic_observer={"binary": "/vendor/bin/" + OBSERVER, "autostart": False,
                                    "receiver_time": "CLOCK_BOOTTIME", "output_time": "CLOCK_MONOTONIC",
                                    "device_verified": False},
+                  composer_passthrough=list(composer),
                   camera_observer={"binary": "/vendor/bin/" + CAMERA_OBSERVER, "autostart": False,
                                    "sha256": hashlib.sha256(camera_observer).hexdigest(),
                                    "device_verified": False},
@@ -221,7 +240,8 @@ def odm(fs: Filesystem, sources: Sources, config: dict) -> dict:
     package = "/apex/com.meta.xr.apex"
     original = sources.volume(PRO, "odm")
     fs.mkdir("/apex", attrs(original.inode_at("/apex"), directory=True))
-    fs.write(package, sources.read(PRO, "odm", package), attrs(original.inode_at(package)))
+    from vrx_xr_runtime import install_new as install_xr_runtime
+    xr_runtime = install_xr_runtime(fs, sources)
     openxr_dirs = ("/etc/openxr", "/etc/openxr/1")
     for path in openxr_dirs:
         fs.mkdir(path, attrs(original.inode_at(path), directory=True))
@@ -244,9 +264,14 @@ def odm(fs: Filesystem, sources: Sources, config: dict) -> dict:
     for path in system_configs:
         fs.write(path, sources.read(PRO, "odm", path), attrs(original.inode_at(path)))
     requests = vrx_camera_modes.install(fs, sources, config, "odm")
-    result = fs.finish(grow_mib=64)
+    # The rebuilt XR APEX contains its 65 MiB AVB-signed payload plus the ZIP
+    # directory/signature block. Keep at least one MiB for filesystem metadata.
+    result = fs.finish(grow_mib=65)
+    from vrx_xr_runtime import verify_image as verify_xr_runtime_image
+    verify_xr_runtime_image(fs.work / "candidate.img", xr_runtime)
     result.update(controller_mode_candidate="JEDI", controller_firmware_included=False,
                   camera_requests=requests, pro_system_configs=list(system_configs),
+                  xr_runtime=xr_runtime,
                   openxr_runtime={"directories": list(openxr_dirs), "links": list(openxr_links)},
                   xr_mount_verified=False)
     return result

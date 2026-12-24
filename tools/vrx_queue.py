@@ -720,10 +720,12 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                SOURCE / "vrx_hand_imu_queue.cpp", SOURCE / "vrx_identity_port.cpp", SOURCE / "vrx_pairing.cpp",
                SOURCE / "vrx_management.cpp", SOURCE / "vrx_pair_channel.cpp", SOURCE / "vrx_pair_service.cpp",
                SOURCE / "vrx_button_queue.cpp", SOURCE / "vrx_nordic_session.cpp",
+               SOURCE / "vrx_shadow_nordic.cpp",
                SOURCE / "vrx_controller_provider.cpp", SOURCE / "vrx_controller_calibration.cpp",
                SOURCE / "vrx_calibration_reply.cpp", SOURCE / "vrx_receiver_loop.cpp",
                SOURCE / "vrx_input_encoder.cpp", SOURCE / "vrx_haptics.cpp"]
-    links = ["-l:" + core.name, "-l:" + TRANSPORT, "-lfmq", "-lhidlbase", "-lutils", "-lcutils", "-lbase",
+    links = ["-l:" + core.name, "-l:vendor.shadowcreator.hardware.nordic@1.0.so",
+             "-l:" + TRANSPORT, "-lfmq", "-lhidlbase", "-lutils", "-lcutils", "-lbase",
              "-l:libc++.so", "-llog", "-ldl", "-lm"]
     library = core.with_name("libvrx_controller.so")
     service = core.with_name("vrx-controller")
@@ -748,6 +750,41 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
     service_deps = needed(service.read_bytes())
     if not {library.name, TRANSPORT}.issubset(service_deps) or client.name in service_deps or wrapper in service_deps:
         raise ValueError(f"Unexpected controller service dependencies: {service_deps}")
+    service_source = (SOURCE / "vrx_controller_service.cpp").read_text()
+    start_call = service_source.find("const int started = api.start();")
+    start_required = service_source.find("if (started < 0)", start_call)
+    inventory = service_source.find("ShadowInventory inventory;", start_required)
+    if not 0 <= start_call < start_required < inventory:
+        raise ValueError("INordic start must precede startup inventory")
+    if ("waitForInventory(uint32_t(started), stop_fd, &inventory)" not in service_source
+            or "waiting for active controller" not in service_source):
+        raise ValueError("Controller service must keep one receiver owner while a bound hand wakes")
+    session_source = (SOURCE / "vrx_nordic_session.cpp").read_text()
+    if ("bound ? kBound : kUnbound,\n                                0u, 1u, {}};"
+            not in session_source):
+        raise ValueError("Adopted bound identities must be pending=0 and confirmed=1")
+    provider_source = (SOURCE / "vrx_controller_provider.cpp").read_text()
+    for name, code, width in (
+            ("prepareCurlStream", 14, 88),
+            ("preparePrecisionPadStream", 17, 64),
+            ("prepareMultiTouchStream", 18, 88),
+            ("prepareStylusStream", 19, 48),
+            ("prepareStatsStream", 20, 56),
+            ("preparePoseStream", 21, 152),
+            ("prepareInputADCStream", 22, 16),
+            ("prepareCollisionEventStream", 23, 56),
+            ("prepareAlertsStream", 24, 48),
+            ("prepareHidInputStream", 25, 72)):
+        position = provider_source.find(name)
+        block = provider_source[position:position + 360] if position >= 0 else ""
+        if (f', {width}>(' not in block
+                or f'"{name}", {code}, queue, token, config' not in block):
+            raise ValueError("Missing v74 optional controller stream: " + name)
+    shadow_source = (SOURCE / "vrx_shadow_nordic.cpp").read_text()
+    if ("serial ? static_cast<int32_t>(side) : (side ? 4 : 2)" not in shadow_source
+            or "Nordic_Get_MAC(int32_t(side)" in shadow_source
+            or "service->Nordic_Get_MAC(selector" not in shadow_source):
+        raise ValueError("Nordic controller MAC must use 2/4; 1 is the host HMAC")
     provider_slots = check_dispatch(tools, library, transport, "ControllerProvider", PROVIDER_METHODS)
     management_slots = check_dispatch(tools, library, transport, "ControllerManagementClient", MANAGEMENT_METHODS)
     streaming_slots = check_dispatch(tools, library, transport, "ControllerStreamingClient", STREAMING_METHODS)
@@ -887,6 +924,7 @@ def exercise_queue(work: Path, sources: Sources, core: Path, fixtures: list,
                                    "empty_host_reply_bytes": 20, "startup_inventory_reads": 5, "stop_before_discovery": True,
                                    "invalid_stop_rejected": True, "empty_inventory_accepted": True,
                                    "stop_during_scan_drained": True, "expired_query_rejected": True,
+                                   "formal_start_before_inventory": True,
                                    "launched_on_device": False},
             "input_encoder": {"button_timestamp_bytes": [0, 8],
                               "timestamp_source": "converted_s1154_receiver_timestamp",

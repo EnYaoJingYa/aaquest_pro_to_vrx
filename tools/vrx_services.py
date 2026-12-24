@@ -78,6 +78,10 @@ def tracking_comparison(fs, sources, imports) -> dict:
     pro = sources.read(PRO, "system_ext", binary)
     main_symbols = symbols(pro)[0]
     main_libs = set(needed(pro))
+    from vrx_trackingservice_mag import adapt as adapt_tracker
+    installed_q2, _tracker_details = adapt_tracker(
+        sources.read(Q2, "system_ext", binary)
+    )
 
     active = endpoints(fs.read("", "system_ext", manifest))
     report = {}
@@ -91,7 +95,8 @@ def tracking_comparison(fs, sources, imports) -> dict:
             raise ValueError("Unexpected stock tracking service")
         direct = imports.inspect(component)
         report[model] = {
-            "installed_binary": component == installed,
+            "installed_binary": (installed_q2 if model == Q2 else component) == installed,
+            "installed_via_reviewed_patch": model == Q2,
             "same_wrapper": sources.read(model, "system_ext", wrapper) == shared,
             "references_face_service": "libfaceeyetrackingservice.so" in libs,
             "references_eye_led_constructor": any("FaceEyeTrackingLedC1Ev" in s for s in symbols_required),
@@ -178,9 +183,11 @@ def inspect_wear(fs, sources, framework, interfaces) -> dict:
         if [line.split() for line in lines if line.split()[:1] == [key]] != [[key, expected]]:
             raise ValueError("Wrong wear context for " + key)
     from vrx_camera import SOURCE as CAMERA_SOURCE
+    from vrx_iad import CIL_SOURCE as IAD_SOURCE
     if not fs.read("", "system_ext", base + "sepolicy.cil").endswith(
             (SOURCE / "vrx_wear.cil").read_bytes() +
-            (CAMERA_SOURCE / "vrx_camera.cil").read_bytes()):
+            (CAMERA_SOURCE / "vrx_camera.cil").read_bytes() +
+            IAD_SOURCE.read_bytes()):
         raise ValueError("Wear policy missing or changed")
     sensor = "sxr2130_trinity_rpr0521rs_0.json"
     if (b'".proximity"' not in fs.read("", "vendor", "/etc/sensors/config/" + sensor)
@@ -189,6 +196,33 @@ def inspect_wear(fs, sources, framework, interfaces) -> dict:
         raise ValueError("Board proximity configuration missing")
     return {"provider": NAME, "binding": endpoint, "board_profile": sensor, "wake_up_sensor_verified": False,
             "events_verified": False, "service_registration_verified": False}
+
+
+def inspect_iad(fs, sources, config, framework, interfaces) -> dict:
+    """Validate the fixed VRX IAD provider and its reviewer-visible patch."""
+    import vrx_iad
+
+    row = framework[vrx_iad.NAME]
+    endpoint = vrx_iad.PACKAGE + "@1.0::IIad default"
+    api = interfaces["IIad"]
+    if (row["interfaces"] != [endpoint] or row["program"] != "/system_ext" + vrx_iad.PROGRAM
+            or row["class"] != ["hal"] or row["user"] != ["system"]
+            or row.get("group") != ["system"] or row["args"] or row["disabled"]
+            or not row.get("oneshot") or row["onrestart"]
+            or api["board_declarations"] != ["1.0"]
+            or api["consumer_references"] != ["trackingservice"]):
+        raise ValueError("Fixed IAD service binding mismatch")
+    details = vrx_iad.inspect(fs, sources, config)
+    base = "/etc/selinux/system_ext_"
+    for kind, key, label in (
+        ("file", "/system_ext/bin/vrx-iad", vrx_iad.EXEC_LABEL.decode()),
+        ("file", "/system_ext/lib64/libiad.so", vrx_iad.LIB_LABEL.decode()),
+        ("hwservice", vrx_iad.ENDPOINT, "u:object_r:vrx_iad_hwservice:s0"),
+    ):
+        lines = fs.read("", "system_ext", base + kind + "_contexts").decode().splitlines()
+        if [line.split() for line in lines if line.split()[:1] == [key]] != [[key, label]]:
+            raise ValueError("Wrong IAD context for " + key)
+    return details
 
 
 SENSOR_MANIFEST = "/etc/vintf/manifest/vrx-sensors.xml"
@@ -261,13 +295,16 @@ def sensor_consumers(fs, sources, config) -> dict:
 
     board = service_stanzas(fs, "vendor", BOARD_RC)
     framework = service_stanzas(fs, "system_ext",
-                                CLIENTS + ("vrx-wear", "vrx-camera"))
+                                CLIENTS + ("vrx-wear", "vrx-camera", "vrx-iad"))
     if board.keys() & framework.keys():
         raise ValueError("Overlapping sensor services")
     wrapper_path = "/lib64/" + WRAPPER
     installed = fs.read("", "system_ext", wrapper_path)
+    from vrx_trackingservice_mag import adapt as adapt_tracker
+    original_tracker = sources.read(Q2, "system_ext", "/bin/trackingservice")
+    expected_tracker, _tracker_details = adapt_tracker(original_tracker)
     if (installed != sources.read(PRO, "system_ext", wrapper_path) or
-            fs.read("", "system_ext", "/bin/trackingservice") != sources.read(Q2, "system_ext", "/bin/trackingservice")):
+            fs.read("", "system_ext", "/bin/trackingservice") != expected_tracker):
         raise ValueError("Repeat the null service analysis on the selected tracker")
     failure = missing_service(sources)
     failure["selected_tracker"] = Q2
@@ -319,6 +356,7 @@ def sensor_consumers(fs, sources, config) -> dict:
     return {"stanzas": {**board, **framework}, "clients": clients, "interfaces": interfaces,
             "null_service_probe": failure,
             "wear": inspect_wear(fs, sources, framework, interfaces),
+            "iad": inspect_iad(fs, sources, config, framework, interfaces),
             "imu": inspect_imu(fs, sources, config, board, interfaces),
             "acquisition": inspect_acquisition(fs, sources, board),
             "service_registry": registry,

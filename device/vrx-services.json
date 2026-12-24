@@ -93,6 +93,27 @@
           "implementation": "src/hardware/vrx_wear.cpp"
         }
       ]
+    },
+    {
+      "service": "vrx-iad",
+      "partition": "system_ext",
+      "program": "/system_ext/bin/vrx-iad",
+      "rc": "/system_ext/etc/init/vrx-iad.rc",
+      "class": "hal",
+      "groups": ["system"],
+      "lifecycle": ["oneshot", "no-restart"],
+      "sensor_manifest": true,
+      "manifests": ["/etc/vintf/manifest/vrx-sensors.xml"],
+      "interfaces": [
+        {
+          "name": "vendor.oculus.hardware.sensors@1.0::IIad/default",
+          "api": "IIad",
+          "role": "quest-sensor",
+          "consumers": ["trackingservice"],
+          "state": "implemented-offline-unverified",
+          "implementation": "src/hardware/vrx_iad_service.S"
+        }
+      ]
     }
   ],
   "not_provided": [
@@ -111,14 +132,6 @@
       "consumers": ["trackingservice", "calibrationserver"],
       "policy": "no-provider",
       "reason": "VRX has no verified Quest-compatible magnetometer path; callers must observe absence."
-    },
-    {
-      "interface": "vendor.oculus.hardware.sensors@1.0::IIad/default",
-      "api": "IIad",
-      "kind": "excluded-hardware",
-      "consumers": ["trackingservice"],
-      "policy": "no-provider",
-      "reason": "Pro iris/accessory sensor chain is absent; Quest 2 null handling remains a runtime check."
     },
     {
       "interface": "vendor.oculus.hardware.sensors@1.0::IZapper/default",
@@ -168,7 +181,7 @@
     },
     {
       "name": "vendor.oculus.iad-hal-1-0",
-      "reason": "Pro iris/accessory sensor service has no VRX hardware."
+      "reason": "Pro mechanical-IPD ADC service is replaced by the VRX fixed-calibration vrx-iad provider."
     },
     {
       "name": "sensorproxy",

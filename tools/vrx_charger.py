@@ -21,7 +21,7 @@ PRO_BOOT_DISPLAY = (
 )
 
 
-def product_config(fs, data: bytes) -> bytes:
+def product_config(fs, data: bytes, iad: dict) -> bytes:
     """Clear Pro configuration sources that would take precedence over the board's assets."""
     lines = data.splitlines(keepends=True)
     for line in (PRO_ROTATION, FORMAT):
@@ -39,7 +39,14 @@ def product_config(fs, data: bytes) -> bytes:
     for directory in (IMAGES.rstrip("/"), RES + "values/charger", RES + "values"):
         fs.remove_empty(directory)
     # images/font.png is shared; only the charger directories are retired.
-    return b"".join(lines)
+    # Give vr_bootanimation the same split-panel fallback that vrx-iad reports
+    # before the HIDL service is connected. Both values come from vrx_iad's
+    # checked VRX panel-persist/DTBO profile.
+    if iad["render_fraction_bits"] != "0x3f1212d7" or iad["mipi_padding"] != 0:
+        raise ValueError("Unexpected VRX IAD display profile")
+    return (b"".join(lines).rstrip(b"\n") + b"\n" +
+            f"ro.boot.bootloader_ipd_offset={iad['render_offset_px']}\n".encode() +
+            f"ro.boot.bootloader_mipi_padding={iad['mipi_padding']}\n".encode())
 
 
 def validate_program(data: bytes) -> None:
@@ -78,10 +85,12 @@ def inspect_charger(fs, sources, props, imports) -> dict:
                         ("ro.minui.default_rotation", None)):
         if props.get(name) != value:
             raise ValueError("Mixed charger properties: " + name)
-    for name in ("ro.boot.bootloader_screen_rotation", "ro.boot.bootloader_ipd_offset",
-                 "ro.boot.bootloader_mipi_padding"):
-        if props.get(name) is not None:
-            raise ValueError("Pro boot display property remains: " + name)
+    if props.get("ro.boot.bootloader_screen_rotation") is not None:
+        raise ValueError("Pro boot display rotation remains")
+    for name, value in (("ro.boot.bootloader_ipd_offset", "979"),
+                        ("ro.boot.bootloader_mipi_padding", "0")):
+        if props.get(name) != [["product/etc/build.prop", value]]:
+            raise ValueError("Unexpected VRX boot display property: " + name)
     for path in (ANIMATION, IMAGES + "battery_scale.png", IMAGES + "battery_fail.png"):
         try:
             fs.volume("", "product").inode_at(path)

@@ -193,4 +193,16 @@ IdentityPort::Result IdentityPort::reconcile(unsigned confirmed) {
     if (status == kBusy) return Result::retire_previous;
     return status == kOk ? Result::complete : Result::incomplete;
 }
+
+IdentityPort::Result IdentityPort::adopt(const VrxReceiver& inventory) {
+    if (occupied() || records) return Result::busy;
+    VrxDiscovery candidate{};
+    candidate.receiver = inventory;
+    VrxInventory resolved;
+    if (vrx_inventory(&candidate, &resolved) != kOk) return Result::incomplete;
+    records = ControllerCatalog::open(candidate);
+    if (!records) return Result::incomplete;
+    owner = candidate;
+    return Result::complete;
+}
 }  // namespace vrx

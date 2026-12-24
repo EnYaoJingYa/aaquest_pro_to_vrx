@@ -185,20 +185,36 @@ def install(fs, sources, config) -> dict:
     for path in REMOVED:
         fs.remove(path)
     for path, data in bundle.items():
-        fs.write(path, data)
+        if path != TRACKER:
+            fs.write(path, data)
+    import vrx_trackingservice_mag
+    tracker_patch = vrx_trackingservice_mag.install(fs, sources)
+    import vrx_mr_engine
+    mr_engine = vrx_mr_engine.install(fs, sources)
     return {"source": Q2, "files": sorted(bundle), "excluded": list(REMOVED),
-            "mr_source": PRO, "device_verified": False}
+            "mr_source": PRO, "mr_engine": mr_engine,
+            "tracker_patch": tracker_patch, "device_verified": False}
 
 
 def inspect(fs, sources, config, imports) -> dict:
     """Validate paths and imports on the assembled image, independently of build receipts."""
     bundle = selected(sources, config)
     for path, data in bundle.items():
+        if path == TRACKER:
+            continue
         if fs.read("", "system_ext", path) != data:
             raise ValueError("Incomplete tracker set: " + path)
-    for path in (*PRO_MR, *SHARED):
+    import vrx_trackingservice_mag
+    expected_tracker, tracker_patch = vrx_trackingservice_mag.adapt(bundle[TRACKER])
+    if fs.read("", "system_ext", TRACKER) != expected_tracker:
+        raise ValueError("Incomplete tracker set: " + TRACKER)
+    for path in (PRO_MR[0], *SHARED):
         if fs.read("", "system_ext", path) != sources.read(PRO, "system_ext", path):
             raise ValueError("Changed MR or shared sensor component: " + path)
+    import vrx_mr_engine
+    mr_engine = vrx_mr_engine.adapt(sources.read(PRO, "system_ext", vrx_mr_engine.MRENGINE))
+    if fs.read("", "system_ext", vrx_mr_engine.MRENGINE) != mr_engine[0]:
+        raise ValueError("Changed MR or shared sensor component: " + vrx_mr_engine.MRENGINE)
     for path in (*REMOVED, "/etc/init/trackingservice-net.rc"):
         try:
             fs.volume("", "system_ext").inode_at(path)
@@ -217,5 +233,7 @@ def inspect(fs, sources, config, imports) -> dict:
     return {"client": Q2, "mixed_reality": PRO, "interfaces": sorted(endpoints(bundle[MANIFEST])),
             "direct_imports": results, "shared_stock_components": list(SHARED),
             "vendor_runtime": inspect_vendor_runtime(fs, sources),
+            "mr_engine": mr_engine[1],
+            "tracker_patch": tracker_patch,
             "runtime_registration_verified": False, "color_calibration_verified": False,
             "real_14_led_tracking_verified": False}

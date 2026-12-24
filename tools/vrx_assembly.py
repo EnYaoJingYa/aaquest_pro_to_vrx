@@ -185,6 +185,8 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
         tracking = tracking_comparison(fs, sources, imports)
         tracker = vrx_tracking.inspect(fs, sources, config, imports)
         camera_requests = vrx_camera_modes.inspect(fs, sources, config)
+        import vrx_xr_runtime
+        xr_runtime = vrx_xr_runtime.inspect(fs, sources)
         camera_observer = fs.read("", "vendor", "/bin/vrx-camera-observe")
         camera_imports = imports.inspect(camera_observer, vendor=True)
         if (b"libqvrcamera_client.qti.so\0" not in camera_observer or
@@ -222,6 +224,7 @@ def inspect_assembly(base: Path, config: dict, public_key: bytes) -> dict:
             "observability": observability,
             "vintf": vintf, "charger": charger, "direct_imports": services, "composer": composer,
             "sensors": sensors, "camera_provider": camera_provider,
+            "xr_runtime": xr_runtime,
             "tracking_clients": tracking, "tracking": tracker, "sources": sources.report(),
             "camera_requests": camera_requests, "camera_observer": camera_observer_report,
             "early_usb_debug": early_usb_debug,

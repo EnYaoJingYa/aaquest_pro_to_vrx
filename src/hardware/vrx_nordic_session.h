@@ -3,6 +3,7 @@
 #include "vrx_identity_port.h"
 #include "vrx_management.h"
 #include "vrx_pair_client.h"
+#include "vrx_shadow_nordic.h"
 #include <atomic>
 #include <mutex>
 
@@ -52,6 +53,7 @@ public:
 
     IdentityPort::Result discover(uint32_t mask, uint32_t first, uint64_t now, uint64_t timeout);
     IdentityPort::Result poll(uint64_t now);
+    bool adoptInventory(const ShadowInventory& inventory);
     ControllerCatalog* catalog() const { return port->catalog(); }
     const VrxReceiver& receiver() const { return port->receiver(); }
     ControllerClients clients;

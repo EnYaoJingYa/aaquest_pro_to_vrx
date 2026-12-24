@@ -20,7 +20,16 @@
 (allow trackingserver video_device (chr_file (ioctl read write getattr lock append map open watch watch_reads)))
 (allow trackingserver vendor_qdsp_device (chr_file (ioctl read getattr lock map open watch watch_reads)))
 (allow trackingserver vendor_xdsp_device (chr_file (ioctl read getattr lock map open watch watch_reads)))
+(allow trackingserver vendor_npu_device (chr_file (ioctl read getattr lock map open watch watch_reads)))
 (allow mrsystemservice video_device (chr_file (ioctl read write getattr lock append map open watch watch_reads)))
 (allow mrsystemservice vendor_qdsp_device (chr_file (ioctl read getattr lock map open watch watch_reads)))
 (allow mrsystemservice vendor_xdsp_device (chr_file (ioctl read getattr lock map open watch watch_reads)))
 (allow mrsystemservice hal_graphics_allocator_default (fd (use)))
+
+; Quest v74 VrRuntime loads the passthrough Oculus display-control HAL in
+; priv_app. Define only the service label and the two observed consumers.
+(type hal_oculus_display_hwservice)
+(roletype object_r hal_oculus_display_hwservice)
+(typeattributeset hwservice_manager_type (hal_oculus_display_hwservice))
+(typeattributeset hal_oculus_display_client (priv_app vrdevicemanagerserver))
+(allow hal_oculus_display_client hal_oculus_display_hwservice (hwservice_manager (find)))
