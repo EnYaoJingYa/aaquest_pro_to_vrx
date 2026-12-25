@@ -28,10 +28,19 @@ HEADERS = (
     "system/logging/liblog/include_vndk",
 )
 
+KEYSTORE_HEADERS = (
+    "frameworks/native/libs/binder/ndk/include_platform",
+    "out/soong/.intermediates/system/hardware/interfaces/keystore2/"
+    "aidl/android.system.keystore2-V1-ndk_platform-source/gen/include",
+    "out/soong/.intermediates/hardware/interfaces/security/keymint/"
+    "aidl/android.hardware.security.keymint-V1-ndk_platform-source/gen/include",
+)
 
-def headers(sources: Sources, work: Path) -> list[str]:
+
+def headers(sources: Sources, work: Path, extra: tuple[str, ...] = ()) -> list[str]:
     """Stage just the HIDL and platform headers inside the build directory."""
-    prefixes = tuple(path + "/" for path in HEADERS)
+    selected = HEADERS + extra
+    prefixes = tuple(path + "/" for path in selected)
     with tarfile.open(sources.source(VNDK_HEADERS), "r:gz") as archive:
         for member in archive:
             if not member.isfile() or not member.name.startswith(prefixes):
@@ -44,7 +53,7 @@ def headers(sources: Sources, work: Path) -> list[str]:
                 shutil.copyfileobj(src, dst)
     # All callers compile in work. FMQ includes __FILE__ in its error paths:
     # keep the header name useful without embedding a private staging path.
-    return [arg for path in HEADERS for arg in ("-isystem", path)]
+    return [arg for path in selected for arg in ("-isystem", path)]
 
 
 def check_dispatch(tools: Path, binary: Path, transport: bytes, service: str, methods: tuple) -> dict:

@@ -41,7 +41,7 @@ Pro 的 [libtrackingvendorutils.so](../../inputs/quest_pro_v74/filesystem/odm/li
 
 应逐项确定 VRX 需要保留的实例、消费者、权限、启动和故障传播关系。眼脸与底座的能力声明、专用调用及提示一起退出。必须核对实际采集服务是否仍可启动，故障是否会引发连锁重启。[框架矩阵](../../inputs/quest_pro_v74/filesystem/system/system/etc/vintf/compatibility_matrix.device.xml)将该传感器 HAL 列为可选，单靠兼容性检查无法证明应用已获得所需服务。
 
-**跨版本装配。** [S1154 vendor](../../inputs/vrx_1154/filesystem/vendor/default.prop)声明 VNDK 30，[Pro vendor](../../inputs/quest_pro_v74/filesystem/vendor/build.prop)声明 32。两份 vendor 清单的目标级别分别为 [5](../../inputs/vrx_1154/filesystem/vendor/etc/vintf/manifest.xml) 和 [4](../../inputs/quest_pro_v74/filesystem/vendor/etc/vintf/manifest.xml)。它们与 Android 框架 SDK 是不同维度。[原厂输入锁](../../manifests/factory-systems.lock.json)已登记 Google VNDK 30 APEX。
+**跨版本装配。** [S1154 vendor](../../inputs/vrx_1154/filesystem/vendor/default.prop)声明 VNDK 30，[Pro vendor](../../inputs/quest_pro_v74/filesystem/vendor/build.prop)声明 32。两份 vendor 清单的目标级别分别为 [5](../../inputs/vrx_1154/filesystem/vendor/etc/vintf/manifest.xml) 和 [4](../../inputs/quest_pro_v74/filesystem/vendor/etc/vintf/manifest.xml)。它们与 Android 框架 SDK 是不同维度。[原厂输入锁](../../manifests/factory-systems.lock.json)已登记 Google VNDK 30 APEX。VNDK 版本由 vendor 分区声明，系统应同时提供锁定的 VNDK 30 和 Pro 当前版本；删除 VNDK 30、换成更旧版本、改名或只改属性都会让 S1154 vendor 消费者选错 ABI。服务放置由实际依赖决定：依赖平台私有库的 Quest 服务留在 `system_ext` 的 system namespace，板级 HAL 留在 vendor，跨层必须经过明确的板级桥接接口，不能复制平台私有库到 vendor 掩盖错配。
 
 **显示与调度。** P1 建立静态光学与显示时序，P3 用真实头姿复核世界稳定性。P4 用受控测量评价手柄本体，P5 用透视与实物对照。
 

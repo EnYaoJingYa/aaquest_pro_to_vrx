@@ -105,6 +105,10 @@ def system_ext(fs: Filesystem, sources: Sources, config: dict) -> dict:
     iad = vrx_iad.install(fs, sources, config)
     import vrx_camera
     camera = vrx_camera.install(fs, sources, config)
+    from vrx_devicecert import install_system_ext as install_devicecert
+    from vrx_devicecert import verify as verify_devicecert
+    devicecert = install_devicecert(fs, sources)
+    verify_devicecert(fs, devicecert)
     import vrx_cms
     scan = vrx_cms.install(fs, sources)
     tracking = vrx_tracking.install(fs, sources, config)
@@ -115,6 +119,7 @@ def system_ext(fs: Filesystem, sources: Sources, config: dict) -> dict:
     result = fs.finish()
     result.update(physical_composer="vendor.qti.hardware.display.composer", panel_orientation_verified=False,
                   xr_display_verified=False, wear=wear, iad=iad, camera=camera,
+                  devicecert=devicecert,
                   tracking=tracking, deviceid=deviceid, pairing_scan=scan)
     return result
 
@@ -192,6 +197,10 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
     imu = install_imu(fs, sources, config)
     from vrx_controller import install as install_controller
     controller = install_controller(fs, sources, config)
+    from vrx_devicecert import install_manifest as install_devicecert_manifest
+    from vrx_devicecert import verify_manifest as verify_devicecert_manifest
+    devicecert_manifest = install_devicecert_manifest(fs, sources)
+    verify_devicecert_manifest(fs, devicecert_manifest)
     metadata = attrs(fs.volume.inode_at("/bin/controller_service_test"))
     if metadata != (0, 2000, 0o100755, b"u:object_r:vendor_file:s0\0"):
         raise ValueError("Unexpected vendor executable metadata")
@@ -200,7 +209,8 @@ def vendor(fs: Filesystem, sources: Sources, config: dict) -> dict:
     fs.write("/bin/" + CAMERA_OBSERVER, camera_observer, metadata)
     result = fs.finish()
     result.update(display=display, policy_api=api, usb_default="adb", existing_userdata_verified=False, compiler=ndk.NDK, imu=imu,
-                  controller=controller, nordic_observer={"binary": "/vendor/bin/" + OBSERVER, "autostart": False,
+                  controller=controller, devicecert_manifest=devicecert_manifest,
+                  nordic_observer={"binary": "/vendor/bin/" + OBSERVER, "autostart": False,
                                    "receiver_time": "CLOCK_BOOTTIME", "output_time": "CLOCK_MONOTONIC",
                                    "device_verified": False},
                   composer_passthrough=list(composer),

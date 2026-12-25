@@ -180,6 +180,7 @@ def install_extension_policy(fs, sources) -> None:
     from vrx_camera import CONTEXTS as CAMERA_CONTEXTS, SOURCE as CAMERA_SOURCE
     from vrx_iad import CIL_SOURCE as IAD_SOURCE, ENDPOINT as IAD_ENDPOINT
     from vrx_iad import EXEC_LABEL as IAD_EXEC_LABEL, LIB_LABEL as IAD_LIB_LABEL
+    from vrx_devicecert import CONTEXTS as DEVICECERT_CONTEXTS, SOURCE as DEVICECERT_SOURCE
 
     path = BASE + "system_ext_sepolicy.cil"
     data = fs.original(path)
@@ -206,7 +207,8 @@ def install_extension_policy(fs, sources) -> None:
     fs.write(path, b"".join(retained) + b"\n" +
              (SOURCE / "vrx_wear.cil").read_bytes() +
              (CAMERA_SOURCE / "vrx_camera.cil").read_bytes() +
-             iad_policy)
+             iad_policy +
+             DEVICECERT_SOURCE.read_bytes())
     additions = {
         "file": [
             (b"/system_ext/bin/vrx-wear", LABEL),
@@ -214,6 +216,8 @@ def install_extension_policy(fs, sources) -> None:
             (b"/system_ext/lib64/libiad.so", IAD_LIB_LABEL),
             *[(key, b"u:object_r:" + label + b":s0")
               for key, label in CAMERA_CONTEXTS["file"]],
+            *[(key, b"u:object_r:" + label + b":s0")
+              for key, label in DEVICECERT_CONTEXTS["file"]],
         ],
         "hwservice": [
             (PACKAGE.encode() + b"::IPowerstate",
@@ -221,6 +225,8 @@ def install_extension_policy(fs, sources) -> None:
             (IAD_ENDPOINT.encode(), b"u:object_r:vrx_iad_hwservice:s0"),
             *[(key, b"u:object_r:" + label + b":s0")
               for key, label in CAMERA_CONTEXTS["hwservice"]],
+            *[(key, b"u:object_r:" + label + b":s0")
+              for key, label in DEVICECERT_CONTEXTS["hwservice"]],
         ],
     }
     for kind, rules in additions.items():

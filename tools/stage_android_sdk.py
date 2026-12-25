@@ -1,6 +1,7 @@
 """Copy the pinned Android build subset or check a relocated copy offline."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -160,7 +161,9 @@ def verify_locks(hashes):
     require(hashlib.sha256(table).hexdigest() == SDK_DIGEST, "SDK lock mismatch")
 
 
+@lru_cache(maxsize=1)
 def verify_local():
+    """Verify the immutable local SDK once per build process."""
     receipt = json.loads(read_file(RECEIPT))
     files = inventory(SDK)
     require(receipt.keys() == files.keys(), "SDK inventory mismatch")

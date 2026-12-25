@@ -502,12 +502,51 @@ def check_qvr_abi(sources: Sources) -> dict:
     # native qvrcamera_frame_t+0x34 (format_metadata+8 in NativeFrame).
     if struct.unpack_from("<II", data, 0x35c60) != (0xb9418908, 0xb90036a8):
         raise ValueError("QVR primary sensitivity layout changed")
+    # getQvrCameraClientInstance returns {version=8, ops=&camera_client_ops}.
+    # The pinned S1154 test uses AttachCamera at +0x18 directly; enumeration
+    # at +0x58 is not valid before the first camera attachment.
+    # .data has VMA 0x54608 and file offset 0x53608 in the locked library.
+    ops = 0x53618
+    if (struct.unpack_from("<I", data, 0x53608)[0] != 8 or
+            struct.unpack_from("<Q", data, ops + 0x18)[0] != 0x506B8 or
+            struct.unpack_from("<Q", data, ops + 0x58)[0] != 0x506E8):
+        raise ValueError("QVR camera client operations changed")
+    device_ops = 0x53848
+    expected_device_ops = {
+        0x00: 0x506FC,  # Attach/DetachCamera
+        0x08: 0x507B8,  # GetCameraState
+        0x18: 0x507D4,  # GetParameter
+        0x38: 0x50788,  # Start
+        0x40: 0x5078C,  # Stop
+        0x48: 0x50798,  # GetCurrentFrameNumber
+        0x50: 0x50718,  # SetExposureAndGain
+        0x58: 0x507A0,  # GetFrame
+        0x60: 0x507A8,  # ReleaseFrame
+        0x90: 0x50758,  # GetProperties
+        0xB0: 0x50740,  # GetFrameParamNum
+        0xC8: 0x507C8,  # GetFrameEx
+    }
+    for offset, address in expected_device_ops.items():
+        if struct.unpack_from("<Q", data, device_ops + offset)[0] != address:
+            raise ValueError(f"QVR camera device operation changed at +0x{offset:x}")
+    source = (SOURCE / "vrx_qvr_camera.cpp").read_bytes()
+    start = source.index(b"int Camera::Start(const char* name) {")
+    end = source.index(b"\nint Camera::CaptureStatus()", start)
+    attach = source[start:end]
+    if b"client_ops_->attach(client_, name)" not in attach or b"List(" in attach:
+        raise ValueError("QVR camera start must attach before enumeration")
     return {
         "path": path,
         "sha256": digest(data),
         "bytes": len(data),
         "required_exports": sorted(required),
         "primary_iso_offset": 0x34,
+        "client_api_version": 8,
+        "attach_ops_offset": 0x18,
+        "enumerate_ops_offset": 0x58,
+        "device_ops": {f"0x{offset:02x}": f"0x{address:x}"
+                       for offset, address in expected_device_ops.items()},
+        "start_order": "attach-before-enumeration",
     }
 
 

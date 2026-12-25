@@ -187,8 +187,8 @@ def install(fs, sources, config) -> dict:
     for path, data in bundle.items():
         if path != TRACKER:
             fs.write(path, data)
-    import vrx_trackingservice_mag
-    tracker_patch = vrx_trackingservice_mag.install(fs, sources)
+    import vrx_trackingservice
+    tracker_patch = vrx_trackingservice.install(fs, sources)
     import vrx_mr_engine
     mr_engine = vrx_mr_engine.install(fs, sources)
     return {"source": Q2, "files": sorted(bundle), "excluded": list(REMOVED),
@@ -204,8 +204,8 @@ def inspect(fs, sources, config, imports) -> dict:
             continue
         if fs.read("", "system_ext", path) != data:
             raise ValueError("Incomplete tracker set: " + path)
-    import vrx_trackingservice_mag
-    expected_tracker, tracker_patch = vrx_trackingservice_mag.adapt(bundle[TRACKER])
+    import vrx_trackingservice
+    expected_tracker, tracker_patch = vrx_trackingservice.adapt(bundle[TRACKER])
     if fs.read("", "system_ext", TRACKER) != expected_tracker:
         raise ValueError("Incomplete tracker set: " + TRACKER)
     for path in (PRO_MR[0], *SHARED):

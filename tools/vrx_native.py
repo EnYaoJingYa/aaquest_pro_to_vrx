@@ -4,9 +4,13 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
+import sys
+import tempfile
 import zipfile
 
 import stage_android_sdk as ndk
@@ -26,6 +30,117 @@ NORDIC_ABI = {
     PRODUCER: "7372cf03e039ff0cd82724a1fea460310721aef99717df84ae843af44f4c79d6",
     HAL: "05397e0cbf6925fab2ff99800e74488a8f31a0fd5797eabf9132adde94bd9431",
 }
+
+OBSERVATION_CACHE = ROOT / "out/engineering/.cache/native"
+OBSERVATION_CACHE_SCHEMA = 2
+OBSERVATION_TOOLS = {
+    "partition_formats", "stage_android_sdk", "verify_factory_inputs",
+    "vrx_abi", "vrx_android_libs", "vrx_board_tree", "vrx_button_path",
+    "vrx_calibration", "vrx_camera_observe", "vrx_cms", "vrx_constellation",
+    "vrx_controller_factory", "vrx_discovery", "vrx_display", "vrx_ext4",
+    "vrx_guest", "vrx_hand_imu", "vrx_hidl", "vrx_inspect", "vrx_native",
+    "vrx_pair_filter", "vrx_queue", "vrx_receiver_time", "vrx_ring_model",
+    "vrx_sensor_start", "vrx_sources",
+}
+
+
+def _implementation_fingerprint() -> str:
+    """Bind cached validation to every source and recipe that can change it."""
+    result = hashlib.sha256()
+    paths = [ROOT / "tools" / (name + ".py") for name in sorted(OBSERVATION_TOOLS)]
+    paths.extend(item for item in sorted(SOURCE.iterdir())
+                 if item.is_file() and item.suffix in {".cpp", ".h", ".S"})
+    paths.append(ROOT / "device/vrx.json")
+    for path in paths:
+        relative = path.relative_to(ROOT).as_posix().encode("utf-8")
+        result.update(relative + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    return result.hexdigest()
+
+
+def _observation_cache_key(sources: Sources, config: dict) -> str:
+    pins = []
+    for name, pin in sorted(sources.pins.items()):
+        if not isinstance(pin.get("bytes"), int) or not isinstance(pin.get("sha256"), str):
+            raise ValueError("Unrecognized input pin for observation cache: " + name)
+        pins.append([name, pin["bytes"], pin["sha256"]])
+    payload = {
+        "schema": OBSERVATION_CACHE_SCHEMA,
+        "sources": pins,
+        "config": config,
+        "implementation": _implementation_fingerprint(),
+        "toolchain": [ndk.NDK, ndk.SDK_DIGEST, sys.version],
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=True).encode("ascii")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _load_observation_cache(key: str) -> tuple[dict[str, bytes], dict] | None:
+    folder = OBSERVATION_CACHE / ("observation-" + key)
+    receipt_path = folder / "receipt.json"
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        if (receipt.get("schema") != OBSERVATION_CACHE_SCHEMA
+                or receipt.get("key") != key):
+            return None
+        wanted = receipt.get("files")
+        if (not isinstance(wanted, dict) or LIB not in wanted
+                or "report.json" not in wanted):
+            return None
+        files = {}
+        for name, expected in wanted.items():
+            if (not isinstance(name, str) or not name or Path(name).name != name
+                    or not isinstance(expected, str)):
+                return None
+            path = folder / name
+            if path.is_symlink() or not path.is_file():
+                return None
+            data = path.read_bytes()
+            if hashlib.sha256(data).hexdigest() != expected:
+                return None
+            files[name] = data
+        report = json.loads(files["report.json"])
+        if report.get("sha256") != hashlib.sha256(files[LIB]).hexdigest():
+            return None
+        return files, report
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+        return None
+
+
+def _store_observation_cache(key: str, publish: Path) -> None:
+    folder = OBSERVATION_CACHE / ("observation-" + key)
+    if folder.exists():
+        return
+    temporary = None
+    try:
+        files = {}
+        for path in sorted(publish.iterdir()):
+            if path.is_symlink() or not path.is_file() or Path(path.name).name != path.name:
+                raise ValueError("Unexpected observation publish entry")
+            files[path.name] = path.read_bytes()
+        if LIB not in files or "report.json" not in files:
+            raise ValueError("Incomplete observation publish output")
+        OBSERVATION_CACHE.mkdir(parents=True, exist_ok=True)
+        temporary = Path(tempfile.mkdtemp(prefix=".observation-", dir=OBSERVATION_CACHE))
+        for name, data in files.items():
+            (temporary / name).write_bytes(data)
+        receipt = {
+            "schema": OBSERVATION_CACHE_SCHEMA,
+            "key": key,
+            "files": {name: hashlib.sha256(data).hexdigest()
+                      for name, data in sorted(files.items())},
+        }
+        (temporary / "receipt.json").write_text(
+            json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        os.replace(temporary, folder)
+        temporary = None
+    except (OSError, ValueError):
+        # A cache is an accelerator only; the validated build remains usable.
+        return
+    finally:
+        if temporary is not None and temporary.exists():
+            shutil.rmtree(temporary, ignore_errors=True)
 
 
 def compile_observer(work: Path, sources: Sources) -> bytes:
@@ -1174,6 +1289,20 @@ def stock_handedness(sources: Sources, paired_records: list[bytes]) -> dict:
 def compile_observation(work: Path, sources: Sources, config: dict) -> str:
     """Build a self-contained library for the VRX vendor ABI."""
     ndk.verify_local()
+    cache_key = _observation_cache_key(sources, config)
+    cached = _load_observation_cache(cache_key)
+    if cached is not None:
+        files, report = cached
+        for name, value in report.get("member_sha256", {}).items():
+            previous = sources.evidence.get(name)
+            if previous is not None and previous != value:
+                raise ValueError("Cached observation evidence mismatch: " + name)
+            sources.evidence[name] = value
+        dest = work / "publish"
+        dest.mkdir()
+        for name, data in files.items():
+            (dest / name).write_bytes(data)
+        return LIB
     geometry = controller_geometry(sources.read(BOARD, "vendor", "/etc/qvr/ivctrl.yaml"), config["controller"])
     profile = camera_profile(sources.read(BOARD, "vendor", "/etc/qvr/cfg/356/1/65536/trinity.txt"), config)
     for name in ("tracking", "ctrl-tracking"):
@@ -1241,4 +1370,5 @@ def compile_observation(work: Path, sources: Sources, config: dict) -> str:
     report.update(sources.report(), sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
                   compiler=ndk.NDK, controller_firmware=config["controller"]["firmware"])
     (dest / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    _store_observation_cache(cache_key, dest)
     return LIB

@@ -1,0 +1,83 @@
+; VRX DeviceCert HAL in the Quest system_ext namespace. The original Quest
+; HIDL transport is retained, while RSA keys, signing and public-key export use
+; the board's real Keystore2 TEE backend.
+(type vrx_devicecert)
+(roletype object_r vrx_devicecert)
+(typeattributeset domain (vrx_devicecert))
+(typeattributeset coredomain (vrx_devicecert))
+(typeattributeset halclientdomain (vrx_devicecert))
+(typeattributeset hal_oculus_devicecert (vrx_devicecert))
+(typeattributeset hal_oculus_devicecert_server (vrx_devicecert))
+(typeattributeset hal_oculus_devicecert_client
+                 (dumpstate system_app app_safety cms_app provisioning_app))
+
+(type vrx_devicecert_exec)
+(roletype object_r vrx_devicecert_exec)
+(typeattributeset file_type (vrx_devicecert_exec))
+(typeattributeset exec_type (vrx_devicecert_exec))
+(typeattributeset system_file_type (vrx_devicecert_exec))
+(typetransition init vrx_devicecert_exec process vrx_devicecert)
+(allow init vrx_devicecert_exec (file (read getattr map execute open)))
+(allow init vrx_devicecert (process (transition siginh rlimitinh)))
+(allow vrx_devicecert init (process (sigchld)))
+(allow vrx_devicecert vrx_devicecert_exec
+       (file (read getattr map execute open entrypoint)))
+
+(type vrx_devicecert_lib)
+(roletype object_r vrx_devicecert_lib)
+(typeattributeset file_type (vrx_devicecert_lib))
+(typeattributeset system_file_type (vrx_devicecert_lib))
+(allow vrx_devicecert vrx_devicecert_lib
+       (file (read getattr map execute open)))
+(allow vrx_devicecert system_lib_file
+       (file (read getattr map execute open)))
+
+(type vrx_devicecert_hwservice)
+(roletype object_r vrx_devicecert_hwservice)
+(typeattributeset hwservice_manager_type (vrx_devicecert_hwservice))
+(typeattributeset protected_hwservice (vrx_devicecert_hwservice))
+(allow vrx_devicecert vrx_devicecert_hwservice
+       (hwservice_manager (add find)))
+(allow vrx_devicecert hidl_base_hwservice (hwservice_manager (add)))
+(allow vrx_devicecert hwservicemanager_prop
+       (file (read getattr map open)))
+(allow vrx_devicecert hwservicemanager (binder (call transfer)))
+(allow hwservicemanager vrx_devicecert (binder (call transfer)))
+(allow hwservicemanager vrx_devicecert (dir (search)))
+(allow hwservicemanager vrx_devicecert (file (read map open)))
+(allow hwservicemanager vrx_devicecert (process (getattr)))
+
+; Preserve the original client/server binder and FD contract.
+(allow hal_oculus_devicecert_client vrx_devicecert_hwservice
+       (hwservice_manager (find)))
+(allow hal_oculus_devicecert_client vrx_devicecert
+       (binder (call transfer)))
+(allow vrx_devicecert hal_oculus_devicecert_client (binder (transfer)))
+(allow hal_oculus_devicecert_client vrx_devicecert (fd (use)))
+(allow vrx_devicecert hal_oculus_devicecert_client
+       (binder (call transfer)))
+(allow hal_oculus_devicecert_client vrx_devicecert (binder (transfer)))
+(allow vrx_devicecert hal_oculus_devicecert_client (fd (use)))
+
+; Keystore2 owns the TEE/KeyMint session. This HAL uses only named hardware
+; keys in its own system-UID namespace and never creates a software substitute.
+(allow vrx_devicecert servicemanager (binder (call transfer)))
+(allow vrx_devicecert keystore_service (service_manager (find)))
+(allow vrx_devicecert keystore (binder (call transfer)))
+(allow keystore vrx_devicecert (binder (call transfer)))
+(allow vrx_devicecert keystore (binder (transfer)))
+(allow keystore vrx_devicecert (binder (transfer)))
+(allow vrx_devicecert keystore (fd (use)))
+(allow vrx_devicecert keystore
+       (keystore2_key (delete get_info rebind update use)))
+
+; The stock service persists generated certificates under these paths.
+(type vrx_devicecert_persist)
+(roletype object_r vrx_devicecert_persist)
+(typeattributeset file_type (vrx_devicecert_persist))
+(allow vrx_devicecert vrx_devicecert_persist
+       (dir (ioctl read write getattr lock open watch watch_reads add_name
+             remove_name search)))
+(allow vrx_devicecert vrx_devicecert_persist
+       (file (ioctl read write create getattr setattr lock append map unlink
+              rename open watch watch_reads)))

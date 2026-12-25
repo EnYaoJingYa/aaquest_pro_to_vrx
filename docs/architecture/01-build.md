@@ -71,7 +71,7 @@ S1154 的 6 种公共属性由联想 system_ext 和 product 定义归属。按�
 
 ## P0 跨版本装配
 
-1. **明确库版本。** VRX S1154 vendor 声明 VNDK 30，Pro 原厂 vendor 声明 32。把 `approved_apex` 指定的 [VNDK 30 原件](../../inputs/dependencies/android_12l_gsi/gsi_vndk_v30.apex)随 system 装配，保留 Pro 自带的当前版本。以实际 APEX 名称、版本及挂载为准，避免同版本重复提供。逐进程核对 32/64 位依赖、符号和链接命名空间，防止旧 vendor 或新 XR 服务选错库。
+1. **明确库版本和命名空间边界。** VRX S1154 vendor 声明 VNDK 30，Pro 原厂 vendor 声明 32。把 `approved_apex` 指定的 [VNDK 30 原件](../../inputs/dependencies/android_12l_gsi/gsi_vndk_v30.apex)随 system 装配，保留 Pro 自带的当前版本；两者按 `linkerconfig` 路由到 vendor 与 system 的不同命名空间，不能用更旧的 Quest VNDK 替换。以实际 APEX 名称、版本及挂载为准，避免同版本重复提供。依赖 Quest 平台私有库的服务必须留在 `system_ext`/system 命名空间，板级 HAL 和 vendor 消费者才走 VNDK 30；跨层只通过明确的板级桥接库或 HIDL/AIDL 接口。禁止把平台私有库复制进 vendor 来掩盖 ABI 错配。逐进程核对 32/64 位依赖、符号、实际搜索路径和链接命名空间，防止旧 vendor 或新 XR 服务选错库。
 2. **核对双向接口。** S1154 与 Pro 的原厂设备清单目标级别分别为 5 和 4。以 VRX 实际板级接口为准，合并 vendor、odm 和各分区声明片段。分别比对设备清单与框架矩阵、设备矩阵与框架清单。修正缺失实现或错误声明，不能用篡改版本号、放宽必需项代替兼容。
 3. **验证消费者。** 按服务记录调用方、接口版本、实例、启动条件、唯一实现、设备节点、权限、加载库和故障后的资源持有者。检查冷启动和保留数据重启时的实际加载路径。可选 HAL 也要验证消费者取得的第一帧、输入、显示或设备状态。
 4. **管理组件替换。** 记录原厂来源、允许使用的范围、版本与签名依据，核对 Binder 协议、数据布局、APEX、ART、权限和资源。Quest 2 样本的包内一致性与外部来源可信度分开确认。使用相同硬件条件比较候选，选定后同步删除被替代方的注册、配置、依赖和校验。构建产物不包含运行时切换两套实现的入口。
@@ -81,14 +81,14 @@ S1154 的 6 种公共属性由联想 system_ext 和 product 定义归属。按�
 | 目标 | 基础与职责 | 需要一起确认的依赖 |
 | --- | --- | --- |
 | `system_b` | Pro 框架、VNDK 30 与系统当前版本、追踪配置、调试服务 | ART 类路径、init、USB 认证。核实 `/adb_keys` 实际挂载来源，按真实归属装配 |
-| `system_ext_b` | Quest 原生服务、[CMS 首配扫描入口](03-controllers.md)、[灰度相机提供者](02-tracking.md#quest-相机提供者)、Guardian、合成配置及 Quest 2 追踪与 Pro MR | 与产品视口、ODM 设备类型、vendor 调度组、传感器实例、启动规则一起核对 |
+| `system_ext_b` | Quest 原生服务、依赖平台私有 ABI 的 DeviceCert、[CMS 首配扫描入口](03-controllers.md)、[灰度相机提供者](02-tracking.md#quest-相机提供者)、Guardian、合成配置及 Quest 2 追踪与 Pro MR | 与产品视口、ODM 设备类型、vendor 调度组、传感器实例、平台私有库、真实板级桥接、启动规则一起核对 |
 | `product_b` | VRX 视口、相机请求表、能力声明和引导资源 | 与实际显示管线、联想手柄、无眼动及面部相机、无磁吸底座的配置一致 |
-| `vendor_b` | S1154 相机、显示、传感器、无线、音频、供电与 USB，适配 XR 调度策略；Quest MR 所需的同进程 HAL 库和最小桥接策略 | 设备节点、模块 ABI、VINTF、SELinux、cpuset、实际时钟和硬件启动条件 |
+| `vendor_b` | S1154 相机、显示、传感器、无线、音频、供电与 USB，适配 XR 调度策略；Quest MR 所需的同进程 HAL 库和最小桥接策略。平台私有 ABI 服务不得因“硬件相关”而移入这里 | 设备节点、模块 ABI、VNDK 30、VINTF、SELinux、cpuset、实际时钟和硬件启动条件 |
 | `odm_b` | Quest XR APEX、传感器接口、手柄类型、曝光模式、VRX 光学配置，以及 Pro 的线程优先级和特权应用权限白名单 | 与系统追踪配置、控制器管理和显示服务同步核对，避免重复注册和重复控制；启动时须能读取原厂系统配置 |
 | `boot_b`、`dtbo_b`、板级配套分区 | VRX 内核、ramdisk、DTB、覆盖项、引导固件、基带和 DSP | 保持本机配套。仅在实际改动时输出对应分区及必须同步的依赖 |
 | 设备持久区与外设固件 | 读取本机校准，保留设备身份和接收器记录。单列外设型号与固件版本 | 不分发通用 persist，不把外设固件混入 Android 动态分区 |
 
-分区位置不决定软件归属。重点核实同一接口两端能否交互，避免整张替换 vendor 或 odm 时覆盖另一侧所需的组件。
+分区位置不单独决定软件归属，但 load namespace 决定它能链接哪一版平台 ABI。重点核实同一接口两端能否交互，避免整张替换 vendor 或 odm 时覆盖另一侧所需的组件。DeviceCert 是边界示例：Quest 2/Pro 共用的 Kona 原厂二进制依赖平台 Keymaster/KeyMint 和平台私有 `libosutils`，应放在 `system_ext` 的 system 命名空间；把它放进 vendor 会强制走 VNDK 30，出现平台 `fmt::v7` 等符号错配；正确修复是保持命名空间边界，不是删除或替换 VNDK 30。VRX `tz_b.img` 没有 Quest 的 Seacliff/Oculus TA 信任根，故当前从源码构建该 HAL：复用未修改的 v74 HIDL transport，通过 VRX Keystore2 的 TEE KeyMint 生成、导出和签名真实硬件密钥，不携带 `libQSEEComAPI.so` 或伪造 OVRTZ 身份。
 
 ## 离线重建与资料边界
 

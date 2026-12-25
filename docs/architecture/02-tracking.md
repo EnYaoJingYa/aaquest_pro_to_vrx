@@ -15,7 +15,7 @@
 | `IMag` | trackingservice、calibrationserver | 确认磁场数据来源及使用条件 |
 | `IControllerProvider` | trackingservice | 对接联想接收器与灯环观测，按手独立提供输入和惯性样本 |
 | `IPowerstate` | trackingservice 直接引用获取服务入口 | [佩戴服务](../../src/hardware/vrx_wear.cpp)读取 VRX 唤醒型接近传感器。实际休眠和唤醒由系统电源管理负责 |
-| `IIad`、`IZapper`、`IExternalTimingProvider` | 前两项有追踪端创建函数引用，外部计时入口见公共库 | 分别查明机型条件与实际调用，缺失能力不能返回假数据 |
+| `IIad`、`IZapper`、`IExternalTimingProvider` | 前两项有追踪端创建函数引用，外部计时入口见公共库 | `IIad` 由 VRX 固定光心几何服务提供；IZapper 缺失由真实空值与消费者门控处理；外部计时缺口保持可见 |
 | `IFaceEyeTrackingLed` | Pro 原件在启动路径引用构造函数，Quest 2 无该构造引用 | 排除 Pro 专用灯控与代理，保留 Quest 2 原有公共接口 |
 
 这些是原厂调用关系。S1154 的标准 Android 相机、传感器服务和两项 Nordic 服务均不能直接充当同名 Quest 提供者。唯一服务注册表为 [vrx-services.json](../../device/vrx-services.json)，由 [vrx_service_registry.py](../../tools/vrx_service_registry.py) 在 `assembly` 中逐项核对服务声明、VINTF 声明、程序、消费者和排除项。
@@ -26,8 +26,9 @@
 | `vrx-imu` | `vendor` | `vendor.oculus.hardware.sensors@1.0::IImu/default` | `class hal`；`oneshot`；`no-restart` |
 | `vrx-controller` | `vendor` | `vendor.oculus.hardware.sensors@1.0::IControllerProvider/default` 与私有 `vendor.vrx.hardware.controller@1.0::IPairing/default` | `class hal`；`oneshot`；`no-restart` |
 | `vrx-wear` | `system_ext` | `vendor.oculus.hardware.sensors_java@1.0::IPowerstate/default` | `class late_start`；`oneshot`；`no-restart` |
+| `vrx-iad` | `system_ext` | `vendor.oculus.hardware.sensors@1.0::IIad/default` | `class hal`；`oneshot`；`no-restart` |
 
-`IExternalTimingProvider`、`IMag`、`IIad`、`IZapper`、`IFaceEyeTrackingLed` 和 `IDock` 在注册表中明确为不提供：不得出现 init service、VINTF 声明或伪造实现。Pro 的共享传感器进程 `vendor.oculus.sensors-hal-1-0`、IAD 服务、`sensorproxy` 和磁吸底座服务及其二进制、`persist.ovr.enable.sensorproxy` 属性禁止回流；装配检查扫描全部分区 `.rc` 和 `.prop`，拒绝启动、停止、重启、`wait_for_prop` 或其他引用。四个现有提供者都设置 `oneshot` 且没有 `onrestart`，避免缺失硬件引发校准、MR、追踪或代理的连锁重启。设备端逐进程打开、停用和注册仍待实测。
+`IExternalTimingProvider`、`IMag`、`IZapper`、`IFaceEyeTrackingLed` 和 `IDock` 在注册表中明确为不提供：不得出现 init service、VINTF 声明或伪造实现。`IIad` 使用 VRX 工厂左右眼光心 `±0.032 m`、S1154 双分屏 `2280 × 2280` 面板几何和固定 padding `0`，由独立 `vrx-iad` 提供，不回流 Pro 机械 IPD ADC 服务。Pro 的共享传感器进程 `vendor.oculus.sensors-hal-1-0`、原厂 IAD 服务、`sensorproxy` 和磁吸底座服务及其二进制、`persist.ovr.enable.sensorproxy` 属性禁止回流；装配检查扫描全部分区 `.rc` 和 `.prop`，拒绝启动、停止、重启、`wait_for_prop` 或其他引用。五个现有提供者都设置 `oneshot` 且没有 `onrestart`，避免缺失硬件引发校准、MR、追踪或代理的连锁重启。设备端逐进程打开、停用和注册以实机日志单独记录。
 
 ### 佩戴状态
 
@@ -49,7 +50,7 @@
 
 ### MR 运行时与 VRX vendor 边界
 
-Pro 的 `libmrengine.so` 在启动时动态装入 `libcvp2.so` 和 `libhexagon.so`，再由后者经 Qualcomm FastRPC 把三个 Hexagon 用户模块 `libhexagon_skel.so`、`libdfs_skel.so`、`libboltCvp_skel.so` 及与 S1154 cDSP 一致的 Quest C++ 运行时装在内存中的用户 PD。`mrsystemservice` 与 `trackingserver` 还会读取 Oculus 属性、原厂无符号 PD 模式和 ADSP RPC 属性，并访问 S1154 的 CVP、ADSP 节点。VRX vendor 已包含内容相同的 `libcvp2.so`、`libcvp2_hfi.so` 和 `libcvp_common.so`，原厂缺少 Host FastRPC 库、三个 Hexagon 模块、对应 C++ 运行时及标签。装配沿用 Pro 原样组件，把四个 Host 库和五个 Hexagon 侧文件标为 `same_process_hal_file`，只给 `mrsystemservice` 读取 vendor 运行库目录的能力，并按 Pro 原厂规则把 `calibrationserver`、`trackingserver` 加入 `hal_sensors_client`。Oculus 属性声明为 `vendor_public_property_type`；`persist.bolt.unsigned_pd` 保持 Pro 的 `bolt_unsigned_pd_prop`，只给 `mrsystemservice`、`trackingserver` 读取，并由独立 vendor init 动作在晚启动阶段设定原厂值后重启一次 MRSS。该模式在旧移植链中已通过不改 `dsp_b` 的实机验证，三个模块初始化均返回 0；新系统的正式装配仍须重新确认这五个文件和策略实际生效。规则只覆盖实际消费者，不把整个 vendor 策略替换成 Pro 版本，也不向缺失的 NPU/IAD/Dock 节点伪造提供者。
+Pro 的 `libmrengine.so` 在启动时动态装入 `libcvp2.so` 和 `libhexagon.so`，再由后者经 Qualcomm FastRPC 把三个 Hexagon 用户模块 `libhexagon_skel.so`、`libdfs_skel.so`、`libboltCvp_skel.so` 及与 S1154 cDSP 一致的 Quest C++ 运行时装在内存中的用户 PD。`mrsystemservice` 与 `trackingserver` 还会读取 Oculus 属性、原厂无符号 PD 模式和 ADSP RPC 属性，并访问 S1154 的 CVP、ADSP 节点。VRX vendor 已包含内容相同的 `libcvp2.so`、`libcvp2_hfi.so` 和 `libcvp_common.so`，原厂缺少 Host FastRPC 库、三个 Hexagon 模块、对应 C++ 运行时及标签。装配沿用 Pro 原样组件，把四个 Host 库和五个 Hexagon 侧文件标为 `same_process_hal_file`，只给 `mrsystemservice` 读取 vendor 运行库目录的能力，并按 Pro 原厂规则把 `calibrationserver`、`trackingserver` 加入 `hal_sensors_client`。Oculus 属性声明为 `vendor_public_property_type`；`persist.bolt.unsigned_pd` 保持 Pro 的 `bolt_unsigned_pd_prop`，只给 `mrsystemservice`、`trackingserver` 读取，并由独立 vendor init 动作在晚启动阶段设定原厂值后重启一次 MRSS。该模式在旧移植链中已通过不改 `dsp_b` 的实机验证，三个模块初始化均返回 0；规则只覆盖实际消费者，不把整个 vendor 策略替换成 Pro 版本，也不向缺失的 Dock 等节点伪造提供者。
 
 ### 服务查询失败时的原厂行为
 
@@ -59,11 +60,13 @@ Pro 的 `libmrengine.so` 在启动时动态装入 `libcvp2.so` 和 `libhexagon.s
 | --- | --- | --- |
 | 手柄提供者构造函数 | 进入 `std::terminate` | [真实手柄服务](03-controllers.md#quest-原生手柄服务)在 `hal` 阶段读取清单后注册，允许零绑定。实机仍需确认构造前可获取 |
 | 眼脸灯控构造函数 | 进入 `std::terminate` | Pro 有构造调用点 `0xd5c14`。已选用不引用此构造函数的 Quest 2 追踪程序 |
-| 相机、FMQ 头显 IMU、磁场、IAD、外部时钟、运动传感器提供者、手柄状态提供者、Zapper 的工厂函数 | 交回空指针 | 每个调用方的后续处理仍需分别核对 |
+| 相机、FMQ 头显 IMU、磁场、IAD、外部时钟、运动传感器提供者、手柄状态提供者、Zapper 的工厂函数 | 交回空指针 | 相机/IMU/IAD 已有 VRX 提供方；`IMag` 空描述保留；Zapper 为空时只跳过可选 Zapper worker，核心追踪继续启动 |
 
 Pro 的 `trackingservice` 在 `0x74278` 调用 `0xd55a8` 的 FaceTrackingGlue 构造路径。此处依次引用 FaceTrackingState、FaceTrackingSensors、EyeTrackingSensors，之后才构造灯控并读取通道。在已解析的直接控制流中，绕过两处调用分别无法到达对应函数的正常返回点。修改线程分组不能去掉这条依赖。Quest 2 没有该灯控构造引用，但仍有同一手柄服务依赖。
 
 分支实验不证明启动过程必然执行这些入口，也未覆盖等待服务注册的耗时。VRX 不提供眼脸硬件，禁止以空壳服务或循环重启代替机型选择。
+
+Quest 2 v74 在 `SelftrackedHeadsetSideGlue::SelftrackState` 构造时调用 `createZapStream()`；没有 `IZapper` 时它返回 NULL，但原厂 `startCapability()` 仍无条件创建 `CtrlSelfTrack`，工作线程随后在 `trackingservice+0xf2ef0` 解引用该空指针。[追踪服务适配](../../tools/vrx_trackingservice.py)先应用保持空 `IMag` 描述的已有补丁，再在该启动点检查 ZapStream：无流时不创建可选 Zapper/RPC worker，有流时保留原厂的空闲启动/已运行判断。状态能力生命周期不改，核心视觉惯性追踪不使用该 worker；不提供假 Zapper 服务或假流。
 
 ### 头显 IMU 的通道选择
 

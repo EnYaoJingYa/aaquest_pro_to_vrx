@@ -155,16 +155,15 @@ int Camera::List(CameraList& output) {
 int Camera::Start(const char* name) {
     if (!client_ || !name || !*name) return -EINVAL;
     if (device_) return -EBUSY;
-    CameraList list;
-    int status = List(list);
-    if (status) return status;
-    bool found = false;
-    for (uint32_t i = 0; i < list.count; ++i) found |= strcmp(list.names[i], name) == 0;
-    if (!found) return -ENODEV;
     WriteLock leases;
+    // The pinned S1154 qvrcameratest attaches a named camera directly. The
+    // camera client has no live enumeration context before the first attach;
+    // calling EnumerateCameras here makes qvrd_vndr log "unknown command 0".
+    // AttachCamera performs the authoritative name lookup in qvrd_vndr and
+    // returns NULL when the requested camera does not exist.
     void* attached = client_ops_->attach(client_, name);
     if (!attached) return -ENODEV;
-    status = device_ops_->start(attached);
+    int status = device_ops_->start(attached);
     if (status) {
         device_ops_->detach(attached);
         return status;

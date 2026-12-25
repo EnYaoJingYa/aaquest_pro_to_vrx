@@ -78,7 +78,7 @@ def tracking_comparison(fs, sources, imports) -> dict:
     pro = sources.read(PRO, "system_ext", binary)
     main_symbols = symbols(pro)[0]
     main_libs = set(needed(pro))
-    from vrx_trackingservice_mag import adapt as adapt_tracker
+    from vrx_trackingservice import adapt as adapt_tracker
     installed_q2, _tracker_details = adapt_tracker(
         sources.read(Q2, "system_ext", binary)
     )
@@ -300,7 +300,7 @@ def sensor_consumers(fs, sources, config) -> dict:
         raise ValueError("Overlapping sensor services")
     wrapper_path = "/lib64/" + WRAPPER
     installed = fs.read("", "system_ext", wrapper_path)
-    from vrx_trackingservice_mag import adapt as adapt_tracker
+    from vrx_trackingservice import adapt as adapt_tracker
     original_tracker = sources.read(Q2, "system_ext", "/bin/trackingservice")
     expected_tracker, _tracker_details = adapt_tracker(original_tracker)
     if (installed != sources.read(PRO, "system_ext", wrapper_path) or
@@ -353,11 +353,14 @@ def sensor_consumers(fs, sources, config) -> dict:
         and interfaces[api]["consumer_references"] and not interfaces[api]["board_declarations"]]
     from vrx_service_registry import inspect as inspect_registry
     registry = inspect_registry(fs, sources, config, board, framework, interfaces)
+    from vrx_devicecert import inspect as inspect_devicecert
+    devicecert = inspect_devicecert(fs, sources)
     return {"stanzas": {**board, **framework}, "clients": clients, "interfaces": interfaces,
             "null_service_probe": failure,
             "wear": inspect_wear(fs, sources, framework, interfaces),
             "iad": inspect_iad(fs, sources, config, framework, interfaces),
             "imu": inspect_imu(fs, sources, config, board, interfaces),
+            "devicecert": devicecert,
             "acquisition": inspect_acquisition(fs, sources, board),
             "service_registry": registry,
             "other_wrapper_getters": {k: v for k, v in getters.items() if k not in interfaces},
