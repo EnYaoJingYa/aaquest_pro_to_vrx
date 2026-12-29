@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('list','scripts','plan','check','build','test','verify')]
+    [ValidateSet('list','scripts','plan','check','build','test','verify','import-assets')]
     [string]$Action = 'list',
     [ValidateNotNullOrEmpty()]
     [string[]]$Target,
@@ -19,7 +19,9 @@ param(
     [switch]$Json,
     [string]$RunName,
     [string]$SecondRunName,
-    [switch]$Full
+    [switch]$Full,
+    [string]$Archive,
+    [switch]$Force
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -61,10 +63,146 @@ function Show-VrxIndex {
     }
 }
 
+function Get-VrxFileSha256 {
+    param([Parameter(Mandatory)][string]$Path)
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    try {
+        $hash = [System.Security.Cryptography.IncrementalHash]::CreateHash(
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256)
+        try {
+            $buffer = [byte[]]::new(8MB)
+            [int64]$done = 0
+            $lastReport = [DateTime]::MinValue
+            while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                $hash.AppendData($buffer, 0, $read)
+                $done += $read
+                $now = [DateTime]::UtcNow
+                if (($now - $lastReport).TotalSeconds -ge 2) {
+                    $percent = if ($stream.Length -gt 0) { [Math]::Min(100, [int](100 * $done / $stream.Length)) } else { 100 }
+                    Write-Progress -Activity '校验资源包' `
+                        -Status ("{0:N2} / {1:N2} GiB" -f ($done / 1GB), ($stream.Length / 1GB)) `
+                        -PercentComplete $percent
+                    $lastReport = $now
+                }
+            }
+            $digest = $hash.GetHashAndReset()
+        } finally {
+            $hash.Dispose()
+        }
+    } finally {
+        $stream.Dispose()
+    }
+    Write-Progress -Activity '校验资源包' -Completed
+    return ([System.BitConverter]::ToString($digest)).Replace('-', '').ToLowerInvariant()
+}
+
+function Import-VrxDeveloperAssets {
+    param([string]$RequestedArchive, [bool]$Overwrite)
+    $manifestPath = Join-Path $PSScriptRoot 'manifests\developer-assets.json'
+    if (!(Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+        throw '缺少 manifests/developer-assets.json，无法核对资源包身份'
+    }
+    $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
+    if ($manifest.schema -ne 1 -or !$manifest.archive -or !$manifest.sha256 -or [int64]$manifest.bytes -le 0) {
+        throw 'manifests/developer-assets.json 格式无效'
+    }
+    $candidates = @()
+    if ($RequestedArchive) {
+        if ([System.IO.Path]::IsPathRooted($RequestedArchive)) {
+            $candidates += $RequestedArchive
+        } else {
+            $candidates += Join-Path $PSScriptRoot $RequestedArchive
+        }
+    } else {
+        if ($env:VRX_DEV_ASSET_ARCHIVE) { $candidates += $env:VRX_DEV_ASSET_ARCHIVE }
+        $candidates += Join-Path $PSScriptRoot $manifest.archive
+        $candidates += Join-Path (Split-Path -Parent $PSScriptRoot) $manifest.archive
+    }
+    $archivePath = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (!$archivePath) {
+        throw "未找到资源包 $($manifest.archive)。请从百度网盘下载后用 -Archive 指定路径。"
+    }
+    $archivePath = [System.IO.Path]::GetFullPath($archivePath)
+    $item = Get-Item -LiteralPath $archivePath
+    if ($item.Length -ne [int64]$manifest.bytes) {
+        throw "资源包大小不匹配：$($item.Length) != $($manifest.bytes)"
+    }
+    Write-Host '正在校验资源包 SHA-256...'
+    $actualHash = Get-VrxFileSha256 $archivePath
+    if ($actualHash -ne ([string]$manifest.sha256).ToLowerInvariant()) {
+        throw "资源包 SHA-256 不匹配：$actualHash"
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
+    try {
+        $root = [System.IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+        $seen = 0
+        $written = 0
+        $skipped = 0
+        foreach ($entry in $zip.Entries) {
+            $relative = $entry.FullName.Replace('\', '/')
+            if (!$relative -or $relative.EndsWith('/')) { continue }
+            if ($relative.StartsWith('/') -or $relative.Contains(':') -or $relative -match '(^|/)\.\.(/|$)') {
+                throw "资源包包含不安全路径：$relative"
+            }
+            if (!($relative.StartsWith('inputs/', [StringComparison]::Ordinal) -or
+                  $relative.StartsWith('toolchain/local/', [StringComparison]::Ordinal) -or
+                  $relative.StartsWith('reference/local/', [StringComparison]::Ordinal))) {
+                throw "资源包包含未允许的路径：$relative"
+            }
+            $nativeRelative = $relative.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
+            $destination = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot $nativeRelative))
+            if (!$destination.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+                throw "资源包目标越界：$relative"
+            }
+            $seen++
+            if (Test-Path -LiteralPath $destination -PathType Leaf) {
+                if (!$Overwrite) {
+                    $skipped++
+                    continue
+                }
+                [System.IO.File]::Delete($destination)
+            } elseif (Test-Path -LiteralPath $destination) {
+                throw "目标不是普通文件：$relative"
+            }
+            $parent = [System.IO.Path]::GetDirectoryName($destination)
+            if ($parent) { [System.IO.Directory]::CreateDirectory($parent) | Out-Null }
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destination, $true)
+            $written++
+            if (($written % 250) -eq 0 -or $entry.Length -gt 64MB) {
+                Write-Progress -Activity '导入开发资源' -Status $relative -PercentComplete -1
+            }
+        }
+        Write-Progress -Activity '导入开发资源' -Completed
+        foreach ($required in @($manifest.required_paths)) {
+            $path = Join-Path $PSScriptRoot ([string]$required).Replace('/', [System.IO.Path]::DirectorySeparatorChar)
+            if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
+                throw "导入后仍缺少必需文件：$required"
+            }
+        }
+        Write-Host "资源包校验通过：写入 $written 个文件，跳过已有 $skipped 个文件，共检查 $seen 项。"
+        if ($skipped -gt 0) {
+            Write-Host '如需覆盖已有资源，请加 -Force。'
+        }
+    } finally {
+        $zip.Dispose()
+    }
+}
+
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    if (!(Test-Path -LiteralPath $python -PathType Leaf)) { throw '缺少项目 Python，请查阅 docs/LOCAL_PYTHON.md' }
     if ($PSScriptRoot -match '[^\x20-\x7E]') { throw '工程路径须为 ASCII' }
+    if ($Action -ne 'import-assets' -and ($Archive -or $Force)) {
+        throw '-Archive 和 -Force 仅用于 import-assets'
+    }
+    if ($Action -eq 'import-assets') {
+        if ($Full -or $Search -or $Json -or $RunName -or $SecondRunName -or $Target -or $Image -or $IncludeStock -or $Jobs -ne 0 -or $ArtBackend -ne 'windows' -or $AdbMode -ne 'open-dev') {
+            throw 'import-assets 只接受 -Archive 和 -Force'
+        }
+        Import-VrxDeveloperAssets $Archive ([bool]$Force)
+        return
+    }
+    if (!(Test-Path -LiteralPath $python -PathType Leaf)) { throw '缺少项目 Python，请查阅 docs/LOCAL_PYTHON.md' }
     if ($Full -and $Action -ne 'check') { throw '-Full 仅用于 check' }
     if ($Search -and $Action -notin 'list','scripts') { throw '-Search 仅用于 list 或 scripts' }
     if ($Json -and $Action -notin 'list','scripts','plan') { throw '-Json 仅用于 list、scripts 或 plan' }
@@ -117,10 +255,10 @@ try {
         'check' {
             Invoke-VrxLocalPython @('tools/stage_python_runtime.py','--verify')
             Invoke-VrxLocalPython @('tools/stage_android_sdk.py')
-            Invoke-VrxLocalPython @('tools/index_reference.py','--no-html')
             if ($Full) {
                 Invoke-VrxLocalPython @('tools/verify_factory_inputs.py')
                 Invoke-VrxLocalPython @('tools/stage_manual_reference.py')
+                Invoke-VrxLocalPython @('tools/index_reference.py','--no-html')
                 Invoke-VrxLocalPython @('tools/index_reference.py','--no-html','--check-files')
                 & (Join-Path $PSScriptRoot 'tools\archive_device_keystores.ps1')
             }

@@ -2,6 +2,18 @@
 
 在工程根目录用 PowerShell 7 执行 `.\vrx.ps1 build`。默认离线构建一份 Virtual A/B 固件候选，自动生成运行名。删除整个 `out` 后可重新构建，需保留工程内的原厂输入、工具链、签名材料和 `reference/local/vrx_1154`。
 
+## 首次拉取与导入资源
+
+GitHub 仓库包含源码、配方、测试、文档和设备校准/签名材料；大型原厂分区、工具链和确认版逆向资料存放在 `aaquest_pro_to_vrx.zip`。从共享位置下载资源包后只需执行：
+
+```powershell
+.\vrx.ps1 import-assets -Archive D:\Downloads\aaquest_pro_to_vrx.zip
+.\vrx.ps1 check
+.\vrx.ps1 test
+```
+
+脚本会核对 [资源包锁](manifests/developer-assets.json) 的大小和 SHA-256，再解压到 Git 忽略的 `inputs/` 和 `toolchain/local/`。详细说明见 [开发环境准备](docs/DEVELOPER_SETUP.md)。
+
 ## 输出保留规则
 
 `.\vrx.ps1 build` 和 `tools/build_sources.py` 按目标只保留最新成功的一版。运行名用来区分构建过程，指定运行名也执行替换。查看 `out/latest.json` 的 `latest` 可找到当前运行名。
@@ -102,7 +114,7 @@ $parts = 'system-b','system-ext-b','product-b','vendor-b','odm-b'
 
 ## 迁移开发环境
 
-复制工程时保留 `inputs/`、`toolchain/local/` 和 `reference/local/` 及访问权限。使用 Windows x64 和 ASCII 路径。迁移后运行 `.\vrx.ps1 check -Full`。Git 只管理源码、配方、锁、测试和文档。
+使用 Windows x64 和 ASCII 路径。新环境先克隆本仓库，再运行 `.\vrx.ps1 import-assets` 导入资源包。Git 管理源码、配方、锁、测试、文档和私有设备材料；资源包管理大型原厂输入、工具链和确认版逆向资料。
 
 - [原厂分区与逆向资料](reference/README.md)和[本机索引](reference/local/INDEX.html)覆盖 Quest Pro v74、Quest 3 v74、VRX S1154 和 S1188 调试参考。另用已批准的原版 Google VNDK 30 APEX。校准来自锁定的本机 persist。
 - [Python 与 Unicorn](docs/LOCAL_PYTHON.md)、[Android 工具链](docs/LOCAL_ANDROID_SDK.md)与本机签名凭据在工程本地使用。

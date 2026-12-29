@@ -4,11 +4,12 @@
 
 | 要做什么 | 命令 |
 | --- | --- |
+| 首次导入外部资源包 | `.\vrx.ps1 import-assets -Archive <zip路径>` |
 | 找目标名 | `.\vrx.ps1 list -Search 相机` |
 | 查某个文件的路径和用法 | `.\vrx.ps1 scripts -Search build_pose_gateway.py` |
 | 查某个模块的测试文件 | `.\vrx.ps1 scripts -Search test_build_system` |
 | 只看构建顺序 | `.\vrx.ps1 plan -Target system-b,system-ext-b` |
-| 检查工具和资料 | `.\vrx.ps1 check`，迁移后加 `-Full` |
+| 检查开发工具链 | `.\vrx.ps1 check`；完整历史资料核对加 `-Full` |
 | 做默认回归 | `.\vrx.ps1 test` |
 | 查看默认导出及依赖 | `.\vrx.ps1 plan` |
 | 只导出有变化的镜像，使用电脑编译 ART | `.\vrx.ps1 build -ArtBackend windows` |

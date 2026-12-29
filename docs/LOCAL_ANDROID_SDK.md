@@ -1,6 +1,6 @@
 # Windows 本地 Android 编译工具
 
-迁移工程时请连同以下两个 Git 忽略项一起复制。单独克隆 Git 仓库会缺少这些文件。
+克隆仓库后先运行 `.\vrx.ps1 import-assets -Archive <资源包>`，脚本会恢复以下两个 Git 忽略项。单独克隆 Git 仓库不会包含这些大型工具文件。
 
 - `toolchain/local/android-sdk/` 保存实际工具、头文件、库和随包许可声明。
 - `toolchain/local/android-sdk.sha256.json` 按 SDK 相对路径登记 3,648 个文件的 SHA-256，共 1,032,604,029 字节。

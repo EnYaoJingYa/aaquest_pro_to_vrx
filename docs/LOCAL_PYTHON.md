@@ -1,6 +1,6 @@
 # 工程内的 Python 与 Unicorn
 
-适用于 Windows x64。迁移时请连同 Git 忽略的 `toolchain/local/python310/` 一起复制整个工程。仅检出 Git 仓库会缺少这套运行文件。移动后无需改路径、注册解释器、安装包或联网。
+适用于 Windows x64。克隆仓库后运行 `.\vrx.ps1 import-assets -Archive <资源包>`，脚本会把 `toolchain/local/python310/` 及整套开发资源导入工程。移动后无需改路径、注册解释器、安装包或联网。
 
 ## 在工程根目录复核
 

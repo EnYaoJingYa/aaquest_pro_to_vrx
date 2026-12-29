@@ -1,5 +1,7 @@
 /inputs/*
 !/inputs/README.md
+!/inputs/device/
+!/inputs/device/**
 /reference/local/
 /out/
 __pycache__/
@@ -15,3 +17,6 @@ __pycache__/
 *.pem
 *.key
 /toolchain/local/
+
+# Private device calibration and signing resources belong to the private repository.
+!/inputs/device/**
