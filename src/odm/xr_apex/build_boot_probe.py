@@ -24,6 +24,11 @@ BUILD_PROP = "/system/build.prop"
 ADB_KEYS = "/adb_keys"
 ADB_KEYS_ATTRS = (0, 0, 0o100644, {"security.selinux": b"u:object_r:adb_keys_file:s0\0"})
 SECONDARY_BUILD_PROP = "/etc/build.prop"
+POLICY = "/system/etc/selinux/plat_sepolicy.cil"
+ADBD_APEX = "/system/apex/com.android.adbd.apex"
+OPEN_DEV_CIL = HERE.parents[2] / "src/system/adbd_open_dev.cil"
+ORIGINAL_ADBD_NEVERALLOW = b"(neverallow adbd domain (process (dyntransition)))\n"
+ADB_MODES = ("open-dev", "secure")
 
 
 def adapt_matrix(data):
@@ -116,6 +121,61 @@ def enable_usb_adb(properties):
     return properties.replace(current, b"\npersist.sys.usb.config=adb\n")
 
 
+def open_dev_build_prop(original):
+    """Enable userdebug identity, unauthenticated USB ADB and root adbd by default."""
+    updated = original
+    for key, old, new in (
+        (b"ro.build.type", b"user", b"userdebug"),
+        (b"ro.debuggable", b"0", b"1"),
+        (b"ro.adb.secure", b"1", b"0"),
+    ):
+        pattern = rb"(?m)^" + re.escape(key) + rb"=(.*)$"
+        if re.findall(pattern, updated) != [old]:
+            raise ValueError("Unexpected original " + key.decode())
+        updated = re.sub(pattern, key + b"=" + new, updated, count=1)
+    if re.findall(rb"(?m)^ro\.secure=(.*)$", updated) != [b"1"]:
+        raise ValueError("Open-dev must keep ro.secure=1")
+    if re.search(rb"(?m)^service\.adb\.root=", updated):
+        raise ValueError("Unexpected pre-existing service.adb.root")
+    return updated.rstrip(b"\n") + b"\nservice.adb.root=1\n"
+
+
+def open_dev_policy(original):
+    fragment = OPEN_DEV_CIL.read_bytes()
+    if not fragment.endswith(b"\n") or b"(typepermissive su)" not in fragment:
+        raise ValueError("Invalid open-dev adbd SELinux fragment")
+    if original.count(ORIGINAL_ADBD_NEVERALLOW) != 1:
+        raise ValueError("Unexpected original adbd dyntransition rule")
+    for marker in (
+        b"(typeattribute vrx_adbd_dyntransition_targets)",
+        b"(allow adbd self (process (setcurrent)))",
+        b"(allow adbd su (process (dyntransition)))",
+        b"(typepermissive su)",
+    ):
+        if marker in original:
+            raise ValueError("Open-dev SELinux delta already present")
+    return original.replace(ORIGINAL_ADBD_NEVERALLOW, fragment)
+
+
+def verify_adbd_apex(volume):
+    apex = file_bytes(volume, ADBD_APEX)
+    with ZipFile(io.BytesIO(apex)) as archive:
+        payload = archive.read("apex_payload.img")
+    with io.BufferedReader(io.BytesIO(payload)) as stream:
+        init = Volume(stream).inode_at("/etc/init.rc").open().read()
+    block = (
+        b"service adbd /apex/com.android.adbd/bin/adbd --root_seclabel=u:r:su:s0\n"
+        b"    class core\n"
+        b"    socket adbd seqpacket 660 system system\n"
+        b"    disabled\n"
+        b"    override\n"
+        b"    seclabel u:r:adbd:s0\n"
+    )
+    if block not in init:
+        raise ValueError("Quest ADBD APEX cannot enter the su domain")
+    return {"root_seclabel": "u:r:su:s0", "service_override": True}
+
+
 def build_secondary(inputs, output, tools, records, name):
     record = records["quest"][name]
     source = inputs / record["image"]
@@ -145,7 +205,7 @@ def build_secondary(inputs, output, tools, records, name):
     return {"image": image.name, "bytes": image.stat().st_size, "sha256": sha256(image)}
 
 
-def build(inputs, output, tools, vndk, adb_public_key):
+def build(inputs, output, tools, vndk, adb_public_key, adb_mode="open-dev"):
     records = json.loads((inputs / "inputs.json").read_text(encoding="utf-8"))
     side = "ab"[records["slot_metadata"]]
     source = inputs / records["quest"]["system"]["image"]
@@ -169,11 +229,26 @@ def build(inputs, output, tools, vndk, adb_public_key):
             raise ValueError("Unexpected existing APEX mode in the donor system")
         build_prop = build_prop.rstrip(b"\n") + b"\n" + apex_mode + b"\n"
         build_prop_attrs = metadata(volume.inode_at(BUILD_PROP))
-        if adb_public_key:
+        policy = None
+        policy_attrs = None
+        if adb_mode == "open-dev":
+            if adb_public_key is not None:
+                raise ValueError("open-dev mode does not install a host public key")
+            build_prop = enable_usb_adb(build_prop)
+            build_prop = open_dev_build_prop(build_prop)
+            policy = open_dev_policy(file_bytes(volume, POLICY))
+            policy_attrs = metadata(volume.inode_at(POLICY))
+            verify_adbd_apex(volume)
+            authorized_key = None
+        elif adb_mode == "secure":
+            if adb_public_key is None:
+                raise ValueError("secure mode requires --adb-public-key")
             if b"ro.adb.secure=1" not in build_prop.splitlines():
                 raise ValueError("Expected ADB authentication to be enabled")
             build_prop = enable_usb_adb(build_prop)
             authorized_key = read_adb_public_key(adb_public_key)
+        else:
+            raise ValueError("Unknown ADB mode")
     libraries = None
     if vndk:
         original = inputs / records["vrx"]["system_ext"]["image"]
@@ -199,7 +274,12 @@ def build(inputs, output, tools, vndk, adb_public_key):
     properties.write_bytes(build_prop)
     commands.append(f"rm {BUILD_PROP}")
     install_commands(commands, properties, BUILD_PROP, build_prop_attrs)
-    if adb_public_key:
+    if policy is not None:
+        local_policy = output / "plat_sepolicy.cil"
+        local_policy.write_bytes(policy)
+        commands.append(f"rm {POLICY}")
+        install_commands(commands, local_policy, POLICY, policy_attrs)
+    if authorized_key is not None:
         key = output / "usb_adbkey.pub"
         key.write_bytes(authorized_key)
         install_commands(commands, key, ADB_KEYS, ADB_KEYS_ATTRS)
@@ -221,7 +301,19 @@ def build(inputs, output, tools, vndk, adb_public_key):
         if (file_bytes(volume, BUILD_PROP) != build_prop
                 or metadata(volume.inode_at(BUILD_PROP)) != build_prop_attrs):
             raise ValueError("System build properties failed verification")
-        if adb_public_key and (
+        if adb_mode == "open-dev":
+            if (file_bytes(volume, BUILD_PROP) != build_prop
+                    or metadata(volume.inode_at(BUILD_PROP)) != build_prop_attrs
+                    or file_bytes(volume, POLICY) != policy
+                    or metadata(volume.inode_at(POLICY)) != policy_attrs):
+                raise ValueError("Open-dev properties or SELinux policy failed verification")
+            try:
+                volume.inode_at(ADB_KEYS)
+            except FileNotFoundError:
+                pass
+            else:
+                raise ValueError("Open-dev image must not contain /adb_keys")
+        if authorized_key is not None and (
             file_bytes(volume, ADB_KEYS) != authorized_key
             or metadata(volume.inode_at(ADB_KEYS)) != ADB_KEYS_ATTRS
         ):
@@ -229,7 +321,7 @@ def build(inputs, output, tools, vndk, adb_public_key):
     secondary = {
         name: build_secondary(inputs, output, tools, records, name)
         for name in ("system_ext", "product")
-    } if adb_public_key else {}
+    }
     report = {
         "status": "local_system_probe",
         "source_system_sha256": records["quest"]["system"]["sha256"],
@@ -240,8 +332,10 @@ def build(inputs, output, tools, vndk, adb_public_key):
         "vndk_sha256": sha256(vndk) if vndk else None,
         "vndk_library_inventory": libraries,
         "apex_mode": apex_mode.decode("ascii"),
-        "usb_adb": "Enabled on system, system_ext and product; one provisioned host public key"
-        if adb_public_key else None,
+        "adb_mode": adb_mode,
+        "usb_adb": "Enabled on system, system_ext and product; "
+                   + ("no host-key authentication, default root" if adb_mode == "open-dev"
+                      else "one provisioned host public key"),
         "secondary_images": secondary,
         "pending": [
             *([] if vndk else ["Packaged VNDK 30"]),
@@ -263,6 +357,7 @@ def main():
     parser.add_argument("--tools", type=Path, default=HERE / "toolchain")
     parser.add_argument("--vndk-apex", type=Path)
     parser.add_argument("--adb-public-key", type=Path)
+    parser.add_argument("--adb-mode", choices=ADB_MODES, default="open-dev")
     args = parser.parse_args()
     inputs, output = args.inputs.resolve(), args.output.resolve()
     if not inputs.is_relative_to(HERE) or not output.is_relative_to(HERE):
@@ -272,7 +367,8 @@ def main():
     output.mkdir()
     build(inputs, output, args.tools.resolve(),
           args.vndk_apex.resolve() if args.vndk_apex else None,
-          args.adb_public_key.resolve() if args.adb_public_key else None)
+          args.adb_public_key.resolve() if args.adb_public_key else None,
+          args.adb_mode)
 
 
 if __name__ == "__main__":

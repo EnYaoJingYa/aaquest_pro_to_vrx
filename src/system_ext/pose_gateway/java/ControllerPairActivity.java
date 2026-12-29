@@ -43,25 +43,34 @@ public final class ControllerPairActivity extends Activity {
     private static final int BG = 0xff101923, CARD = 0xff1c2a3b;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
-    private final Button[] actions = new Button[2];
+    private final Button[] primary = new Button[2];
+    private final Button[] secondary = new Button[2];
     private final TextView[] states = new TextView[2];
     private final Pad[] diagrams = new Pad[2];
     private final int[] operations = new int[2];
+    private final boolean[] bound = new boolean[2];
+    private Button unbindBoth;
     private TextView footer;
     private boolean visible, commandPending;
     private int pending;
     private int active = -1;
     private String error;
+    private String completion;
+    private int completionSerial;
+    private int shownOp = STATUS, shownHand = -1, shownResult = 0;
     private final Runnable poll = () -> submit(STATUS, 0);
 
     private static String tr(String zh, String en) {
         return Locale.getDefault().getLanguage().equals("zh") ? zh : en;
     }
 
-    static PendingIntent entry(Context app) {
-        Intent intent = new Intent(app, ControllerPairActivity.class)
+    static Intent intent(Context app) {
+        return new Intent(app, ControllerPairActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        return PendingIntent.getActivity(app, 0, intent, PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static PendingIntent entry(Context app) {
+        return PendingIntent.getActivity(app, 0, intent(app), PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static void request(LocalSocket s, int op, int side) throws IOException {
@@ -83,6 +92,7 @@ public final class ControllerPairActivity extends Activity {
                     tr("手柄管理", "Controller management"), NotificationManager.IMPORTANCE_HIGH));
             new Thread(() -> {
                 long last = -30000;
+                long lastLaunch = 0;
                 while (!closed) {
                     try (LocalSocket channel = new LocalSocket()) {
                         socket = channel;
@@ -90,15 +100,29 @@ public final class ControllerPairActivity extends Activity {
                         request(channel, WATCH, 0);
                         int msg = Integer.reverseBytes(new DataInputStream(channel.getInputStream()).readInt());
                         long now = SystemClock.elapsedRealtime();
-                        if (!closed && msg == MAGIC && now - last >= 30000) {
-                            last = now;
-                            service.notify(NOTICE, new Notification.Builder(app, CHANNEL)
-                                    .setSmallIcon(android.R.drawable.ic_menu_manage)
-                                    .setContentTitle(tr("联想 VRX 手柄", "Lenovo VRX controllers"))
-                                    .setContentText(tr("点此查看左右手柄的连接和配对状态。",
-                                            "Check connection and pairing for each controller."))
-                                    .setContentIntent(entry(app)).setAutoCancel(true)
-                                    .setTimeoutAfter(60000).build());
+                        if (!closed && msg == MAGIC) {
+                            // Quest CMS scan and both first-boot / in-system
+                            // pairing entries request this panel. Open the
+                            // VRX-specific GUI directly instead of requiring
+                            // the user to find a notification in VR.
+                            if (now - lastLaunch >= 1000) {
+                                lastLaunch = now;
+                                try {
+                                    app.startActivity(intent(app));
+                                } catch (RuntimeException ignored) {}
+                            }
+                            if (now - last >= 30000) {
+                                last = now;
+                                service.notify(NOTICE, new Notification.Builder(app, CHANNEL)
+                                        .setSmallIcon(android.R.drawable.ic_menu_manage)
+                                        .setContentTitle(tr("联想 VRX 手柄", "Lenovo VRX controllers"))
+                                        .setContentText(tr("点此查看左右手柄的连接和配对状态。",
+                                                "Check connection and pairing for each controller."))
+                                        .setContentIntent(entry(app))
+                                        .setFullScreenIntent(entry(app), true)
+                                        .setAutoCancel(true)
+                                        .setTimeoutAfter(60000).build());
+                            }
                         }
                     } catch (IOException | RuntimeException e) {
                         if (!closed) SystemClock.sleep(2000);
@@ -203,7 +227,8 @@ public final class ControllerPairActivity extends Activity {
         root.setPadding(dp(18), dp(12), dp(18), dp(16));
         scroll.addView(root, -1, -2);
         text(root, tr("联想 VRX 手柄", "Lenovo VRX controllers"), 25, INK).setTypeface(Typeface.DEFAULT_BOLD);
-        text(root, tr("已配对的手柄按任意键即可激活。", "Press any button to wake a paired controller."), 15, DIM);
+        text(root, tr("已配对的手柄按任意键即可重连。添加新手柄会替换同手旧手柄。",
+                "Press any button to reconnect. Adding a new controller replaces the old one on that hand."), 15, DIM);
         LinearLayout row = new LinearLayout(this);
         root.addView(row, -1, -2);
         for (int i = 0; i < 2; i++) {
@@ -219,30 +244,71 @@ public final class ControllerPairActivity extends Activity {
             card.addView(diagrams[i] = new Pad(i), -1, dp(146));
             states[i] = text(card, tr("正在读取", "Reading status"), 16, ACCENT);
             states[i].setMinLines(2);
-            Button action = actions[i] = new Button(this);
+            Button action = primary[i] = new Button(this);
             action.setFilterTouchesWhenObscured(true);
             action.setAllCaps(false);
             action.setEnabled(false);
             action.setOnClickListener(view -> clicked(hand));
-            card.addView(action, -1, dp(50));
+            card.addView(action, -1, dp(46));
+            Button unpair = secondary[i] = new Button(this);
+            unpair.setFilterTouchesWhenObscured(true);
+            unpair.setAllCaps(false);
+            unpair.setText(tr("解除配对", "Unpair"));
+            unpair.setVisibility(View.GONE);
+            unpair.setOnClickListener(view -> {
+                if (operations[hand] == UNBIND) clicked(hand);
+            });
+            card.addView(unpair, -1, dp(40));
         }
+        unbindBoth = new Button(this);
+        unbindBoth.setFilterTouchesWhenObscured(true);
+        unbindBoth.setAllCaps(false);
+        unbindBoth.setText(tr("解除两只手柄配对", "Unpair both controllers"));
+        unbindBoth.setVisibility(View.GONE);
+        unbindBoth.setOnClickListener(view -> confirmUnpairBoth());
+        root.addView(unbindBoth, -1, dp(44));
         footer = text(root, "", 16, INK);
-        footer.setMinLines(2);
+        footer.setMinLines(4);
         setContentView(scroll);
+    }
+
+    private void confirm(String title, String message, String positive, Runnable action) {
+        AlertDialog alert = new AlertDialog.Builder(this)
+                .setTitle(title).setMessage(message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(positive, (dialog, which) -> action.run()).show();
+        alert.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+    }
+
+    private void confirmUnpairBoth() {
+        if (active >= 0 || commandPending) return;
+        confirm(tr("解除两只手柄配对", "Unpair both controllers"),
+                tr("将同时解绑左右手柄，两只手柄都需要重新配对。",
+                        "Both controllers will need to be paired again."),
+                tr("全部解绑", "Unpair all"), () -> {
+                    if (active < 0 && !commandPending) submit(UNBIND, 2);
+                });
     }
 
     private void clicked(int hand) {
         int op = operations[hand];
+        if (op == BIND && bound[hand]) {
+            confirm(tr("添加新手柄", "Add new controller") + " · " + side(hand),
+                    tr("配对一个新手柄会解绑当前同手的旧手柄。是否继续？",
+                            "Pairing a new controller unpairs the previously paired controller of the same hand. Continue?"),
+                    tr("继续配对", "Pair new"), () -> {
+                        if (operations[hand] == BIND && active < 0 && !commandPending)
+                            submit(BIND, hand);
+                    });
+            return;
+        }
         if (op == UNBIND) {
-            AlertDialog alert = new AlertDialog.Builder(this)
-                    .setTitle(tr("解除配对", "Unpair") + " · " + side(hand))
-                    .setMessage(tr("解除后需要重新配对才能使用这只手柄。另一只手柄不受影响。",
-                            "This hand will need pairing again. The other hand is unchanged."))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(tr("确认解绑", "Unpair"), (dialog, which) -> {
+            confirm(tr("解除配对", "Unpair") + " · " + side(hand),
+                    tr("解除后需要重新配对才能使用这只手柄。另一只手柄不受影响。",
+                            "This hand will need pairing again. The other hand is unchanged."),
+                    tr("确认解绑", "Unpair"), () -> {
                         if (operations[hand] == UNBIND) submit(UNBIND, hand);
-                    }).show();
-            alert.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+                    });
         } else if (op == BIND || op == CANCEL) {
             submit(op, hand);
         }
@@ -255,7 +321,11 @@ public final class ControllerPairActivity extends Activity {
         if (op != STATUS) {
             commandPending = true;
             error = null;
-            for (Button b : actions) b.setEnabled(false);
+            completion = null;
+            completionSerial++;
+            for (Button b : primary) b.setEnabled(false);
+            for (Button b : secondary) b.setEnabled(false);
+            if (unbindBoth != null) unbindBoth.setEnabled(false);
         }
         io.execute(() -> {
             int[] reply = new int[8];
@@ -283,60 +353,118 @@ public final class ControllerPairActivity extends Activity {
     }
 
     private void render(int[] r, int op) {
+        int newOp = r[4], newHand = newOp == STATUS ? -1 : r[5];
+        if (shownHand >= 0 && shownOp != STATUS && newOp == STATUS && r[2] >= 0) {
+            String message = null;
+            if (shownOp == BIND) {
+                if (shownResult == 0) message = tr("手柄已配对", "Controller paired");
+                else if (shownResult == -125) message = tr("手柄配对中断", "Pairing interrupted");
+                else if (shownResult == -110) message = tr("配对超时，请重试", "Pairing timed out. Try again.");
+                else message = tr("配对失败", "Pairing failed");
+            } else if (shownOp == UNBIND) {
+                message = shownResult == 0 ? tr("手柄已解绑", "Controller unpaired")
+                        : tr("解除配对失败", "Unpair failed");
+            }
+            if (message != null) {
+                completion = message;
+                final int serial = ++completionSerial;
+                main.postDelayed(() -> {
+                    if (serial == completionSerial) {
+                        completion = null;
+                        if (visible) submit(STATUS, 0);
+                    }
+                }, 5000);
+            }
+        }
+        shownOp = newOp;
+        shownHand = newHand;
+        shownResult = r[6];
         if (r[2] < 0) {
             active = -1;
             for (int i=0; i<2; i++) {
-                actions[i].setEnabled(false);
+                bound[i] = false;
+                primary[i].setEnabled(false);
+                secondary[i].setVisibility(View.GONE);
                 operations[i] = STATUS;
                 diagrams[i].pairing = false;
                 diagrams[i].invalidate();
                 states[i].setText(tr("状态未知", "Unavailable"));
             }
+            if (unbindBoth != null) unbindBoth.setVisibility(View.GONE);
             footer.setText(tr("无法读取手柄服务，请稍候。", "Waiting for the controller service."));
             return;
         }
         if (r[1] != 0 && op != STATUS)
             error = tr("请求未完成，请检查手柄状态。", "Request failed. Check the controller status.") + " (" + r[1] + ")";
-        active = r[4] == STATUS ? -1 : r[5];
+        active = newHand;
+        boolean waitAll = active == 2;
         for (int i=0; i<2; ++i) {
-            boolean bound = (r[2] & (1 << i)) != 0;
+            bound[i] = (r[2] & (1 << i)) != 0;
             boolean live = r[3] >= 0 && (r[3] & (1 << i)) != 0;
-            boolean wait = active == i;
-            diagrams[i].pairing = wait && r[4] == BIND;
+            boolean wait = active == i || waitAll;
+            boolean binding = active == i && r[4] == BIND;
+            diagrams[i].pairing = binding;
             diagrams[i].invalidate();
             states[i].setText(wait ? (r[4] == BIND ? tr("配对中", "Pairing") : tr("正在解绑", "Unpairing"))
-                    : !bound ? tr("未配对", "Not paired")
+                    : !bound[i] ? tr("未配对", "Not paired")
                     : r[3] < 0 ? tr("已配对 · 连接状态未知", "Paired · Connection unknown")
                     : !live ? tr("已配对 · 未连接", "Paired · Offline")
                     : tr("无线已连接", "Radio connected"));
-            int next = wait ? CANCEL : bound ? UNBIND : BIND;
-            operations[i] = next;
-            Button action = actions[i];
-            action.setText(wait && r[4] == UNBIND ? tr("正在解绑", "Unpairing")
-                    : wait ? tr("取消配对", "Cancel") : bound ? tr("解除配对", "Unpair") : tr("开始配对", "Pair"));
-            action.setEnabled(active < 0 || (wait && r[4] == BIND));
-            action.setBackground(box(next == UNBIND ? 0xff314860 : ACCENT, dp(14)));
-            action.setTextColor(next == UNBIND ? INK : BG);
+            Button action = primary[i];
+            if (binding) {
+                operations[i] = CANCEL;
+                action.setText(tr("取消配对", "Cancel"));
+                action.setEnabled(true);
+            } else if (wait) {
+                operations[i] = UNBIND;
+                action.setText(tr("正在解绑", "Unpairing"));
+                action.setEnabled(false);
+            } else {
+                operations[i] = BIND;
+                action.setText(bound[i] ? tr("添加新手柄", "Add new") : tr("开始配对", "Pair"));
+                action.setEnabled(active < 0 && !commandPending);
+            }
+            action.setBackground(box(binding ? ACCENT : 0xff314860, dp(12)));
+            action.setTextColor(binding ? BG : INK);
             action.setAlpha(action.isEnabled() ? 1 : .42f);
+            Button unpair = secondary[i];
+            unpair.setVisibility(bound[i] ? View.VISIBLE : View.GONE);
+            unpair.setEnabled(active < 0 && !commandPending);
+            unpair.setBackground(box(0xff314860, dp(12)));
+            unpair.setTextColor(INK);
+            unpair.setAlpha(unpair.isEnabled() ? 1 : .42f);
+        }
+        if (unbindBoth != null) {
+            unbindBoth.setVisibility(bound[0] || bound[1] ? View.VISIBLE : View.GONE);
+            unbindBoth.setEnabled(active < 0 && !commandPending);
+            unbindBoth.setBackground(box(0xff314860, dp(12)));
+            unbindBoth.setTextColor(INK);
+            unbindBoth.setAlpha(unbindBoth.isEnabled() ? 1 : .42f);
         }
         String hint;
         if (error != null) hint = error;
         else if (active >= 0 && r[4] == BIND) {
             hint = active == 0
-                    ? tr("同时按住左手柄的 X 和三横菜单键，直到振动两次。", "Hold X + Menu on the left until it vibrates twice.")
-                    : tr("同时按住右手柄的 B 和方形键，直到振动两次。", "Hold B + the square button on the right until it vibrates twice.");
+                    ? tr("左手柄：按住 X + 菜单键，直到手柄振动。\n旧版固件：先取下电池，按住 X + 菜单键，再装入电池，直到振动两次。",
+                    "Left: hold X + Menu until it vibrates.\nOlder firmware: remove the battery, hold X + Menu, refit the battery and wait for two vibrations.")
+                    : tr("右手柄：按住 B + 方形键，直到手柄振动。\n旧版固件：先取下电池，按住 B + 方形键，再装入电池，直到振动两次。",
+                    "Right: hold B + square until it vibrates.\nOlder firmware: remove the battery, hold B + square, refit the battery and wait for two vibrations.");
         } else if (active >= 0) {
             hint = tr("正在等待联想无线服务确认解绑。", "Waiting for confirmation from the radio.");
+        } else if (completion != null) {
+            hint = completion;
         } else if (r[6] == -110) {
             hint = tr("操作超时，请核对电池和手柄状态后再试。", "Timed out. Check batteries and controller status.");
         } else if (r[6] < 0 && r[6] != -125) {
             hint = tr("手柄操作未完成", "Controller operation failed") + " (" + r[6] + ")";
         } else if (r[2] == 0) {
-            hint = tr("请选择要配对的手柄。", "Select a controller to pair.");
+            hint = tr("未检测到已配对手柄。请选择要添加的左手柄或右手柄，或按手柄上的配对键。",
+                    "No paired controllers detected. Select left or right to add one, or start pairing from the controller.");
         } else if (r[3] < 0) {
             hint = tr("正在读取连接状态。", "Checking the connection.");
         } else if ((r[2] & ~r[3]) != 0) {
-            hint = tr("按一下未连接手柄上的任意按键即可激活。", "Press any button on the offline controller to wake it.");
+            hint = tr("手柄已配对但未连接。请靠近头显并按下手柄任意键或推动摇杆；仍无响应请检查电池。",
+                    "Controllers are paired but offline. Move them near the headset and press any button or stick; check batteries if still offline.");
         } else {
             hint = tr("已连接。请在头显前使用手柄。", "Connected. Use the controllers in view of the headset.");
         }

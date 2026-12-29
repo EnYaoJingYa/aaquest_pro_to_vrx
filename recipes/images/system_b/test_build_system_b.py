@@ -47,6 +47,45 @@ class WriterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             writer.scripts(self.attrs)
 
+    def test_open_dev_default_properties(self):
+        source = (
+            b"ro.build.type=user\n"
+            b"ro.debuggable=0\n"
+            b"ro.secure=1\n"
+            b"ro.adb.secure=1\n"
+            b"persist.sys.usb.config=adb\n"
+        )
+        result = writer.open_dev_build_prop(source)
+        self.assertIn(b"ro.build.type=userdebug\n", result)
+        self.assertIn(b"ro.debuggable=1\n", result)
+        self.assertIn(b"ro.secure=1\n", result)
+        self.assertIn(b"ro.adb.secure=0\n", result)
+        self.assertIn(b"service.adb.root=1\n", result)
+        writer.verify_open_dev_build_prop(result)
+        with self.assertRaises(ValueError):
+            writer.open_dev_build_prop(result)
+
+    def test_open_dev_policy_adds_only_root_debug_branch(self):
+        source = (
+            b"(allow adbd self (process (getattr)))\n"
+            b"(neverallow adbd domain (process (dyntransition)))\n"
+        )
+        result = writer.open_dev_policy(source)
+        self.assertNotIn(writer.ORIGINAL_ADBD_NEVERALLOW, result)
+        self.assertIn(b"(allow adbd su (process (dyntransition)))\n", result)
+        self.assertIn(b"(typepermissive su)\n", result)
+        writer.verify_open_dev_policy(result)
+        with self.assertRaises(ValueError):
+            writer.open_dev_policy(b"(allow adbd self (process (setcurrent)))\n")
+        with self.assertRaises(ValueError):
+            writer.verify_open_dev_policy(source)
+
+    def test_open_dev_fragment_is_pinned_source(self):
+        fragment = writer.open_dev_fragment()
+        self.assertTrue(fragment.endswith(b"\n"))
+        self.assertEqual(writer.OPEN_DEV_CIL.read_bytes(), fragment)
+        self.assertIn(b"(typepermissive su)", fragment)
+
     def test_external_input(self):
         with self.assertRaises(ValueError):
             writer.checked_output(Path(__file__), "system_b")

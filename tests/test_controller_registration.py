@@ -440,6 +440,17 @@ class Registration(unittest.TestCase):
         for path in (root / "config/policy").glob("*.cil"):
             self.assertNotIn("vrx_controller_scaffold tracking_injection_service", path.read_text("utf8"))
 
+    def test_controller_identity_cache_survives_userdata_wipe(self):
+        root = ROOT / "src/system_ext"
+        source = (root / "controller/quest_host/source/vrx_controller_unavailable.cpp").read_text("utf8")
+        self.assertIn('"/mnt/vendor/persist/misc/vrx_controller_identities.bin"', source)
+        self.assertIn('"/mnt/vendor/persist/misc/vrx_controller_identities.tmp"', source)
+        self.assertIn('"/data/misc/vrx_controller/identities.bin"', source)
+        self.assertIn("StoreIdentityCache(cache)", source)
+        policy = (root / "config/policy/vrx_controller_identity_cache.cil").read_text("utf8")
+        self.assertIn("(typetransition vrx_controller_scaffold mnt_vendor_file file vrx_controller_cache_file)", policy)
+        self.assertIn("(typeattributeset system_writes_mnt_vendor_violators (vrx_controller_scaffold))", policy)
+
 
 class MotionAxes(unittest.TestCase):
     def test_motion_is_local_and_handles_quaternion_sign(self):

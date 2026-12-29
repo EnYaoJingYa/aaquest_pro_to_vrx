@@ -21,7 +21,7 @@ JDK = "jdk17tmp/jdk-17.0.20.1+1"
 TOOLS = "build-tools/35.0.0"
 CERT_SHA = "221ee7de12fd99a6fe531d8e5c75e8190a82be7946fd779650e98a26393e0e68"
 LOCKS = {
-    "sources.lock.json": "75d99b2b8bbb3cc3e43c9a9675535884a540d748aa300bc8e168ae4239bd4efa",
+    "sources.lock.json": "c963ce3a32abb658e0122c6d63483b1017634a2609adef4fb29a1f6a41a45e4f",
     "toolchain.lock.json": "b0070e04b505baeae12cd38894f2ba9af72454d4542de260199eb84d205d0a29",
 }
 # Keep a deterministic entry time without including any native pose code.

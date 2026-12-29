@@ -17,8 +17,8 @@ sys.path[:0] = [str(HERE.parent / "native_services"), str(ROOT / "toolchain/loca
 from build_system_ext_native import member, sha_file, verify
 
 PINS = {
-    "etc/selinux/system_ext_sepolicy.cil": "3cc6e3cc01990a2116e084915c82cf4236809d0ddfb36d08bd7c6a08b3b154ed",
-    "etc/selinux/system_ext_sepolicy_and_mapping.sha256": "9a8be4e24b15d31166bc1951b236b8d5e96e4462dbf3c5ff9f8148e8c5c3e6a7",
+    "etc/selinux/system_ext_sepolicy.cil": "a7418f9169717dc044c224f0638b22bb3462898596347973344e5a0e5f7d9038",
+    "etc/selinux/system_ext_sepolicy_and_mapping.sha256": "a32494cd88b44790cc7a7f43b4f3120bcf9422765328999f1ff7bf3fba139f73",
     "etc/init/mrsystemservice.rc": "1ed1a3339d6218c51a29c6822b8d9662b3afba89dec0b83d99803a591cebe2ab",
     "etc/init/trackingservice.rc": "ac53bad551289553fdaf67362d904d05eae89bf2e9425fd8da999e6e02ca6fd3",
     "etc/selinux/system_ext_mac_permissions.xml": "370cb95e0b93a63625f9b88cea9f4bdc2b4deb2b7564cb95b54040fc41953365",
@@ -27,7 +27,7 @@ PINS = {
     "etc/selinux/system_ext_property_contexts": "4bfcd749a104bf8b31c62cf5aca21a60af3be5192675bd1f26e388721ffcf054",
     "bin/wm": "fdf876c3a68a97ba2cff48a26189c6fdb197acb4b72b917cc16ae90f2a304a4d",
     "etc/build.prop": "8a290ca867c826502e3758f0232ec03c21dbbe2435f290b96b1dc9ba808507ce",
-    "etc/init/vrx-controller-scaffold.rc": "505b04f31bdae24a0b6f995ebd61368eb30364641d9b2d2681db70d28a14990c",
+    "etc/init/vrx-controller-scaffold.rc": "27d7f65c32fb1fd70cfa9dff430647ab68f35e1eb8f5262141ac222d5de7559e",
     "etc/init/vrx-usb-diagnostic.rc": "640c7cc491e9972f645f421634ad7f065c101364efd3a60a511f70793670dc57",
     "etc/init/vrx-qxr-bootstrap.rc": "408dc4f0a37853f1a81a38551accdcbba975ad35cae50310152c6c76fedfb805",
     "etc/init/wifitelemetry.rc": "a573d9721c45ceb926de374be0dd212a94d4cf06b12b56c9aec76df45a45c261",
@@ -100,11 +100,6 @@ on property:sys.boot_completed=1 && property:init.svc.android.thermal-hal=runnin
         && property:ro.vendor.build.fingerprint=Lenovo/kona:11/RKQ1.231213.001/1154:user/release-keys
     start perfstream
 """
-CACHE_INIT = (
-    b"\non post-fs-data\n"
-    b"    mkdir /data/misc/vrx_controller 0770 system system\n"
-    b"    restorecon_recursive /data/misc/vrx_controller\n"
-)
 FLAG = "persist.device_config.oculus_shared_os_services.mros_enable_strata_composer"
 TRIGGER = f"property:{FLAG}=true".encode("ascii")
 GUARD = (
@@ -272,6 +267,8 @@ def file_contexts(data: bytes) -> bytes:
         ("/data/misc/vrx_tracking_dsp(/.*)?", "vrx_tracking_dsp_file"),
         ("/dev/cvp", "vrx_cvp_device"),
         ("bin/vrx-charger", "charger_exec"),
+        # Legacy cache path remains readable once so an existing install can
+        # migrate its non-secret controller identities into /mnt/vendor/persist.
         ("/data/misc/vrx_controller(/.*)?", "vrx_controller_cache_file"),
     ]
     result = data.rstrip() + b"\n"
@@ -368,7 +365,7 @@ def assemble(images: dict[str, Path]) -> dict[str, bytes]:
                 b"persist.debug_sctrlloglevel u:object_r:vendor_public_vendor_default_prop:s0 exact string\n"),
         "bin/wm": (HERE / "vrx_wm.sh").read_bytes(),
         "etc/build.prop": properties(stock("etc/build.prop")),
-        "etc/init/vrx-controller-scaffold.rc": (HERE / "vrx_controller_unavailable.rc").read_bytes().rstrip() + CACHE_INIT,
+        "etc/init/vrx-controller-scaffold.rc": (HERE / "vrx_controller_unavailable.rc").read_bytes().rstrip() + b"\n",
         "etc/init/vrx-usb-diagnostic.rc": USB.rstrip() + XRSP + b"\n",
         "etc/init/vrx-qxr-bootstrap.rc": replace(QXR, cmd + b"\n", cmd + b" --native-configuration\n"),
         "etc/init/wifitelemetry.rc": replace(stock("etc/init/wifitelemetry.rc"), period,

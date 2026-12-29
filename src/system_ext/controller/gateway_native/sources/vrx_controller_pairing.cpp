@@ -1,4 +1,5 @@
 #include "vrx_controller_pairing.h"
+#include "vrx_controller_identity_cache.h"
 #include "vrx_controller_nordic_query.h"
 
 #include <android/log.h>
@@ -30,6 +31,7 @@ int Mask(const NordicBindingState& s) {
 }
 
 int Radio(PairOp op, int hand) {
+    if (hand < 0 || hand > 1) return -EINVAL;
     const auto slot = static_cast<NordicControllerSlot>(hand);
     switch (op) {
     case PairOp::Bind: return RequestNordicPairing(slot);
@@ -110,7 +112,7 @@ void Listen(int server) {
             next = now + 500;
             Refresh(-1, {});
         }
-        if (panel.exchange(false)) expiry = now + 15000;
+        if (watcher >= 0 && panel.exchange(false)) expiry = now + 120000;
         if (watcher >= 0 && expiry > now) {
             if (send(watcher, &kPairMagic, sizeof(kPairMagic), MSG_NOSIGNAL) == sizeof(kPairMagic))
                 expiry = 0;
@@ -143,7 +145,7 @@ int StartPairingService() {
 
 // An old CMS address or a sleeping cached device must never select a radio slot.
 // The native panel can manage a sleeping slot explicitly by hand.
-static int LookupAddress(uint64_t address, unsigned& side, int& mask) {
+static int LookupLiveAddress(uint64_t address, unsigned& side, int& mask) {
     if (!address || address >> 48) return -EINVAL;
     NordicBindingState stored{}, online{};
     if (int error = QueryNordicSlots(stored, online)) return error;
@@ -166,7 +168,7 @@ static int LookupAddress(uint64_t address, unsigned& side, int& mask) {
 
 int MatchControllerAddress(uint64_t address, unsigned& side) {
     int mask;
-    return LookupAddress(address, side, mask);
+    return LookupLiveAddress(address, side, mask);
 }
 
 int UnpairConfirmedAddress(uint64_t address) {
@@ -174,7 +176,24 @@ int UnpairConfirmedAddress(uint64_t address) {
     unsigned side = 0;
     if (pairing.Busy()) return -EBUSY;
     int mask;
-    if (int rc = LookupAddress(address, side, mask)) return rc;
+    if (int rc = LookupLiveAddress(address, side, mask)) {
+        // S1154/1154 Launcher can unpair a stored hand while its radio is
+        // asleep. Quest CMS addresses the cached record, so resolve the
+        // confirmed address against the same non-trust identity cache.
+        MetaPairedControllers known;
+        if (ReadMetaPairedControllersWithCache(known)) return rc;
+        bool found = false;
+        for (size_t i = 0; i < known.size; ++i) {
+            const auto& record = known.controllers[i];
+            const int hand = PairedControllerHand(record);
+            if (hand < 0 || record.address != address) continue;
+            side = static_cast<unsigned>(hand);
+            mask = int(known.bound[0]) | (int(known.bound[1]) << 1);
+            found = true;
+            break;
+        }
+        if (!found) return rc;
+    }
     const int rc = pairing.Request(PairOp::Unbind, side, mask, Now(), Radio);
     return rc;
 }

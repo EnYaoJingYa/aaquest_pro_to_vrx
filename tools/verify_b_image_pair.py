@@ -113,13 +113,45 @@ def _check_controller_tracking(row: dict, tree: dict) -> None:
     original = ROOT / "inputs/quest_pro_v74/filesystem/system" / system.TRACKING.lstrip("/")
     expected = system.tracking_config(original.read_bytes())
     _expect(row, tracking_config_sha256=sha256(expected).hexdigest())
-    _expect(row["stages"]["tracking"], image_sha256=row["candidate_sha256"], e2fsck_exit=0, debugfs_exit=0)
+    mode = row.get("adb_mode", "secure")
+    require(mode in system.ADB_MODES, "Unknown ADB mode")
+    pre_adb = row.get("pre_adb_sha256", row["candidate_sha256"])
+    _expect(row["stages"]["tracking"], image_sha256=pre_adb, e2fsck_exit=0, debugfs_exit=0)
+    if mode == "open-dev":
+        _expect(row, adb_mode="open-dev")
+        _expect(row["stages"]["open-dev"], image_sha256=row["candidate_sha256"],
+                e2fsck_exit=0, debugfs_exit=0)
+        require(pre_adb != row["candidate_sha256"], "Open-dev stage did not change SYSTEM")
+    else:
+        require(row.get("adb_mode") in (None, "secure"), "Unexpected secure ADB mode")
+        require(pre_adb == row["candidate_sha256"], "Secure SYSTEM has a post-tracking stage")
+        require("open-dev" not in row["stages"], "Secure SYSTEM contains an open-dev stage")
     _expect(tree["entries"][system.TRACKING], size=len(expected), mode="0o100644", uid=0, gid=0, links=1,
             sha256=sha256(expected).hexdigest(),
             xattrs=audit.digest_json([("security.selinux", system.TRACKING_ATTRS[3]["security.selinux"].hex())]))
     require(system.WATCHDOG not in tree["entries"], "Unexpected watchdog service")
     for key, path in system.PATHS.items():
         _expect(tree["entries"][path], sha256=row["replacement_sha256"][key])
+
+
+def _check_adb_mode(row: dict, image: Path, tree: dict) -> None:
+    """Verify the final SYSTEM properties, policy and trust file independently."""
+    from recipes.images.system_b import build_system_b as system
+
+    mode = row.get("adb_mode", "secure")
+    with image.open("rb") as stream:
+        volume = audit.Volume(stream)
+        if mode == "open-dev":
+            system.verify_open_dev_build_prop(volume.inode_at(system.BUILD_PROP).open().read())
+            system.verify_open_dev_policy(volume.inode_at(system.POLICY).open().read())
+            require(system.ADB_KEYS not in tree["entries"],
+                    "Open-dev SYSTEM must not contain /adb_keys")
+        elif mode == "secure":
+            system.verify_secure_adb(volume)
+            require(system.ADB_KEYS in tree["entries"],
+                    "Secure SYSTEM is missing /adb_keys")
+        else:
+            raise ValueError("Unknown ADB mode")
 
 
 def _check_system_ext(row: dict) -> None:
@@ -432,6 +464,7 @@ def verify_development(partition: str, paths: list[Path]) -> dict:
         if partition == "system_b":
             _check_system(row)
             _check_controller_tracking(row, tree)
+            _check_adb_mode(row, image, tree)
         if partition == "odm_b":
             from recipes.images.odm_apex import build_xr_apex as xr
             _check_odm(row, image.parent)

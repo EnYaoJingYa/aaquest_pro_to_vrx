@@ -39,8 +39,8 @@
     "gateway_native/sources/vrx_meta_imu.h": "4f8353ff83ae294c7f3d0b379fcbd731ec8774a0b82591752cd8cd49f0be2ca9",
     "gateway_native/vrx_controller_haptic.h": "825c848794346d8d2fdbb58f69769e7c64ac5a15ec2e39f378eecf4c68a07bf5",
     "gateway_state/source/vrx_controller_state_stream.cpp": "8954b74d32625177bc421f1186f8938741482e4aab127acd850964fd97340954",
-    "quest_host/source/vrx_controller_unavailable.cpp": "9ed1f1fd8b582d3c2a826e9f69124282b9b7f0cb641d723f39050e44228b91f6",
-    "gateway_native/sources/vrx_controller_pairing.h": "94fd0dd803c8dc1a82f0f64e75219569c4fb7f9db101267bd13af9c8246daf11",
-    "gateway_native/sources/vrx_controller_pairing.cpp": "cb8ba664af19f00910e9c0ca58068ea0810e9812ac333f051d34178e387ded41"
+    "quest_host/source/vrx_controller_unavailable.cpp": "2aa565d2d7343a5b84ef3f313bf8c652e66b75e2e3fd8df9f8bde2ec5e230857",
+    "gateway_native/sources/vrx_controller_pairing.h": "27ee1443730fa0bac783d7dfc009a9129a346449d6f629e49730e68954eed0c1",
+    "gateway_native/sources/vrx_controller_pairing.cpp": "7b2c5b78c72f38cea13cbea9050e42b27a17ce8b4daf1de156d48f6a9085e7b5"
   }
 }

@@ -2,7 +2,7 @@
 
 [系统总图](README.md)　·　[下一页 · 追踪](02-tracking.md)
 
-[vrx.ps1](../../vrx.ps1) 选择目标，[build_sources.py](../../tools/build_sources.py) 解析各目标的依赖。下图只连出主要输入，底板和辅助输入见表。每个目标可以独立构建。
+[vrx.ps1](../../vrx.ps1) 选择目标，[build_sources.py](../../tools/build_sources.py) 解析各目标的依赖图并并发执行互不依赖的目标。默认最多 4 路，`-Jobs N` 可调整，`-Jobs 1` 串行。依赖边是硬性汇合点：目标只在全部前置目标完成后启动；任一目标失败后不再启动新目标，并等待在途目标退出。下图只连出主要输入，底板和辅助输入见表。每个目标可以独立构建。
 
 ```mermaid
 flowchart TB
@@ -53,7 +53,7 @@ flowchart TB
 
 | 镜像和配方 | 起点 | 主要改动与交叉输入 |
 | --- | --- | --- |
-| [system](../../recipes/images/system_b/build_system_b.py) | Quest Pro SYSTEM | [底板](../../recipes/images/system_base/build_system_base.py)还读取 Quest vendor、VRX system_ext 和锁定的 Google VNDK v30 APEX。适配 Composer 2.3 兼容矩阵，装入 [services.jar](../../recipes/images/system_services_jar/build_services_jar.py) 与 ART 成员，处理 watchdogd 启动项并选择带环手柄光学追踪。 |
+| [system](../../recipes/images/system_b/build_system_b.py) | Quest Pro SYSTEM | [底板](../../recipes/images/system_base/build_system_base.py)还读取 Quest vendor、VRX system_ext 和锁定的 Google VNDK v30 APEX。适配 Composer 2.3 兼容矩阵，装入 [services.jar](../../recipes/images/system_services_jar/build_services_jar.py) 与 ART 成员，处理 watchdogd 启动项并选择带环手柄光学追踪。最终阶段按 `-AdbMode` 写入 ADB 策略，默认 `open-dev`：USB ADB 默认开启、`ro.adb.secure=0`、默认 Root shell、移除 `/adb_keys`，并只增加标准 `adbd → su` 调试切换规则；显式 `-AdbMode secure` 保留固定主机公钥认证。 |
 | [system_ext](../../recipes/images/system_ext_b/build_system_ext_b.py) | [Quest Pro SYSTEM_EXT 与最终清单](../../recipes/images/system_ext_b/layout.lock.json) | 汇集相机、IMU、手柄、校准、追踪、MR、XRCB、配置和 ART。`collect` 对 60 个成员检查来源与重复项。安装 GPIO 键位，核对原厂 Guardian。直接从原厂写入当前成员，保留共享页归属检查。 |
 | [product](../../recipes/images/product_b/build_product_b.py) | Quest Pro PRODUCT | 设置 4560 视口和单垂直切片，移除两份硬件声明。 |
 | [vendor](../../recipes/images/vendor_b/build_vendor_b.py) | VRX S1154 VENDOR | 核对 Quest 依赖，调整 CVP、Nordic、DisplayConfig 标签、文件上下文和可选 poweropt 启动项。保留 VRX 驱动侧。 |
@@ -67,12 +67,14 @@ flowchart TB
 - `inputs/device` 保存本机校准和签名相关材料。`inputs/dependencies` 提供锁定的 VNDK 等依赖。`toolchain/local` 提供构建工具。手柄配对界面由 [Java 源码构建并签名](../../src/system_ext/pose_gateway/build_pose_gateway.py)。回读镜像只用于比较。
 - [固件导出](../../tools/build_firmware.py)默认用 S1154 的 super 几何。一个 super 有十个逻辑分区表项，默认 B 的五项有数据，A 的五项大小为零。选 `super-a` 时交换布局。设备原有 boot、引导链、用户数据和校准不在这五张逻辑镜像内。
 - 默认导出与 S1154 原厂比较后有变化的镜像，`manifest.json` 记录导出和跳过项。`-IncludeStock` 才附带 56 张原厂配套镜像。`-Image system_ext.img` 等单图目标只导出所选文件，不重写已有 super。
+- `open-dev` 是面向开源开发和测试的默认值，任何能接触 USB 的主机都可取得 Root；不要把该默认值当作面向普通用户的安全配置。最终 `system-b` 不携带固定 `/adb_keys`，`system-base` 的锁定中间态会在最终阶段被转换。
 
 ## 开发核对
 
 ```powershell
 .\vrx.ps1 plan -Target firmware
 .\vrx.ps1 plan -Target system-ext-b
+.\vrx.ps1 build -Target system-b -Jobs 4
 ```
 
-用 [verify_b_image_pair.py](../../tools/verify_b_image_pair.py) 区分开发单图和两轮对照。文件系统检查、装配成员校验、设备实际加载和佩戴体验分别记录。
+`plan` 输出保持依赖顺序，实际执行按依赖图并发。用 [verify_b_image_pair.py](../../tools/verify_b_image_pair.py) 区分开发单图和两轮对照。文件系统检查、装配成员校验、设备实际加载和佩戴体验分别记录。

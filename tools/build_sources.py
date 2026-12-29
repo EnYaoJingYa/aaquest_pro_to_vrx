@@ -7,6 +7,7 @@ It never opens readback images or contacts a device.
 
 from __future__ import annotations
 
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 import argparse
 import hashlib
@@ -24,6 +25,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import build_retention
 import validate_system_ext_b_staging as staging
 
+ADB_MODES = ("open-dev", "secure")
 
 def camera_destination(tag: str) -> Path:
     """Keep final private receipts with the portable project, never in Git."""
@@ -121,7 +123,7 @@ def require_path(relative: str, kind: str = "file") -> Path:
 
 
 def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
-                private_root: Path | None) -> tuple[list[str], int]:
+                private_root: Path | None, adb_mode: str = "open-dev") -> tuple[list[str], int]:
     script = lanes()[lane_id].script
     base = [sys.executable, "-B", script]
     if lane_id in ("firmware", "firmware-stock", "super-a", "super-b"):
@@ -241,7 +243,7 @@ def command_for(lane_id: str, tag: str, run_root: Path, sdk_root: Path | None,
         system_base = ROOT / "out/system_base" / f"source-{tag}" / "system.base.img"
         return [
             *base, "--system-base", str(system_base), "--jar", str(jar), "--art-runs", str(art),
-            "--output", str(ROOT / "out/system_b" / f"source-{tag}"),
+            "--output", str(ROOT / "out/system_b" / f"source-{tag}"), "--adb-mode", adb_mode,
         ], 1800
     if lane_id == "system-vndk":
         return [*base, "build", "--run-name", tag], 300
@@ -418,6 +420,60 @@ class RecipeFailed(Exception):
     """A source recipe failed after printing its diagnostics."""
 
 
+def resolve_jobs(requested: int) -> int:
+    """Resolve the maximum number of concurrent independent lanes."""
+    if requested < 0 or requested > 64:
+        raise ValueError("--jobs must be between 0 and 64")
+    if requested:
+        return requested
+    return max(1, min(4, os.cpu_count() or 1))
+
+
+def run_lane_graph(selected: list[str], dependencies: dict[str, set[str]], jobs: int,
+                   worker, should_stop, on_start=None, on_done=None) -> dict[str, object]:
+    """Run independent lanes concurrently while preserving declared dependencies."""
+    if jobs < 1:
+        raise ValueError("jobs must be positive")
+    positions = {name: index for index, name in enumerate(selected)}
+    pending = set(selected)
+    completed: set[str] = set()
+    running = {}
+    outcomes: dict[str, object] = {}
+    stopped = False
+
+    def submit_ready(pool: ThreadPoolExecutor) -> None:
+        for name in selected:
+            if len(running) >= jobs:
+                break
+            if name not in pending or not dependencies[name] <= completed:
+                continue
+            pending.remove(name)
+            if on_start is not None:
+                on_start(name)
+            running[pool.submit(worker, name)] = name
+
+    with ThreadPoolExecutor(max_workers=jobs, thread_name_prefix="vrx-lane") as pool:
+        submit_ready(pool)
+        while running:
+            finished, _ = wait(running, return_when=FIRST_COMPLETED)
+            batch = []
+            for future in finished:
+                name = running.pop(future)
+                batch.append((name, future.result()))
+            for name, outcome in sorted(batch, key=lambda item: positions[item[0]]):
+                outcomes[name] = outcome
+                completed.add(name)
+                if on_done is not None:
+                    on_done(name, outcome)
+                if should_stop(outcome):
+                    stopped = True
+            if not stopped:
+                submit_ready(pool)
+    if pending and not stopped:
+        raise ValueError("Unsatisfied lane dependencies: " + ", ".join(sorted(pending)))
+    return outcomes
+
+
 def execute_build(args: argparse.Namespace, tag: str, selected: list[str], registry: dict[str, Lane]) -> str:
     if "camera-from-persist" in selected:
         dest = camera_destination(tag)
@@ -436,12 +492,20 @@ def execute_build(args: argparse.Namespace, tag: str, selected: list[str], regis
     environment = dict(os.environ)
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     environment["PYTHONUTF8"] = "1"
-    results = []
+    jobs = resolve_jobs(int(getattr(args, "jobs", 0)))
+    selected_set = set(selected)
+    dependencies: dict[str, set[str]] = {}
     for name in selected:
+        missing = set(registry[name].depends_on) - selected_set
+        if missing:
+            raise ValueError(f"Lane {name} is missing dependencies: {sorted(missing)}")
+        dependencies[name] = set(registry[name].depends_on)
+    positions = {name: index + 1 for index, name in enumerate(selected)}
+
+    def run_lane(name: str) -> dict[str, object]:
         lane = registry[name]
-        print(f"[{len(results) + 1}/{len(selected)}] {name}: {lane.description}", flush=True)
         command, timeout = command_for(
-            name, tag, run_root, sdk_root, private_root
+            name, tag, run_root, sdk_root, private_root, adb_mode=args.adb_mode
         )
         if name == "system-art" and args.art_backend == "quest":
             command.append("--quest")
@@ -463,22 +527,42 @@ def execute_build(args: argparse.Namespace, tag: str, selected: list[str], regis
         row = {"lane": name, "script": lane.script, "script_sha256": script_sha256,
                "exit_code": completed.returncode}
         if completed.returncode != 0:
-            row["error"] = "lane_failed"
-            results.append(row)
-            print(json.dumps({
-                "status": "source_build_failed",
-                "failed_lane": name,
-                "exit_code": completed.returncode,
-                "stdout_tail": (completed.stdout or "")[-4000:],
-                "stderr_tail": completed.stderr[-4000:],
-                "results": results,
-            }, ensure_ascii=False))
-            raise RecipeFailed
+            return {"row": {**row, "error": "lane_failed"},
+                    "stdout": completed.stdout, "stderr": completed.stderr}
         if hashlib.sha256((ROOT / lane.script).read_bytes()).hexdigest() != script_sha256:
             raise ValueError(f"Build script changed during execution: {lane.script}")
         if name == "camera-from-persist":
             publish_camera(tag)
-        results.append(row)
+        return {"row": row, "stdout": completed.stdout, "stderr": completed.stderr}
+
+    def announce(name: str) -> None:
+        print(f"[{positions[name]}/{len(selected)}] {name}: {registry[name].description}", flush=True)
+
+    def report_done(name: str, outcome: dict[str, object]) -> None:
+        row = outcome["row"]
+        state = "done" if row["exit_code"] == 0 else "failed"
+        print(f"[{positions[name]}/{len(selected)}] {name}: {state}", flush=True)
+
+    outcomes = run_lane_graph(
+        selected, dependencies, jobs, run_lane,
+        should_stop=lambda outcome: outcome["row"]["exit_code"] != 0,
+        on_start=announce, on_done=report_done,
+    )
+    results = [outcomes[name]["row"] for name in selected if name in outcomes]
+    failed = [name for name in selected
+              if name in outcomes and outcomes[name]["row"]["exit_code"] != 0]
+    if failed:
+        name = failed[0]
+        outcome = outcomes[name]
+        print(json.dumps({
+            "status": "source_build_failed",
+            "failed_lane": name,
+            "exit_code": outcome["row"]["exit_code"],
+            "stdout_tail": (outcome["stdout"] or "")[-4000:],
+            "stderr_tail": (outcome["stderr"] or "")[-4000:],
+            "results": results,
+        }, ensure_ascii=False))
+        raise RecipeFailed
     if args.image:
         subprocess.run([sys.executable, "-I", "-B", "tools/build_firmware.py",
                         "--image", args.image, "--run-name", tag], cwd=ROOT, env=environment, check=True)
@@ -490,6 +574,7 @@ def execute_build(args: argparse.Namespace, tag: str, selected: list[str], regis
         "outputs_gitignored": True,
         "device_access": args.art_backend == "quest" and "system-art" in selected,
         "art_backend": args.art_backend if "system-art" in selected else None,
+        "adb_mode": args.adb_mode,
         "readback_used_as_input": False,
         "full_package_created": False,
     }, ensure_ascii=False)
@@ -511,6 +596,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--image", help="Build and export a single development image")
     parser.add_argument("--run-name", help="Fresh run tag; defaults to a random tag")
     parser.add_argument("--art-backend", choices=("windows", "quest"), default="windows")
+    parser.add_argument("--adb-mode", choices=ADB_MODES, default="open-dev",
+                        help="SYSTEM_B ADB policy (default: open-dev)")
+    parser.add_argument("--jobs", type=int, default=0,
+                        help="Maximum concurrent independent lanes (0: auto, default 4)")
     parser.add_argument("--sdk-root", type=Path,
                         help="Android SDK containing NDK 27.3.13750724 and Build Tools 35.0.0")
     parser.add_argument("--private-camera-root", type=Path,

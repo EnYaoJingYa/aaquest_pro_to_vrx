@@ -32,6 +32,8 @@
 .\vrx.ps1 build -Image system_ext.img -ArtBackend windows
 ```
 
+SYSTEM 默认采用 `open-dev` ADB 模式：USB 默认启用、`ro.adb.secure=0`、默认 Root shell，并移除固定 `/adb_keys`。需要保留固定主机公钥认证时使用 `-AdbMode secure`。`open-dev` 是开源开发和调试模式，任何能接触 USB 的主机都可取得 Root；不要把它当作面向普通用户的安全默认值。
+
 只构建 PRODUCT、VENDOR、ODM 或原厂直用分区时不需要 ART，选择 `quest` 也不会连接设备。单独生成 `super.img` 时请在 `out/firmware/<运行名>/` 查找。
 
 | 需要的输出 | 命令 |
@@ -72,6 +74,8 @@
 ```
 
 省略 `-RunName` 会自动生成新名称。手动指定时用 1 至 21 个小写字母、数字或连字符，以字母或数字开头。每次构建换一个名称，多个目标用英文逗号分隔。
+
+构建器按依赖图并发执行互不依赖的目标，默认最多 4 路；可用 `-Jobs N` 调整并发度（`-Jobs 1` 串行）。某个目标失败后不再启动新目标，并等待在途目标退出。
 
 `-Image` 按文件名导出单张镜像，不能与 `-Target` 或 `-IncludeStock` 同用。下表是 `-Target` 的分区构建目录，也是 `verify` 读取的目录。默认导出筛选不会删除这些构建结果。
 

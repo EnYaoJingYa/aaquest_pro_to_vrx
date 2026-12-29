@@ -28,6 +28,17 @@ flowchart LR
 
 核对 `Tracking capability glue for constellation`、相机流订阅、光学识别和最后的空间位姿。仅有 `Creating RemoteConstellationTrackedDevice` 只能证明已注册手柄。
 
+## 原厂配对与重连
+
+[S1154 原厂 `JoystickInterfaceManager`](../../inputs/README.md)把配对视作 Nordic 无线槽位状态机，不依赖 Quest 手柄广告或蓝牙配对数据库。当前适配层按相同顺序实现：
+
+- **绑定**：`Bind(type=0/1)` 发送 `Nordic_Bind_Controller(type)`，之后以 500 ms 周期轮询 `Nordic_Get_Bind_State`，最长 120 秒。低 4 位表示左手、高 4 位表示右手。成功或超时/取消时发送 `Nordic_Cancel_Bind` 结束配对窗口。原厂允许对已绑定手直接添加新手柄，结果会替换同手旧手柄；适配层不再用 `EALREADY` 拒绝。
+- **解绑**：`Unbind(0/1)` 直接发送 `Nordic_Unbind_Controller(slot)` 并轮询对应槽位归零；`Unbind(2)` 按原厂顺序先在 500 ms 后解绑左手、再解绑右手，只有两侧绑定位都清零才完成，超时会分别取消两侧配对窗口。
+- **连接**：`Nordic_Get_Connect_State` 与绑定状态分开读取。已绑定但离线是正常状态；手柄按键或摇杆唤醒后直接重连，不重新发送绑定命令。
+- **身份缓存**：Nordic 绑定状态保存在 MCU 侧，Quest CMS 仍需要手柄 MAC/序列号才能创建设备对象。适配层把不含配对/信任状态的身份缓存写入 `/mnt/vendor/persist/misc/vrx_controller_identities.bin`（受限类型 `vrx_controller_cache_file`），该位置不受 `/data` 双清影响；旧 `/data/misc/vrx_controller/identities.bin` 只读取一次并自动迁移。这样首次开机时已绑定但休眠的手柄能以 `connected=0` 枚举，唤醒后状态流可直接把同一地址置为已连接，不再出现 `state change for unknown controller`。
+
+Quest CMS 首次启动枚举和系统内配对入口都使用同一套 `IControllerProvider` 管理接口；扫描请求会打开[配对 GUI](../POSE_GATEWAY.md)，由后者调用上述按手别状态机。
+
 ## 协议和坐标
 
 - [驱动接口](../../src/system_ext/controller/gateway_native/sources/vrx_controller_nordic_query.cpp)分别查已绑定和在线槽位。共享内存只读，换绑重置对应的游标。电量查询、无线在线和空间追踪分别判定。
@@ -41,4 +52,4 @@ flowchart LR
 1. 逐手检查 CMS 在线、TrackingService 创建设备、请求标定及订阅 IMU。核对相同地址、进程和实际出队进展。
 2. 检查追踪引擎申请的功能等级、相机用途、实际到达的短曝光帧及左右手独立输出。仅注册能力、创建队列或发现亮点均不能证明已经获得位姿。
 3. 使用同一时刻的头姿和手柄记录，分别检查静止漂移、平移、转腕、短暂遮挡恢复与双目实物对齐。不能将静止的过期位置作为新样本。
-4. 分别验收地面接触、射线、对齐和重连。双眼显示与手柄物理标定须独立检查。
+4. 分别验收首次进入系统配对、进入系统后配对、已绑定但离线按键重连、同手替换、单侧/双手解绑及双清后重连。双眼显示与手柄物理标定须独立检查。

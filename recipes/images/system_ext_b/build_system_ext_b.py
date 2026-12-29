@@ -30,7 +30,7 @@ from ext4 import Volume
 import verify_system_ext_members as sources
 import build_camera_factory_pair as camera_pair
 
-LAYOUT = "b6aecae8b7189b133a368b74db538d73d5959184ddedd04357cd054b9de6befa"
+LAYOUT = "6ea27b5548bb9b01a1dae59032b4a9c10b7cd2cabbad5c29c629d9f2ec68246f"
 SIZE = 1357778944
 BS = 4096
 UPDATER = "/priv-app/OSUpdater/oat/arm64/OSUpdater.odex"

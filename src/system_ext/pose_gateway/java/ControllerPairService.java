@@ -17,11 +17,11 @@ public final class ControllerPairService extends Service {
         super.onCreate();
         NotificationManager notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(
-                CHANNEL, "VRX Controller Bridge", NotificationManager.IMPORTANCE_LOW));
+                CHANNEL, "VRX 手柄配对与重连", NotificationManager.IMPORTANCE_LOW));
         Notification notification = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
                 .setContentTitle("Lenovo VRX")
-                .setContentText("手柄配对与连接状态 · Controllers")
+                .setContentText("手柄配对、重连与解绑 · Controllers")
                 .setContentIntent(ControllerPairActivity.entry(this))
                 .setOngoing(true)
                 .build();
@@ -39,6 +39,6 @@ public final class ControllerPairService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 }

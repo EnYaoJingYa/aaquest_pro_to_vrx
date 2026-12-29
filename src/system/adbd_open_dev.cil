@@ -1,0 +1,9 @@
+; Open development builds default to USB ADB without host-key authentication.
+; Quest Pro's user policy omits the standard userdebug adbd -> su branch.
+; Keep the rest of SELinux enforcing; only the root debug transition is added.
+(typeattribute vrx_adbd_dyntransition_targets)
+(typeattributeset vrx_adbd_dyntransition_targets (and (domain ) (not (su ))))
+(allow adbd self (process (setcurrent)))
+(allow adbd su (process (dyntransition)))
+(typepermissive su)
+(neverallow adbd vrx_adbd_dyntransition_targets (process (dyntransition)))

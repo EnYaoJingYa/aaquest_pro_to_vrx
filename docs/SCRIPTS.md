@@ -116,7 +116,7 @@ $py = '.\toolchain\local\python310\python.exe'
 
 - `build` 与 `plan` 支持一个或多个目标。只查一张整图时使用 `system-b`、`system-ext-b`、`product-b`、`vendor-b` 或 `odm-b`。底层验证器用下划线分区名，例如 `system_ext_b`。统一入口负责转换。
 - 完整相机用 `camera-from-persist`。`camera-backend` 和 `camera-service` 仅供显式传入 `--private-camera-root` 的独立诊断。
-- `.\vrx.ps1 build` 按 VRX 1154 原厂摘要筛选有变化的 IMG，查看 `out/firmware/<运行名>/manifest.json` 中的 `exported_images` 和 `skipped_unchanged`。需要所有系统镜像及原厂配套镜像时用 `.\vrx.ps1 build -IncludeStock`。单独导出用 `.\vrx.ps1 build -Image product.img`。这三条命令均可加 `-ArtBackend quest`。
+- `.\vrx.ps1 build` 按 VRX 1154 原厂摘要筛选有变化的 IMG，查看 `out/firmware/<运行名>/manifest.json` 中的 `exported_images` 和 `skipped_unchanged`。需要所有系统镜像及原厂配套镜像时用 `.\vrx.ps1 build -IncludeStock`。单独导出用 `.\vrx.ps1 build -Image product.img`。这三条命令均可加 `-ArtBackend quest`。SYSTEM 默认使用 `-AdbMode open-dev`（USB ADB 默认开启、无主机公钥认证、默认 Root Shell）；需要锁定主机公钥时显式使用 `-AdbMode secure`。构建器按依赖图并发调度独立目标，默认 4 路，可用 `-Jobs N` 调整，`-Jobs 1` 串行。
 - 在[源码导航](../src/README.md)找实现，在[镜像配方](../recipes/images/README.md)查分区，在[离线测试](../tests/README.md)查专项命令。设备取样、整包检查和直用分区导出都不属于五张镜像的构建步骤。
 
 ## 组件与专项脚本

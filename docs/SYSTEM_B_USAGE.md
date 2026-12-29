@@ -13,7 +13,18 @@
 | `system-base` | [build_system_base.py](../recipes/images/system_base/build_system_base.py) | `out/system_base/source-<运行名>/system.base.img` |
 | `system-services-jar` | [build_services_jar.py](../recipes/images/system_services_jar/build_services_jar.py) | 修改后的 `services.jar` |
 | `system-art` | [build_system_art.py](../recipes/images/system_art/build_system_art.py) | 框架和系统服务使用的八份 ART 文件 |
-| `system-b` | [build_system_b.py](../recipes/images/system_b/build_system_b.py) | 写入 JAR、SYSTEM 使用的五个编译结果，移除 `/system/etc/init/watchdogd.rc`，配置 Quest 带环手柄追踪 |
+| `system-b` | [build_system_b.py](../recipes/images/system_b/build_system_b.py) | 写入 JAR、SYSTEM 使用的五个编译结果，移除 `/system/etc/init/watchdogd.rc`，配置 Quest 带环手柄追踪，并按 `-AdbMode` 写入最终 ADB 模式（默认 `open-dev`） |
+
+## ADB 模式
+
+`system-b` 默认使用 `open-dev` 模式：
+
+- `/system/build.prop`：`ro.build.type=userdebug`、`ro.debuggable=1`、`ro.secure=1`、`ro.adb.secure=0`、`service.adb.root=1`、`persist.sys.usb.config=adb`
+- 移除固定 `/adb_keys`，任意 USB 主机均可连接，无需先授权主机公钥
+- 向 `/system/etc/selinux/plat_sepolicy.cil` 写入 [open-dev adbd 规则](../src/system/adbd_open_dev.cil)，允许标准 `adbd → su` 调试切换，其余策略仍保持 enforcing
+- 核对原厂 `com.android.adbd.apex` 中唯一的 `adbd` 服务已经使用 `--root_seclabel=u:r:su:s0`
+
+`-AdbMode secure` 保留 Quest 原厂的 `user` 构建属性、`ro.adb.secure=1` 和固定的 `/adb_keys`，作为可选的受信任主机模式。两种模式都保持 USB ADB 默认开启，不默认开启网络 ADB。`open-dev` 仅供开源开发和测试，任何能接触设备 USB 的主机都可取得 Root。
 
 ## 带环手柄的光学追踪
 
@@ -46,6 +57,8 @@ Quest Pro 的 `quest_system.img` 提供 ext4 底板。Quest Vendor 和 VRX SYSTE
 `2026-11-16T14:09:54Z`，随后 `debugfs` 把主超级块和重写 inode 时间固定在
 `14:09:54`/`14:09:55`。配方显式通过 `E2FSPROGS_FAKE_TIME=1794838194` 和
 `set_current_time` 固定这些秒数，不依赖当前主机时间。
+
+上述底板保持带固定公钥的锁定中间态，供下游 `system-b` 的确定性校验使用。默认 `system-b` 会在最后一步把它转换为 `open-dev` 并移除 `/adb_keys`；只有显式选择 `-AdbMode secure` 才保留该固定公钥路径。
 
 单独核对 Composer 和 VNDK 可用 `system-overlay`。两文件 TAR 只用于组件比对，详见[镜像配方](../recipes/images/README.md)。
 

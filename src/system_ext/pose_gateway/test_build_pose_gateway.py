@@ -45,8 +45,8 @@ class GatewayTests(unittest.TestCase):
         root = ElementTree.parse(gateway.HERE / "AndroidManifest.xml").getroot()
         attr = "{http://schemas.android.com/apk/res/android}"
         self.assertEqual(root.get("package"), "local.vrx.posegateway.v2")
-        self.assertEqual(root.get(attr + "versionName"), "2.0.0")
-        self.assertEqual(root.get(attr + "versionCode"), "34")
+        self.assertEqual(root.get(attr + "versionName"), "2.0.1")
+        self.assertEqual(root.get(attr + "versionCode"), "35")
         self.assertEqual(root.find("application/activity").get(attr + "name"),
                          "local.vrx.bridge.ControllerPairActivity")
         self.assertEqual(root.find("application/service").get(attr + "name"), "local.vrx.bridge.ControllerPairService")
@@ -63,7 +63,8 @@ class GatewayTests(unittest.TestCase):
         root = ElementTree.parse(gateway.HERE / "AndroidManifest.xml").getroot()
         name = "{http://schemas.android.com/apk/res/android}name"
         self.assertEqual({node.get(name) for node in root.findall("uses-permission")},
-                         {"android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.FOREGROUND_SERVICE"})
+                         {"android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.FOREGROUND_SERVICE",
+                          "android.permission.USE_FULL_SCREEN_INTENT"})
         self.assertIsNone(root.find("queries"))
 
     def test_reject_wrong_source_hash(self):

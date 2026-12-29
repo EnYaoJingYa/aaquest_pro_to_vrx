@@ -162,10 +162,13 @@ def gateway(tag: str) -> dict[str, Path]:
         require(path.resolve(strict=True) == path and path.is_file() and path.stat().st_nlink == 1,
                 "Unexpected PoseGateway output link")
     report = json.loads(receipt.read_text("utf-8"))
+    recipe = json.loads((pose.HERE / "sources.lock.json").read_text("utf-8"))
     require(report["status"] == "pose_gateway_built" and report["artifact"] == apk.name
             and report["sha256"] == pose.digest(apk)
             and report["bytes"] == apk.stat().st_size > 0
-            and report["package"] == "local.vrx.posegateway.v2" and report["version_code"] == 34
+            and report["package"] == "local.vrx.posegateway.v2"
+            and report["version_code"] == recipe["version_code"]
+            and report["version_name"] == recipe["version_name"]
             and report["sources"] == pose.source_hashes() and report["signature_verified"] is True
             and report["historical_binary_used_as_build_input"] is False
             and report["readback_used_as_build_input"] is False and report["device_access"] is False,

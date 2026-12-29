@@ -33,11 +33,17 @@
 namespace vrx {
 namespace {
 
-constexpr char kIdentityCachePath[] = "/data/misc/vrx_controller/identities.bin";
-constexpr char kIdentityCacheTempPath[] = "/data/misc/vrx_controller/identities.tmp";
+// Factory-persistent, non-secret identity metadata. Unlike /data it survives a
+// userdata wipe so Nordic's stored bindings can reconnect on first boot.
+constexpr char kIdentityCachePath[] =
+    "/mnt/vendor/persist/misc/vrx_controller_identities.bin";
+constexpr char kIdentityCacheTempPath[] =
+    "/mnt/vendor/persist/misc/vrx_controller_identities.tmp";
+constexpr char kLegacyIdentityCachePath[] =
+    "/data/misc/vrx_controller/identities.bin";
 
-int LoadIdentityCache(ControllerIdentityCache& cache) {
-    int fd = open(kIdentityCachePath, O_RDONLY | O_CLOEXEC);
+int LoadIdentityCacheFile(const char* path, ControllerIdentityCache& cache) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -errno;
     std::array<uint8_t, kIdentityCacheWireBytes + 1> wire{};
     size_t total = 0;
@@ -58,11 +64,12 @@ int LoadIdentityCache(ControllerIdentityCache& cache) {
     return DecodeControllerIdentityCache(wire.data(), total, cache);
 }
 
-int StoreIdentityCache(const ControllerIdentityCache& cache) {
+int StoreIdentityCacheFile(const char* path, const char* temp,
+                           const ControllerIdentityCache& cache) {
     std::array<uint8_t, kIdentityCacheWireBytes> wire{};
     const int encoded = EncodeControllerIdentityCache(cache, wire);
     if (encoded) return encoded;
-    int fd = open(kIdentityCacheTempPath,
+    int fd = open(temp,
                   O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0640);
     if (fd < 0) return -errno;
     size_t written = 0;
@@ -79,10 +86,34 @@ int StoreIdentityCache(const ControllerIdentityCache& cache) {
     }
     if (!error && fsync(fd)) error = -errno;
     if (close(fd) && !error) error = -errno;
-    if (!error && rename(kIdentityCacheTempPath, kIdentityCachePath))
+    if (!error && rename(temp, path))
         error = -errno;
-    if (error) unlink(kIdentityCacheTempPath);
+    if (error) unlink(temp);
     return error;
+}
+
+int StoreIdentityCache(const ControllerIdentityCache& cache);
+
+int LoadIdentityCache(ControllerIdentityCache& cache) {
+    const int persistent = LoadIdentityCacheFile(kIdentityCachePath, cache);
+    if (!persistent) return 0;
+    ControllerIdentityCache legacy{};
+    const int old = LoadIdentityCacheFile(kLegacyIdentityCachePath, legacy);
+    if (!old) {
+        cache = legacy;
+        static std::atomic<unsigned> migration_logs{0};
+        const int migrated = StoreIdentityCache(cache);
+        if (migrated && !migration_logs.fetch_add(1))
+            ALOGW("controller identity cache persistence migration result=%d", migrated);
+        else if (!migrated && !migration_logs.fetch_add(1))
+            ALOGI("controller identity cache migrated to persistent storage");
+        return 0;
+    }
+    return persistent == -ENOENT ? old : persistent;
+}
+
+int StoreIdentityCache(const ControllerIdentityCache& cache) {
+    return StoreIdentityCacheFile(kIdentityCachePath, kIdentityCacheTempPath, cache);
 }
 
 }  // namespace

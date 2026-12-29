@@ -45,7 +45,9 @@
 
 ## 手柄服务与运行核对
 
-[控制器服务](../src/system_ext/controller/gateway_state/source/vrx_controller_state_stream.cpp)将 VRX 无线状态、按键、手柄惯性和灯珠标定交给 Quest。[配对 APK](POSE_GATEWAY.md)只管理配对和通知。手柄光学请求与头显定位使用不同的曝光槽，详见[手柄数据流](architecture/03-controllers.md)。
+[控制器服务](../src/system_ext/controller/gateway_state/source/vrx_controller_state_stream.cpp)将 VRX 无线状态、按键、手柄惯性和灯珠标定交给 Quest。[配对 APK](POSE_GATEWAY.md)管理首次开机和系统内的配对、替换、解绑及重连界面；它也由 CMS 扫描请求自动打开。手柄绑定与在线状态按原厂 S1154 流程分开：绑定/解绑每 500 ms 轮询、最长 120 秒，已绑定但休眠的手柄按任意键重连。非秘密身份缓存保存在 `/mnt/vendor/persist/misc/vrx_controller_identities.bin`，用于双清后首次启动仍能枚举 Nordic 已绑定的手柄；旧 `/data/misc/vrx_controller/identities.bin` 仅用于一次迁移。
+
+手柄光学请求与头显定位使用不同的曝光槽，详见[手柄数据流](architecture/03-controllers.md)。
 
 装配器保留 JEDI 手柄外形和 VRX 灯环几何。检查位置时，分别确认原生追踪服务注册、惯性采样、短曝光帧和新鲜位姿。手柄在桌上不动时，相机遮挡与头显平移需要分开测量。
 

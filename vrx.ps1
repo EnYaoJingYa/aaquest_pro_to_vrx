@@ -11,6 +11,10 @@ param(
     [switch]$IncludeStock,
     [ValidateSet('windows','quest')]
     [string]$ArtBackend = 'windows',
+    [ValidateSet('open-dev','secure')]
+    [string]$AdbMode = 'open-dev',
+    [ValidateRange(0, 64)]
+    [int]$Jobs = 0,
     [string]$Search,
     [switch]$Json,
     [string]$RunName,
@@ -67,6 +71,7 @@ try {
     if ($RunName -and $Action -notin 'build','verify') { throw '-RunName 仅用于 build 或 verify' }
     if ($SecondRunName -and $Action -ne 'verify') { throw '-SecondRunName 仅用于 verify' }
     if ($Target -and $Action -notin 'plan','build','verify') { throw '-Target 仅用于 plan、build 或 verify' }
+    if ($Jobs -and $Action -ne 'build') { throw '-Jobs 仅用于 build' }
     if ($Image -and ($Target -or $Action -ne 'build')) { throw '-Image 只能单独用于 build' }
     if ($IncludeStock) {
         if ($Action -notin 'build','plan' -or $Image -or ($Target -and ($Target.Count -ne 1 -or $Target[0] -ne 'firmware'))) {
@@ -130,11 +135,11 @@ try {
         }
         'build' {
             if ($Image) {
-                Invoke-VrxLocalPython @('tools/build_sources.py','--image',$Image,'--sdk-root',$sdk,'--run-name',$RunName,'--art-backend',$ArtBackend)
+                Invoke-VrxLocalPython @('tools/build_sources.py','--image',$Image,'--sdk-root',$sdk,'--run-name',$RunName,'--art-backend',$ArtBackend,'--adb-mode',$AdbMode,'--jobs',$Jobs)
                 return
             }
             if (!$RunName) { throw '请用 -RunName 提供未用过的运行名' }
-            Invoke-VrxLocalPython (@('tools/build_sources.py','--lanes') + $Target + @('--sdk-root',$sdk,'--run-name',$RunName,'--art-backend',$ArtBackend))
+            Invoke-VrxLocalPython (@('tools/build_sources.py','--lanes') + $Target + @('--sdk-root',$sdk,'--run-name',$RunName,'--art-backend',$ArtBackend,'--adb-mode',$AdbMode,'--jobs',$Jobs))
         }
         'verify' {
             if (!$RunName -or $RunName -eq $SecondRunName) { throw '请指定运行名，第二轮可选且必须不同' }

@@ -10,6 +10,8 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -114,10 +116,81 @@ class SourceBuildTests(unittest.TestCase):
                                                  "--run-name", backend, "--art-backend", backend])
                 self.assertEqual(status, 0)
                 self.assertEqual(len(run.call_args_list), len(names))
-                for call, name in zip(run.call_args_list, names, strict=True):
+                commands = {}
+                for call in run.call_args_list:
                     command = call.args[0]
-                    self.assertIn(build_sources.lanes()[name].script, command)
+                    name, = [lane_id for lane_id in names
+                             if build_sources.lanes()[lane_id].script in command]
+                    commands[name] = command
+                self.assertEqual(set(commands), set(names))
+                for name, command in commands.items():
                     self.assertEqual("--quest" in command, name == "system-art" and backend == "quest")
+
+    def test_jobs_default_and_validation(self):
+        auto = build_sources.resolve_jobs(0)
+        self.assertGreaterEqual(auto, 1)
+        self.assertLessEqual(auto, 4)
+        self.assertEqual(build_sources.resolve_jobs(1), 1)
+        self.assertEqual(build_sources.resolve_jobs(8), 8)
+        for value in (-1, 65):
+            with self.assertRaises(ValueError):
+                build_sources.resolve_jobs(value)
+
+    def test_dependency_graph_runs_independent_lanes_concurrently(self):
+        dependencies = {
+            "a": set(),
+            "b": set(),
+            "c": {"a"},
+            "d": {"b"},
+            "e": {"c", "d"},
+        }
+        lock = threading.Lock()
+        active = set()
+        peak = 0
+        times = {}
+        pair_started = threading.Barrier(2)
+
+        def worker(name):
+            nonlocal peak
+            with lock:
+                active.add(name)
+                peak = max(peak, len(active))
+                times.setdefault(name, {})["start"] = time.monotonic()
+            if name in {"a", "b"}:
+                pair_started.wait(timeout=2)
+            time.sleep(0.01)
+            with lock:
+                active.remove(name)
+                times[name]["end"] = time.monotonic()
+            return name
+
+        outcomes = build_sources.run_lane_graph(
+            list(dependencies), dependencies, 4, worker, lambda _: False)
+        self.assertEqual(set(outcomes), set(dependencies))
+        self.assertEqual(peak, 2)
+        for name, required in dependencies.items():
+            for dependency in required:
+                self.assertGreaterEqual(times[name]["start"], times[dependency]["end"])
+
+    def test_dependency_graph_stops_scheduling_after_failure(self):
+        dependencies = {"a": set(), "b": set(), "c": {"a"}, "d": {"b"}}
+        started = []
+
+        def worker(name):
+            started.append(name)
+            return name != "a"
+
+        outcomes = build_sources.run_lane_graph(
+            list(dependencies), dependencies, 1, worker, lambda outcome: not outcome)
+        self.assertIn("a", outcomes)
+        self.assertFalse(outcomes["a"])
+        self.assertNotIn("c", outcomes)
+        self.assertEqual(started, ["a"])
+
+    def test_dependency_graph_rejects_unsatisfied_dependencies(self):
+        with self.assertRaises(ValueError):
+            build_sources.run_lane_graph(
+                ["a"], {"a": {"missing"}}, 1, lambda name: name, lambda _: False)
 
     def test_run_receipt_and_failed_build(self) -> None:
         with tempfile.TemporaryDirectory(dir=ROOT) as folder, patch.object(build_sources, "ROOT", Path(folder)):
@@ -176,6 +249,10 @@ class SourceBuildTests(unittest.TestCase):
         writer, _ = build_sources.command_for("system-b", "test", ROOT, None, None)
         self.assertEqual(art[art.index("--output") + 1], writer[writer.index("--art-runs") + 1])
         self.assertEqual(art[art.index("--jar") + 1], writer[writer.index("--jar") + 1])
+        self.assertEqual(writer[writer.index("--adb-mode") + 1], "open-dev")
+        secure, _ = build_sources.command_for(
+            "system-b", "test", ROOT, None, None, adb_mode="secure")
+        self.assertEqual(secure[secure.index("--adb-mode") + 1], "secure")
         self.assertNotIn("--component", art)
         self.assertEqual(Path(writer[writer.index("--system-base") + 1]),
                          ROOT / "out/system_base/source-test/system.base.img")

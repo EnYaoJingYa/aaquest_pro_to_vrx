@@ -75,17 +75,18 @@ static int independentSlotProbe(unsigned stable, unsigned action) {
 static int pairingProbe(int hand, int peer) {
     using vrx::PairOp;
     vrx::Pairing p;
-    int calls = 0, wrong = 0, failure = 0;
+    int calls = 0, failure = 0;
+    int sequence[32]{};
     auto radio = [&](PairOp op, int slot) {
-        if (slot != hand) ++wrong;
-        calls = calls * 10 + int(op);
+        if (calls >= 32) return -EOVERFLOW;
+        sequence[calls++] = int(op) * 10 + slot;
         return failure;
     };
     const int both = peer | (1 << hand);
+    // Bind rejects only an invalid hand or unknown mask. Replacing a bound
+    // hand is allowed, matching S1154 JoystickInterfaceManager.bind(type).
     if (p.Request(PairOp::Bind, 2, peer, 0, radio) != -EINVAL ||
-        p.Request(PairOp::Unbind, hand, peer, 0, radio) != -ENOENT ||
-        p.Request(PairOp::Bind, hand, -1, 0, radio) != -EAGAIN ||
-        p.Request(PairOp::Bind, hand, both, 0, radio) != -EALREADY || calls) return 1;
+        p.Request(PairOp::Bind, hand, -1, 0, radio) != -EAGAIN || calls) return 1;
     if (p.Request(PairOp::Bind, hand, peer, 1, radio) ||
         p.Request(PairOp::Bind, 1-hand, 0, 2, radio) != -EBUSY ||
         p.Request(PairOp::Cancel, 1-hand, 0, 2, radio) != -ENOENT) return 2;
@@ -93,23 +94,71 @@ static int pairingProbe(int hand, int peer) {
     p.Observe(1 << (1-hand), 1000, radio);
     if (!p.Busy() || calls != 1) return 3;
     p.Observe(both, 1500, radio);
-    if (p.Busy() || p.result || calls != 12) return 4;
-    if (p.Request(PairOp::Unbind, hand, both, 2000, radio)) return 5;
-    p.Observe(-1, 2500, radio);
-    if (!p.Busy()) return 6;
-    p.Observe(peer, 3000, radio);
-    if (p.Busy() || p.result || calls != 123) return 7;
-    if (p.Request(PairOp::Bind, hand, peer, 4000, radio)) return 8;
-    p.Observe(peer, 123999, radio);
-    if (!p.Busy()) return 9;
-    p.Observe(peer, 124000, radio);
-    if (p.Busy() || p.result != -ETIMEDOUT || calls != 12312) return 10;
-    if (p.Request(PairOp::Bind, hand, peer, 125000, radio) ||
-        p.Request(PairOp::Cancel, hand, -1, 125010, radio) ||
-        p.Busy() || p.result != -ECANCELED || calls != 1231212) return 11;
+    if (p.Busy() || p.result || calls != 2) return 4;
+    // Replacement binding drops the old slot, then confirms the new one.
+    if (p.Request(PairOp::Bind, hand, both, 2000, radio)) return 5;
+    p.Observe(peer, 2500, radio);
+    if (!p.Busy()) return 5;
+    p.Observe(both, 3000, radio);
+    if (p.Busy() || p.result || calls != 4) return 6;
+    // Unbind is by hand and does not require a prior bound-bit precheck.
+    if (p.Request(PairOp::Unbind, hand, both, 4000, radio)) return 7;
+    p.Observe(both, 4500, radio);
+    if (!p.Busy()) return 7;
+    p.Observe(peer, 5000, radio);
+    if (p.Busy() || p.result || calls != 5) return 8;
+    if (p.Request(PairOp::Unbind, hand, 0, 5500, radio)) return 9;
+    p.Observe(0, 6000, radio);
+    if (p.Busy() || p.result || calls != 6) return 10;
+    // S1154/1154 unbind(2): left, then right after 500 ms, no cancel on success.
+    if (p.Request(PairOp::Unbind, 2, both, 7000, radio)) return 11;
+    p.Observe(both, 7100, radio);
+    if (!p.Busy() || calls != 7) return 11;
+    p.Observe(both, 7500, radio);
+    if (!p.Busy() || calls != 8) return 12;
+    p.Observe(0, 8000, radio);
+    if (p.Busy() || p.result || calls != 8) return 13;
+    // Bind waits 120 s at 500 ms polling, then cancels the radio bind window.
+    if (p.Request(PairOp::Bind, hand, peer, 10000, radio)) return 14;
+    p.Observe(peer, 129999, radio);
+    if (!p.Busy()) return 15;
+    p.Observe(peer, 130000, radio);
+    if (p.Busy() || p.result != -ETIMEDOUT || calls != 10) return 16;
+    if (p.Request(PairOp::Bind, hand, peer, 131000, radio) ||
+        p.Request(PairOp::Cancel, hand, -1, 131010, radio) ||
+        p.Busy() || p.result != -ECANCELED || calls != 12) return 17;
     failure = -EIO;
-    if (p.Request(PairOp::Bind, hand, peer, 126000, radio) != -EIO ||
-        p.Busy() || wrong || calls != 12312121) return 12;
+    if (p.Request(PairOp::Bind, hand, peer, 132000, radio) != -EIO ||
+        p.Busy() || calls != 14) return 18;
+    failure = 0;
+    const int expected[14] = {
+        int(PairOp::Bind) * 10 + hand, int(PairOp::Cancel) * 10 + hand,
+        int(PairOp::Bind) * 10 + hand, int(PairOp::Cancel) * 10 + hand,
+        int(PairOp::Unbind) * 10 + hand, int(PairOp::Unbind) * 10 + hand,
+        int(PairOp::Unbind) * 10, int(PairOp::Unbind) * 10 + 1,
+        int(PairOp::Bind) * 10 + hand, int(PairOp::Cancel) * 10 + hand,
+        int(PairOp::Bind) * 10 + hand, int(PairOp::Cancel) * 10 + hand,
+        int(PairOp::Bind) * 10 + hand, int(PairOp::Cancel) * 10 + hand,
+    };
+    for (int i = 0; i < 14; ++i)
+        if (sequence[i] != expected[i]) return 19;
+
+    // A timed-out both-hand unbind cancels both Nordic bind windows.
+    vrx::Pairing bothHands;
+    int bothCalls = 0, bothSequence[6]{};
+    auto bothRadio = [&](PairOp op, int slot) {
+        if (bothCalls >= 6) return -EOVERFLOW;
+        bothSequence[bothCalls++] = int(op) * 10 + slot;
+        return 0;
+    };
+    if (bothHands.Request(PairOp::Unbind, 2, 3, 0, bothRadio)) return 20;
+    bothHands.Observe(3, 500, bothRadio);
+    bothHands.Observe(3, 120000, bothRadio);
+    if (bothHands.Busy() || bothHands.result != -ETIMEDOUT || bothCalls != 4) return 20;
+    if (bothSequence[0] != int(PairOp::Unbind) * 10 ||
+        bothSequence[1] != int(PairOp::Unbind) * 10 + 1 ||
+        bothSequence[2] != int(PairOp::Cancel) * 10 ||
+        bothSequence[3] != int(PairOp::Cancel) * 10 + 1) return 21;
     return 0;
 }
 
