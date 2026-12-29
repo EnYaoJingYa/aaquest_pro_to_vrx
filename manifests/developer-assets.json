@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "archive": "aaquest_pro_to_vrx.zip",
+  "archive": "aaquest_pro_to_vrx_dev_assets.zip",
   "bytes": 10420590142,
   "sha256": "28c899a8952ae8239ab97625e9c608d3ef2165cf16ae2da9e6df0be1dd0660e6",
   "scope": "Developer build inputs, toolchain, required Quest 3 comparison files, and confirmed reverse-engineering reference data. Source code is in Git.",

@@ -20,6 +20,6 @@
 
 `inputs/device/` 的设备校准、开发签名材料、keystore 镜像和 CompanionServer 资源保存在私有 Git 仓库中。该仓库必须保持私有；原始回读仍包含设备私有分区，不应改为公开仓库。
 
-五张开发镜像使用的 `quest_pro_v74`、`vrx_1154` 分区、必要原厂文件、`dependencies/`、`toolchain/local/` 和确认版逆向资料保存在 `aaquest_pro_to_vrx.zip`。克隆仓库后运行 `.\vrx.ps1 import-assets -Archive <压缩包路径>`，脚本按 `manifests/developer-assets.json` 校验并导入。Quest 2、Quest 3 完整树、S1188、完整 OTA 和验收用 12 月 18 日回读不在精简包中。
+五张开发镜像使用的 `quest_pro_v74`、`vrx_1154` 分区、必要原厂文件、`dependencies/`、`toolchain/local/` 和确认版逆向资料保存在 `aaquest_pro_to_vrx_dev_assets.zip`。克隆仓库后运行 `.\vrx.ps1 import-assets -Archive <压缩包路径>`，脚本按 `manifests/developer-assets.json` 校验并导入。Quest 2、Quest 3 完整树、S1188、完整 OTA 和验收用 12 月 18 日回读不在精简包中。
 
 在项目根目录用 PowerShell 7 执行 `.\vrx.ps1 plan` 查看构建计划。通过 `.\tools\archive_device_keystores.ps1` 检查密钥材料与权限。固件和密钥补缺脚本直接从本项目的 `inputs/vrx_1154/original/` 读取。调试对照工具使用 `tools/compare_adb_builds.py --system <候选镜像>`，不更改系统或设备。

@@ -1,6 +1,6 @@
 # 开发环境准备
 
-GitHub 仓库包含源码、配方、测试、文档、设备校准和签名材料。`aaquest_pro_to_vrx.zip` 是从百度网盘下载的外部资源包，不包含源码，只包含工具链、构建所需原厂分区与文件，以及确认版逆向资料。
+GitHub 仓库包含源码、配方、测试、文档、设备校准和签名材料。`aaquest_pro_to_vrx_dev_assets.zip` 是从百度网盘下载的外部资源包，不包含源码，只包含工具链、构建所需原厂分区与文件，以及确认版逆向资料。
 
 ## 首次准备
 
@@ -9,17 +9,17 @@ GitHub 仓库包含源码、配方、测试、文档、设备校准和签名材�
 ```powershell
 git clone <私有仓库地址> aaquest_pro_to_vrx
 cd aaquest_pro_to_vrx
-.\vrx.ps1 import-assets -Archive D:\Downloads\aaquest_pro_to_vrx.zip
+.\vrx.ps1 import-assets -Archive D:\Downloads\aaquest_pro_to_vrx_dev_assets.zip
 .\vrx.ps1 check
 .\vrx.ps1 test
 ```
 
 `import-assets` 会先按 [资源包锁](../manifests/developer-assets.json) 核对文件大小和 SHA-256，只允许解压 `inputs/`、`toolchain/local/` 和 `reference/local/`，拒绝绝对路径和目录穿越。已有不同资源时可以加 `-Force` 覆盖。
 
-如果压缩包位于工程目录或其上级目录，并且名称仍为 `aaquest_pro_to_vrx.zip`，可以省略 `-Archive`。也可以通过环境变量指定路径：
+如果压缩包位于工程目录或其上级目录，并且名称仍为 `aaquest_pro_to_vrx_dev_assets.zip`，可以省略 `-Archive`。也可以通过环境变量指定路径：
 
 ```powershell
-$env:VRX_DEV_ASSET_ARCHIVE = 'D:\BaiduSyncdisk\vrx-assets\aaquest_pro_to_vrx.zip'
+$env:VRX_DEV_ASSET_ARCHIVE = 'D:\BaiduSyncdisk\vrx-assets\aaquest_pro_to_vrx_dev_assets.zip'
 .\vrx.ps1 import-assets
 ```
 

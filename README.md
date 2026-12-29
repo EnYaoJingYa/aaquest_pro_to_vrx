@@ -4,10 +4,10 @@
 
 ## 首次拉取与导入资源
 
-GitHub 仓库包含源码、配方、测试、文档和设备校准/签名材料；大型原厂分区、工具链和确认版逆向资料存放在 `aaquest_pro_to_vrx.zip`。从共享位置下载资源包后只需执行：
+GitHub 仓库包含源码、配方、测试、文档和设备校准/签名材料；大型原厂分区、工具链和确认版逆向资料存放在 `aaquest_pro_to_vrx_dev_assets.zip`。从共享位置下载资源包后只需执行：
 
 ```powershell
-.\vrx.ps1 import-assets -Archive D:\Downloads\aaquest_pro_to_vrx.zip
+.\vrx.ps1 import-assets -Archive D:\Downloads\aaquest_pro_to_vrx_dev_assets.zip
 .\vrx.ps1 check
 .\vrx.ps1 test
 ```
