@@ -1,13 +1,13 @@
 # 开发环境准备
 
-GitHub 仓库包含源码、配方、测试、文档、设备校准和签名材料。`aaquest_pro_to_vrx_dev_assets.zip` 是从百度网盘下载的外部资源包，不包含源码，只包含工具链、构建所需原厂分区与文件，以及确认版逆向资料。
+GitHub 仓库包含源码、配方、测试、文档、设备校准和签名材料。`aaquest_pro_to_vrx_dev_assets.zip` 是不包含源码的外部资源包，只包含工具链、构建所需原厂分区与文件，以及确认版逆向资料。下载方式和完整操作步骤以主 [README](../README.md) 的“开发者快速开始”为准。
 
 ## 首次准备
 
 要求 Windows x64、PowerShell 7、ASCII 工程路径和至少 60 GiB 可用空间。
 
 ```powershell
-git clone <私有仓库地址> aaquest_pro_to_vrx
+git clone https://github.com/EnYaoJingYa/aaquest_pro_to_vrx.git
 cd aaquest_pro_to_vrx
 .\vrx.ps1 import-assets -Archive D:\Downloads\aaquest_pro_to_vrx_dev_assets.zip
 .\vrx.ps1 check
@@ -19,7 +19,7 @@ cd aaquest_pro_to_vrx
 如果压缩包位于工程目录或其上级目录，并且名称仍为 `aaquest_pro_to_vrx_dev_assets.zip`，可以省略 `-Archive`。也可以通过环境变量指定路径：
 
 ```powershell
-$env:VRX_DEV_ASSET_ARCHIVE = 'D:\BaiduSyncdisk\vrx-assets\aaquest_pro_to_vrx_dev_assets.zip'
+$env:VRX_DEV_ASSET_ARCHIVE = 'D:\vrx-assets\aaquest_pro_to_vrx_dev_assets.zip'
 .\vrx.ps1 import-assets
 ```
 
@@ -50,6 +50,6 @@ $env:VRX_DEV_ASSET_ARCHIVE = 'D:\BaiduSyncdisk\vrx-assets\aaquest_pro_to_vrx_dev
 
 ## 设备资料
 
-`inputs/device/` 保存在私有 Git 仓库中，包括开发签名材料、VRX S1154 persist 校准、keystore 镜像和 Quest CompanionServer 资源。仓库必须保持私有；这些文件一旦进入 Git 历史只能靠轮换凭据清除。
+`inputs/device/` 提交在 GitHub 仓库中，包括开发签名材料、VRX S1154 persist 校准、keystore 镜像和 Quest CompanionServer 资源。当前仓库为公开仓库，这些内容对所有访问者可见；将它们用于非开发用途或公开分发前，应重新评估签名凭据和设备私有数据的风险。文件一旦进入 Git 历史，只删除当前文件不足以清除历史副本。
 
 多个实体 VRX 的工厂校准并不相同。当前仓库中的校准对应锁定的 S1154 参考设备；给另一台设备构建相机和 IMU 派生成员前，应使用该设备自己的校准替换并重新核对，不能把参考机校准当作通用参数。

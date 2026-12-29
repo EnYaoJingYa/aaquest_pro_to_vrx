@@ -134,6 +134,8 @@ cd aaquest_pro_to_vrx
 
 脚本会核对资源包大小和 SHA-256，再解压到 Git 忽略的 `inputs/`、`toolchain/local/` 和确认版 `reference/local/`。
 
+不要先手动解压资源包；保留 `.zip` 原文件并用 `import-assets` 导入，才能完成完整性、白名单和目录穿越检查。
+
 ### 3. 检查、测试和构建
 
 ```powershell

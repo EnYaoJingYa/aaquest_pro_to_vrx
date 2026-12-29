@@ -64,7 +64,7 @@ flowchart TB
 ## 输入与导出规则
 
 - [输入目录](../../inputs/README.md)中的 `quest_pro_v74` 和 `vrx_1154` 是主供体。Quest 3 v74 用于[机身键对照](../../recipes/images/system_ext_b/test_build_system_ext_b.py)与[显示库对照](../../recipes/images/odm_apex/test_compositor_timing.py)。S1188 是调试参考，默认五张配方没有切换到 S1188 底板。
-- `inputs/device` 保存在私有 Git 仓库，包含参考机校准和签名相关材料。`inputs/dependencies`、构建所需原厂文件和 `toolchain/local` 由 `.\vrx.ps1 import-assets` 从锁定的资源包恢复。手柄配对界面由 [Java 源码构建并签名](../../src/system_ext/pose_gateway/build_pose_gateway.py)。回读镜像只用于比较。
+- `inputs/device` 提交在 Git 仓库，包含参考机校准和签名相关材料。`inputs/dependencies`、构建所需原厂文件和 `toolchain/local` 由 `.\vrx.ps1 import-assets` 从锁定的资源包恢复。手柄配对界面由 [Java 源码构建并签名](../../src/system_ext/pose_gateway/build_pose_gateway.py)。回读镜像只用于比较。
 - [固件导出](../../tools/build_firmware.py)默认用 S1154 的 super 几何。一个 super 有十个逻辑分区表项，默认 B 的五项有数据，A 的五项大小为零。选 `super-a` 时交换布局。设备原有 boot、引导链、用户数据和校准不在这五张逻辑镜像内。
 - 默认导出与 S1154 原厂比较后有变化的镜像，`manifest.json` 记录导出和跳过项。`-IncludeStock` 才附带 56 张原厂配套镜像。`-Image system_ext.img` 等单图目标只导出所选文件，不重写已有 super。
 - `open-dev` 是面向开源开发和测试的默认值，任何能接触 USB 的主机都可取得 Root；不要把该默认值当作面向普通用户的安全配置。最终 `system-b` 不携带固定 `/adb_keys`，`system-base` 的锁定中间态会在最终阶段被转换。

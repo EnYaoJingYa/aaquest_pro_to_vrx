@@ -18,7 +18,7 @@
 
 ## 开发资源包与迁移
 
-`inputs/device/` 的设备校准、开发签名材料、keystore 镜像和 CompanionServer 资源保存在私有 Git 仓库中。该仓库必须保持私有；原始回读仍包含设备私有分区，不应改为公开仓库。
+`inputs/device/` 的设备校准、开发签名材料、keystore 镜像和 CompanionServer 资源提交在当前公开 GitHub 仓库中。它们只适用于开发调试；上传、分发或用于非开发环境前应重新评估设备私有数据和签名凭据风险。原始回读仍包含设备私有分区，不应公开分享。
 
 五张开发镜像使用的 `quest_pro_v74`、`vrx_1154` 分区、必要原厂文件、`dependencies/`、`toolchain/local/` 和确认版逆向资料保存在 `aaquest_pro_to_vrx_dev_assets.zip`。克隆仓库后运行 `.\vrx.ps1 import-assets -Archive <压缩包路径>`，脚本按 `manifests/developer-assets.json` 校验并导入。Quest 2、Quest 3 完整树、S1188、完整 OTA 和验收用 12 月 18 日回读不在精简包中。
 

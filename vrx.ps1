@@ -120,7 +120,7 @@ function Import-VrxDeveloperAssets {
     }
     $archivePath = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
     if (!$archivePath) {
-        throw "未找到资源包 $($manifest.archive)。请从百度网盘下载后用 -Archive 指定路径。"
+        throw "未找到资源包 $($manifest.archive)。请准备资源包后用 -Archive 指定路径。"
     }
     $archivePath = [System.IO.Path]::GetFullPath($archivePath)
     $item = Get-Item -LiteralPath $archivePath
